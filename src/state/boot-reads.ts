@@ -5,6 +5,9 @@ import { readLastConversation } from "@/lib/last-conversation";
 export const MESSAGE_PAGE_SIZE = 200;
 export const SESSION_PATH = "/api/auth/session";
 const KEPT_MS = 15_000;
+/** as long as the store's own snapshot read waits: the store opens its live stream only once the chat read settles, so
+ *  one that never answered (a home restarted under it) left the page on its loading cover for good (2026-11-28) */
+export const BOOT_READ_MS = 30_000;
 
 export function chatSnapshotPath(selected: string): string {
   return `/api/bots?messages=${MESSAGE_PAGE_SIZE}&selected=${encodeURIComponent(selected)}`;
@@ -13,7 +16,7 @@ export function chatSnapshotPath(selected: string): string {
 const reads = new Map<string, { at: number; response: Promise<Response> }>();
 
 function startRead(path: string, init: RequestInit, fetchImpl: typeof fetch, now: number): void {
-  const response = fetchImpl(path, init);
+  const response = fetchImpl(path, { ...init, signal: AbortSignal.timeout(BOOT_READ_MS) });
   response.catch(() => {});
   reads.set(path, { at: now, response });
 }
