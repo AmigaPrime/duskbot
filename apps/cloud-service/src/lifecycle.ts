@@ -1012,10 +1012,15 @@ export function createLifecycle(deps: LifecycleDeps) {
         const intent = wanted && c.wakeRequestedAt !== undefined && now() - c.wakeRequestedAt < 5 * MINUTE;
         if (intent) deps.sleepPolicy.observe(m, c.wakeRequestedAt!, b.wakeBy === "webhook" ? "connector" : "user");
         if (intent) b.wakeBy = null;
-        try { await start(c, intent ? "wake" : due ? "routine" : "wake", () => provider.power(c.serverId!, "on"), due ? plan!.latest : null); }
+        const asking = b.wakeStartedAt !== null;
+        try { await start(c, intent ? "wake" : due ? "routine" : "wake", () => provider.power(c.serverId!, "on", asking ? { fresh: true } : {}), due ? plan!.latest : null); }
         catch (error) { if (error instanceof ProviderPausedError) providerPaused(c, error); throw error; }
-        b.wakeStartedAt = now(); b.wakeFailureNoted = false; c.wantPower = "on";
-        log(c, "wake", intent ? "owner" : "reconciler", due ? "routine_due" : "asked");
+        // asked again: the provider took the last start and still reads the machine as stopped (seen 2026-11-27: 17 starts
+        // over 20 minutes for one wake). each such start is logged with the provider's word, and the operator hears once
+        const again = asking ? (b.wakeAgain ?? 0) + 1 : 0;
+        if (again === 3) opsAlert(c, "wake_stuck", s.detail ?? "stopped", `cloud ${c.id}: its machine still reads as stopped after its wake and 3 more starts (${s.detail ?? "stopped"})`);
+        b.wakeStartedAt = now(); b.wakeFailureNoted = false; c.wantPower = "on"; b.wakeAgain = again;
+        log(c, "wake", intent ? "owner" : "reconciler", due ? "routine_due" : "asked", again ? { again, provider: s.detail ?? null } : undefined);
         b.wokeFor = !intent && due ? "routine" : "person";
         deps.save(c); return;
       }
@@ -1056,7 +1061,8 @@ export function createLifecycle(deps: LifecycleDeps) {
       }
       noteHealthy(memory(c)); b.wakeFailureNoted = false;
       await entitle(c, true);
-      log(c, "awake", "reconciler", "healthy", { ms: b.wakeStartedAt === null ? null : now() - b.wakeStartedAt });
+      log(c, "awake", "reconciler", "healthy", { ms: b.wakeStartedAt === null ? null : now() - b.wakeStartedAt, ...(b.wakeAgain ? { again: b.wakeAgain } : {}) });
+      b.wakeAgain = 0;
       c.status = "running"; c.powerSince = now(); b.wakeStartedAt = null; b.pausedSeenAt = null; providerResumed(c); b.sleptAt = null; b.sleepReason = null; b.lastPowerAt = now(); b.leaseAt = now();
       await provider.lease(c.serverId, settings.leaseSeconds);
       deps.save(c);

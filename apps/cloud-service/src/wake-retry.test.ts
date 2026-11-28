@@ -15,7 +15,7 @@ it("a home not answering yet after its wake is looked at every WAKE_LOOK_MS with
   await f.service.power(c.accountId, c.id, "on");
   for (let n = 0; n < 6 && c.status !== "running"; n++) {
     c.nextAttemptAt = Math.min(c.nextAttemptAt, f.now()); await f.service.reconcile();
-    if (c.status !== "running") {
+    if ((c.status as string) !== "running") {
       expect(c.attempts, "a wake still under way is no failure").toBe(0);
       expect(c.nextAttemptAt - f.now()).toBeLessThanOrEqual(WAKE_LOOK_MS);
     }
@@ -50,10 +50,34 @@ it("a person's wake whose start the provider fails (503s) is asked again within 
   f.api.failNext(6);
   await f.service.power(c.accountId, c.id, "on");
   for (let n = 0; n < 12 && c.status !== "running"; n++) {
-    if (c.status !== "running") expect(c.nextAttemptAt - f.now()).toBeLessThanOrEqual(WAKE_RETRY_MS);
+    if ((c.status as string) !== "running") expect(c.nextAttemptAt - f.now()).toBeLessThanOrEqual(WAKE_RETRY_MS);
     f.advance(WAKE_RETRY_MS); c.nextAttemptAt = Math.min(c.nextAttemptAt, f.now()); await f.service.reconcile();
   }
   expect(c.status).toBe("running");
   expect(c.managed!.power?.breaker ?? null).toBeNull();
   expect(c.attempts).toBe(0);
+});
+
+it("a resume the provider takes but never runs is asked again as a start, which brings the machine up, and the operator hears of a wake stuck through 3 starts", async () => {
+  const f = await homeFixture();
+  const { c } = await f.paid();
+  await f.asleep(c);
+  f.power.idle = false; f.power.busy = ["recent-activity"];
+  f.api.stuckResume(c.serverId!);
+  await f.service.power(c.accountId, c.id, "on");
+  expect(f.api.machines.get(c.serverId!)!.state).toBe("suspended");
+  for (let n = 0; n < 6 && c.status !== "running"; n++) { f.advance(61_000); c.nextAttemptAt = 0; await f.service.reconcile(); }
+  expect(c.status).toBe("running");
+  const wakes = f.audit.entries(c.id).filter(e => e.action === "wake");
+  expect(wakes.at(-1)?.detail).toMatchObject({ again: 1, provider: "suspended" });
+  expect(f.audit.entries(c.id).filter(e => e.action === "wake_stuck")).toEqual([]);
+
+  // a machine no start brings up: one alert at the third start asked again
+  await f.asleep(c);
+  f.power.idle = false; f.power.busy = ["recent-activity"];
+  f.api.queueStarts(true);
+  await f.service.power(c.accountId, c.id, "on");
+  for (let n = 0; n < 6; n++) { f.advance(61_000); c.nextAttemptAt = 0; await f.service.reconcile(); }
+  expect(f.audit.entries(c.id).filter(e => e.action === "wake_stuck")).toHaveLength(1);
+  expect(f.audit.entries(c.id).filter(e => e.action === "wake").length).toBeGreaterThanOrEqual(5);
 });
