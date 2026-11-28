@@ -81,3 +81,19 @@ it("a resume the provider takes but never runs is asked again as a start, which 
   expect(f.audit.entries(c.id).filter(e => e.action === "wake_stuck")).toHaveLength(1);
   expect(f.audit.entries(c.id).filter(e => e.action === "wake").length).toBeGreaterThanOrEqual(5);
 });
+
+it("a wake that a restart of the account service cut off is followed by the next service at once, not from its 15 s pass", async () => {
+  const f = await homeFixture();
+  const { c } = await f.paid();
+  await f.asleep(c);
+  f.power.idle = false; f.power.busy = ["recent-activity"];
+  f.api.queueStarts(true);
+  await f.service.power(c.accountId, c.id, "on");
+  const service = f.reopen();
+  const next = service.owned(c.accountId, c.id)!;
+  expect(next.status).not.toBe("running");
+  f.api.finishStarts();
+  const until = Date.now() + 5_000;
+  while (service.owned(c.accountId, c.id)!.status !== "running" && Date.now() < until) await new Promise(r => setTimeout(r, 100));
+  expect(service.owned(c.accountId, c.id)!.status).toBe("running");
+});
