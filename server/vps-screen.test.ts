@@ -64,7 +64,8 @@ describe("VPS independent screen runtime", () => {
     expect(runner.mock.calls.map(([args]) => args.at(-4))).toEqual(["ensure", "stop", "ensure"]);
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const still = vi.fn<VpsCommandRunner>().mockRejectedValueOnce(busy).mockResolvedValueOnce(output({})).mockRejectedValueOnce(busy).mockResolvedValue(output({}));
-    const error = await createVpsScreenRuntime({ runner: still }).start(container, screen, new AbortController().signal).catch(e => e as Error & { status?: number });
+    const error = await createVpsScreenRuntime({ runner: still }).start(container, screen, new AbortController().signal).then(() => null, (e: unknown) => e as Error & { status?: number });
+    if (!error) throw new Error("it started");
     expect(error.message).toBe("The bot's screen didn't start. Retry in a moment.");
     expect(error.message).not.toMatch(/omb-screen/i);
     expect(error.status).toBe(503);
