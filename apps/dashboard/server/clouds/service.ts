@@ -535,5 +535,9 @@ export function createCloudsService(options: CloudsServiceOptions): CloudsServic
     close() { closed = true; hurried.clear(); clearInterval(timer); store.close(); managed?.close(); unlock(); },
   };
   const timer = setInterval(kick, 15_000); timer.unref();
+  // a wake a restart cut off (a deploy mid-wake) is followed at once, not from the next 15 s pass
+  for (const c of store.state.clouds) {
+    if (c.backend && c.wantPower === "on" && c.status !== "running" && c.wakeRequestedAt !== undefined && now() - c.wakeRequestedAt < 10 * 60_000) hurry(c.id);
+  }
   return service;
 }
