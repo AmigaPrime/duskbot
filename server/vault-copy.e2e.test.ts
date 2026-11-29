@@ -24,7 +24,7 @@ const asLocal = { page: "local" };
 let asCloud: { origin: string };
 
 beforeAll(async () => {
-  fx = await launchCloudSendFixture({});
+  fx = await launchCloudSendFixture({ onePasswordToken: `fake-op-${hex(6)}` });
   asCloud = { origin: fx.cloudBase };
   const grant = await fx.grant("dusk bot app (Cloud)");
   const paired = await fetch(`${fx.cloudBase}/api/auth/pair`, { method: "POST", headers: { ...fx.edge, "content-type": "application/json" },
