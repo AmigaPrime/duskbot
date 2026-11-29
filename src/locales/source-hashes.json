@@ -9892,7 +9892,9 @@
       "server.routine.scriptFullAccess": "f8f4518e0d4c9e2d75b7887a7bcf733fb1a27e1a7041e91c1ac8653daa0d18be",
       "cloudAsleep.wakingUp": "4dda7c0026bdaf5a38e7f0ce1798da32d30f9193797ab704e0cdc0f5cc04f0aa",
       "cloudAsleep.wakingSlow": "4a3ea30a5b8b48ff840b9a3dc815587746bed542226bd8849a9394abb50319ac",
-      "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1"
+      "keys.purpose.openaiNoLive": "1de6f8eeb4e3eb7cea5d59e842a1327a736a187213a0f0e31fb6a0f35837fba1",
+      "server.newChat.greeting": "6c9dc1ddaab5910b8f45b770b7565011fa459a0b59097c105fbfefb66cddc660",
+      "server.newChat.greetingTopic": "d7c66b60e79d886fd0568219a8a98af71f93e87568ef0ef1ca4df978aec4fdb1"
     },
     "es": {
       "updates.updated": "da0fcccdc519425a9c333fda0838bbdd50d67fb0266194753bd1044abd0ecbb4",

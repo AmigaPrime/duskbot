@@ -64,8 +64,10 @@ export interface TaskRouteDeps {
   rejectDeletedThreadSkillStages(cleanups: Array<{ botId: string; stagedId: string }>): void;
   /** A person opened this conversation (a Team Cloud's Needs you lines for them there are done). */
   threadRead?(auth: RequestAuth, threadId: string): void;
-  /** A new chat was started from this one (`from`, the composer's /new): its memory is captured. `quiet`: no line. */
-  leftForNewChat?(botId: string, fromThreadId: string, newThreadId: string, quiet?: boolean): void;
+  /** A new chat was started from this one (`from`, the composer's /new): its memory is captured. */
+  leftForNewChat?(botId: string, fromThreadId: string, newThreadId: string): void;
+  /** The bot's first message in a chat the person opened. */
+  greetNewChat?(botId: string, threadId: string, fromThreadId?: string): void;
 }
 
 /** `deleteTasks`: the same deletion for the server's own use (a person leaving a Team Cloud, host/team-member-left.ts). */
@@ -200,7 +202,8 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       // Who opened it decides who may answer its cards on a shared workspace.
       if (auth.kind === "session") threadStarters.set(task.threadId, actorKey(auth));
       archiveEmptySideConversations(store, bot.id, task.threadId, (threadId) => threadBusy(bot.id, threadId));
-      if (typeof body.from === "string") deps.leftForNewChat?.(bot.id, body.from, task.threadId, true);
+      if (typeof body.from === "string") deps.leftForNewChat?.(bot.id, body.from, task.threadId);
+      else if (body.greet === true) deps.greetNewChat?.(bot.id, task.threadId);
       return json(res, 201, { bot: publicBot(store.bot(bot.id)!), task: wireTask(task, store.bot(bot.id)!.modelSelection) });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/tasks\/delete$/);

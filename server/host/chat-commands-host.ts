@@ -1,5 +1,6 @@
 // What /new, /compact and hours-away compaction need from the server (shared/chat-commands.ts, server/idle-compaction.ts):
-// - leftForNewChat / startNewChat: a fresh chat for the bot; the one it left captures its memory now;
+// - leftForNewChat / startNewChat / greetNewChat: a fresh chat for the bot, opened with its greeting; the one it left
+//   captures its memory now;
 // - chatAppCompact: /compact from Telegram or Discord, as Compact now;
 // - createAwayCompaction: the sweep, given which conversations qualify and how one is folded.
 import { randomUUID } from "node:crypto";
@@ -8,6 +9,7 @@ import type { UsageTrigger } from "../usage-ledger.ts";
 import { conversationHold, type QuietDeps } from "./warm-summary-host.ts";
 import { startsSideConversation } from "../side-conversations.ts";
 import { createIdleCompaction, IDLE_COMPACT_MIN_TOKENS, idleCompactHours } from "../idle-compaction.ts";
+import { UNTITLED_TASK, UNTITLED_THREAD } from "../thread-title.ts";
 
 type ChatStore = Pick<Store, "taskByThread" | "groupByThread" | "activePath" | "createTask" | "tasks">;
 
@@ -16,40 +18,48 @@ export function createNewChat(deps: {
   store(): ChatStore;
   /** Captures the thread's waiting memory now (memoryUpkeep.flushThread). */
   flushMemory(threadId: string): void;
-  /** The chat's centered line saying /new started it, in the person's language. */
-  newSessionLine(threadId: string): string;
-  appendLine(threadId: string, line: string): void;
+  /** The bot's first message in a chat the person opened, in their language, naming `topic` when there is one. */
+  greeting(threadId: string, topic: string | null): string;
+  /** Writes it as the bot's own message: no model wrote it, so nothing is billed. */
+  greet(threadId: string, text: string): void;
 }) {
   const said = (threadId: string) => deps.store().activePath(threadId).some((m) => m.role === "user");
-  /** /new answers in the chat it opened, as Hermes Agent answers it, once. */
-  function confirm(threadId: string): void {
-    const line = `recovery: ${deps.newSessionLine(threadId)}`;
-    if (deps.store().activePath(threadId).at(-1)?.tool?.name === line) return;
-    deps.appendLine(threadId, line);
+  const titled = (title: string | undefined) => title && title !== UNTITLED_TASK && title !== UNTITLED_THREAD ? title : null;
+  /** The chat the person was last in: the one they left, or else the most recently moved one. */
+  function topic(botId: string, threadId: string, fromThreadId?: string): string | null {
+    const store = deps.store();
+    const from = fromThreadId ? titled(store.taskByThread(botId, fromThreadId)?.title) : null;
+    if (from) return from;
+    const latest = store.tasks(botId)
+      .filter((task) => task.threadId !== threadId && !task.routineRunId && task.archivedAt === undefined && !task.openedBy && titled(task.title))
+      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))[0];
+    return latest?.title ?? null;
+  }
+  /** A chat the person opened (/new, New chat) starts with the bot saying what carries over, once. */
+  function greetNewChat(botId: string, threadId: string, fromThreadId?: string): void {
+    const store = deps.store();
+    if (!store.taskByThread(botId, threadId) || store.groupByThread(threadId) || store.activePath(threadId).length) return;
+    deps.greet(threadId, deps.greeting(threadId, topic(botId, threadId, fromThreadId)));
   }
   /** `/new` (or New chat with the chat it left): what the old chat taught is captured now rather than after its quiet
-   * minutes. It stays saved as it was, and session_search still finds it. `quiet`: the app opened it and draws its own
-   * fresh-chat card, so no line is written. */
-  function leftForNewChat(botId: string, fromThreadId: string, newThreadId: string, quiet = false): void {
+   * minutes. It stays saved as it was, and session_search still finds it. */
+  function leftForNewChat(botId: string, fromThreadId: string, newThreadId: string): void {
     const store = deps.store();
     if (fromThreadId === newThreadId || !store.taskByThread(botId, fromThreadId) || store.groupByThread(fromThreadId)) return;
     deps.flushMemory(fromThreadId);
-    if (!quiet && newThreadId && store.taskByThread(botId, newThreadId)) confirm(newThreadId);
+    if (newThreadId) greetNewChat(botId, newThreadId, fromThreadId);
   }
   /** `/new` sent as a message (the API, an older app): a fresh conversation for the bot, selected. A chat with nothing
    * said in it yet is already fresh and is kept. `starter`: who opened it, as for New chat on a shared workspace. */
   function startNewChat(botId: string, fromThreadId: string, starter?: string, setStarter?: (threadId: string, key: string) => void): { threadId: string; fresh: boolean } | null {
-    if (!said(fromThreadId)) {
-      if (deps.store().taskByThread(botId, fromThreadId)) confirm(fromThreadId);
-      return { threadId: fromThreadId, fresh: false };
-    }
+    if (!said(fromThreadId)) return { threadId: fromThreadId, fresh: false };
     const task = deps.store().createTask(botId, undefined, true, undefined, undefined, undefined, undefined, undefined, startsSideConversation(deps.store(), botId));
     if (!task) return null;
     if (starter) setStarter?.(task.threadId, starter);
     leftForNewChat(botId, fromThreadId, task.threadId);
     return { threadId: task.threadId, fresh: true };
   }
-  return { leftForNewChat, startNewChat };
+  return { leftForNewChat, startNewChat, greetNewChat };
 }
 
 /** /compact from a chat app: "busy" while a reply is under way, as the app's Compact now is. */
