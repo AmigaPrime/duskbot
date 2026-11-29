@@ -11,19 +11,16 @@ export async function callMessengerTool(_name: string, args: Json, context: Tool
 
 export const MESSENGER_TOOL_DEFINITION = {
   name: MESSENGER_TOOL,
-  description: "Telegram, Discord and SMS (Twilio) for this bot. status: what is connected, who may reach it, who was turned away. connect: Telegram/Discord — bot token the person pasted (leave token out). SMS — accountSid, authToken, phoneNumber (Twilio E.164) and ownerPhone (their E.164; only sender allowed by default). allow / remove_access: name from status, or id (E.164 for SMS). disconnect. send: text to their own chat once claimed; automations alert them with it. Tokens: @BotFather /newbot; Discord Developer Portal → Bot → Reset Token; SMS: Twilio Console SID, Auth Token, number.",
+  description: "Telegram and Discord bot accounts, and an SMS number on the person's own Twilio account, for this bot. status: what is connected, who may reach it, who was turned away. connect: link what the person pasted (leave tokens out; dusk bot takes them from their messages): a BotFather or Discord bot token, or for SMS their Twilio Account SID and Auth Token. allow / remove_access: a person or group by name from status, or by id (a phone number for SMS). disconnect: stop using it. send: text to the person's own chat once claimed; automations and job wake-ups alert them with it. Getting a token: Telegram, message @BotFather with /newbot; Discord, Developer Portal, their app, Bot, Reset Token; SMS, the Twilio Console's home page.",
   inputSchema: {
     type: "object",
     additionalProperties: false,
     properties: {
       action: { type: "string", enum: ["status", "connect", "allow", "remove_access", "disconnect", "send"] },
       platform: { type: "string", enum: ["telegram", "discord", "sms"] },
-      who: { type: "string", maxLength: 200, description: "allow / remove_access: a name from status, or a numeric id (E.164 for SMS)." },
+      who: { type: "string", maxLength: 200, description: "allow / remove_access: a name from status, or a numeric id." },
       text: { type: "string", maxLength: 4000, description: "send: the message." },
-      accountSid: { type: "string", maxLength: 64, description: "SMS connect: Twilio Account SID (AC…)." },
-      authToken: { type: "string", maxLength: 64, description: "SMS connect: Twilio Auth Token." },
-      phoneNumber: { type: "string", maxLength: 20, description: "SMS connect: Twilio number in E.164 (+1…)." },
-      ownerPhone: { type: "string", maxLength: 20, description: "SMS connect: owner's phone in E.164; only this number may text until others are allowed." },
+      phoneNumber: { type: "string", maxLength: 20, description: "SMS connect: which Twilio number, only when their account has more than one." },
     },
     required: ["action"],
   },

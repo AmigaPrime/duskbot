@@ -1,35 +1,41 @@
 # SMS (Twilio) chat channel
 
-Bring-your-own Twilio Account SID, Auth Token and number. Inbound texts hit
-`/hooks/sms/:botId`; replies go out through the Messages API. Only the owner's
-verified phone may text the bot until others are allowed.
+A bot answers texts on the person's own Twilio number. They paste their Account
+SID and Auth Token in chat; `chat_app_bots` `connect` with `platform: sms`
+reads both from their messages, so the model never copies the token. The bot
+then shows a code; the person texts it to the Twilio number from their own
+phone, and that phone becomes the owner. Everyone else is listed for the owner
+and never answered (each text costs the person money).
 
-## Fake Twilio
+Inbound texts reach `/hooks/sms/:botId` on the webhook port. The
+`X-Twilio-Signature` is checked against the public https address
+(`DUSK_WEBHOOK_PUBLIC_URL`), never the request's Host: unsigned or wrong is
+401, a bot without SMS is 404. Replies go out through the Messages API, one
+message of at most 640 characters each, at most 30 per bot per hour. A text
+never answers an approval or question card: sender numbers can be spoofed.
 
-`server/testing/fake-twilio.ts` is a loopback REST stand-in. Point the host at
-it with `DUSK_TWILIO_API_URL=http://127.0.0.1:PORT` (loopback only).
-
-## Connect
+## Fixture
 
 ```sh
-# Owner HTTP (admin scope), never log the Auth Token:
-curl -X PUT "$HARNESS/api/bots/$BOT/messengers/sms" \
-  -H "content-type: application/json" \
-  -d '{"accountSid":"AC…","authToken":"…","phoneNumber":"+1555…","ownerPhone":"+1555…"}'
+# terminal 1: fake Twilio (prints its origin and the fake keys)
+node --experimental-strip-types -e 'import("./server/testing/fake-twilio.ts").then(async ({ startFakeTwilio }) => { const f = await startFakeTwilio({ accountSid: "AC" + "a".repeat(32), authToken: "b".repeat(32), phoneNumber: "+15550001111" }); console.log(f.origin); setInterval(() => {}, 1 << 30); })'
+# terminal 2: the fixture, pointed at it
+DUSK_TWILIO_API_URL=http://127.0.0.1:PORT DUSK_WEBHOOK_PUBLIC_URL=https://sms-fixture.invalid \
+  node --experimental-strip-types scripts/control-dusk.ts launch
 ```
 
-Or from a conversation: `chat_app_bots` with `action: connect`, `platform: sms`,
-and the same four fields.
+The launcher passes `DUSK_TWILIO_API_URL` only as a loopback
+`http://127.0.0.1:PORT` and `DUSK_WEBHOOK_PUBLIC_URL` only on the reserved
+`.invalid` domain, so a test token never reaches Twilio. The server itself
+ignores any other `DUSK_TWILIO_API_URL`.
 
-`ownerPhone` is stored as the owner and is the only allowed sender by default.
-Set the Twilio number's SMS webhook to `{publicHttps}/hooks/sms/{botId}` if
-the connect step could not set it (Cloud homes set it when a public https base
-exists).
-
-## Signature
-
-Twilio's `X-Twilio-Signature` is checked against the **public https** webhook
-URL (never the request Host). Unsigned or mismatched posts get 401.
+Connect over the owner API (`PUT /api/bots/BOT/messengers/sms` with
+`{"accountSid","authToken"}`, plus `phoneNumber` when the account has more than
+one), then POST form-encoded texts to
+`http://127.0.0.1:WEBHOOK_PORT/hooks/sms/BOT` signed with `twilioSignature`
+over `https://sms-fixture.invalid/hooks/sms/BOT`. Check the fake's
+`messages()` for replies, and that the Auth Token appears nowhere in the data
+directory in plain text.
 
 ## Tests
 

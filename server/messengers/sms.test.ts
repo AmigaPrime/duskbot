@@ -9,7 +9,7 @@ import type { Message } from "../store.ts";
 import { startFakeTwilio, type FakeTwilio } from "../testing/fake-twilio.ts";
 import { createMessengerHost, type MessengerHost } from "./host.ts";
 import {
-  normalizeE164, readSmsWebhook, twilioSignature, twilioSignatureMatches,
+  normalizeE164, pastedTwilioCredentials, readSmsWebhook, smsBody, SMS_REPLY_MAX, SMS_SENDS_PER_HOUR, twilioSignature, twilioSignatureMatches,
 } from "./sms.ts";
 
 const ACCOUNT_SID = "AC" + "a".repeat(32);
@@ -46,7 +46,7 @@ async function fixture(options: { fake?: FakeTwilio; hookBase?: string | null } 
   let threadCount = 0;
   const change = (threadId: string) => { for (const listener of listeners) listener({ type: "message", threadId }); };
   const hookBase = options.hookBase === undefined ? "https://home.example.test" : options.hookBase;
-  const host: MessengerHost = createMessengerHost({
+  const make = (): MessengerHost => createMessengerHost({
     dataDir, key: { get: () => keyValue, peek: () => keyValue },
     env: { DUSK_TWILIO_API_URL: fake.origin },
     bot: (id) => (id === "bot-nova" ? { id, name: "Nova" } : null),
@@ -66,13 +66,21 @@ async function fixture(options: { fake?: FakeTwilio; hookBase?: string | null } 
     settleMs: 10,
     log: () => {},
   });
+  let host = make();
   cleanups.push(() => host.stop());
   host.start();
+  const restart = async () => { await host.stop(); host = make(); host.start(); return host; };
   const reply = (threadId: string, text: string) => {
     threads.get(threadId)!.push({ id: `r-${randomBytes(4).toString("hex")}`, role: "bot", kind: "text", text, turnTerminal: true } as unknown as Message);
     change(threadId);
   };
-  return { fake, host, sent, threads, titles, reply, hookBase };
+  const connect = () => host.connectSms("bot-nova", { accountSid: ACCOUNT_SID, authToken: AUTH_TOKEN, phoneNumber: TWILIO_NUMBER });
+  const claim = async () => {
+    const code = (await connect()).pairCode!;
+    expect((await postSms(host, { botId: "bot-nova", from: OWNER_PHONE, body: code })).status).toBe(200);
+    await until(() => host.status("bot-nova").platforms.find((one) => one.platform === "sms")?.owner?.id === OWNER_PHONE);
+  };
+  return { fake, get host() { return host; }, restart, connect, claim, sent, threads, titles, reply, hookBase };
 }
 
 async function postSms(host: MessengerHost, options: {
@@ -87,6 +95,7 @@ async function postSms(host: MessengerHost, options: {
   const server = await listen(host);
   cleanups.push(() => new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve()))));
   const params: Record<string, string> = {
+    AccountSid: ACCOUNT_SID,
     MessageSid: options.sid ?? `SM${randomBytes(16).toString("hex")}`,
     From: options.from,
     To: TWILIO_NUMBER,
@@ -136,29 +145,43 @@ describe("SMS helpers", () => {
   });
 
   it("reads an inbound SMS webhook into a bridge message", () => {
-    const message = readSmsWebhook({
-      MessageSid: "SMabc", From: OWNER_PHONE, To: TWILIO_NUMBER, Body: "Hello Nova", NumMedia: "0",
-    }, { botId: "bot-nova", twilioNumber: TWILIO_NUMBER });
+    const sid = "SM" + "c".repeat(32);
+    const context = { botId: "bot-nova", twilioNumber: TWILIO_NUMBER, accountSid: ACCOUNT_SID };
+    const message = readSmsWebhook({ AccountSid: ACCOUNT_SID, MessageSid: sid, From: OWNER_PHONE, To: TWILIO_NUMBER, Body: "Hello Nova", NumMedia: "0" }, context);
     expect(message).toMatchObject({
       platform: "sms", botId: "bot-nova", chatId: OWNER_PHONE, chatKind: "dm",
-      messageId: "SMabc", sender: { id: OWNER_PHONE }, text: "Hello Nova", addressed: true,
+      messageId: sid, sender: { id: OWNER_PHONE }, text: "Hello Nova", addressed: true,
     });
-    expect(readSmsWebhook({ MessageSid: "SMabc", From: OWNER_PHONE, To: "+19999999999", Body: "x" }, { botId: "bot-nova", twilioNumber: TWILIO_NUMBER })).toBeNull();
+    expect(readSmsWebhook({ AccountSid: ACCOUNT_SID, MessageSid: sid, From: OWNER_PHONE, To: "+19999999999", Body: "x" }, context)).toBeNull();
+    expect(readSmsWebhook({ AccountSid: "AC" + "f".repeat(32), MessageSid: sid, From: OWNER_PHONE, To: TWILIO_NUMBER, Body: "x" }, context)).toBeNull();
+  });
+
+  it("caps a reply at one message and finds pasted Twilio keys without the model copying them", () => {
+    const long = smsBody("word ".repeat(400));
+    expect(long.length).toBeLessThanOrEqual(SMS_REPLY_MAX);
+    expect(long.endsWith("(Full reply in dusk bot.)")).toBe(true);
+    expect(smsBody("short")).toBe("short");
+    expect(pastedTwilioCredentials([`sid ${ACCOUNT_SID}`, `token: ${AUTH_TOKEN} thanks`])).toEqual({ accountSid: ACCOUNT_SID, authToken: AUTH_TOKEN });
+    expect(pastedTwilioCredentials([`only the sid ${ACCOUNT_SID}`])).toEqual({ accountSid: ACCOUNT_SID });
   });
 });
 
 describe("SMS chat channel", () => {
-  it("connects with Twilio credentials, sets the webhook, and only the owner phone reaches the bot", async () => {
+  it("connects with Twilio credentials, sets the webhook, is claimed by texting the code, and only the owner reaches the bot", async () => {
     const f = await fixture();
-    const status = await f.host.connectSms("bot-nova", {
-      accountSid: ACCOUNT_SID, authToken: AUTH_TOKEN, phoneNumber: TWILIO_NUMBER, ownerPhone: OWNER_PHONE,
-    });
+    const status = await f.connect();
     expect(status.platform).toBe("sms");
     expect(status.state).toBe("online");
     expect(status.handle).toBe(TWILIO_NUMBER);
-    expect(status.owner?.id).toBe(OWNER_PHONE);
+    expect(status.owner).toBeUndefined();
+    expect(status.pairCode).toMatch(/^[A-Z0-9]{8}$/);
     expect(status.delivery).toBe("webhook");
     expect(f.fake.smsUrl()).toBe("https://home.example.test/hooks/sms/bot-nova");
+
+    await postSms(f.host, { botId: "bot-nova", from: STRANGER, body: "WRONGCODE" });
+    await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: status.pairCode!.toLowerCase() });
+    await until(() => f.host.status("bot-nova").platforms.find((one) => one.platform === "sms")?.owner?.id === OWNER_PHONE);
+    await until(() => f.fake.messages().find((one) => one.to === OWNER_PHONE && one.body.startsWith("Connected.")));
 
     const ok = await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "Ping from owner" });
     expect(ok.status).toBe(200);
@@ -178,26 +201,26 @@ describe("SMS chat channel", () => {
 
   it("rejects a bad Twilio signature and refuses connect without a public https hook", async () => {
     const f = await fixture();
-    await f.host.connectSms("bot-nova", {
-      accountSid: ACCOUNT_SID, authToken: AUTH_TOKEN, phoneNumber: TWILIO_NUMBER, ownerPhone: OWNER_PHONE,
-    });
+    await f.claim();
     const bad = await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "Nope", badSignature: true });
     expect(bad.status).toBe(401);
     expect(f.sent).toHaveLength(0);
 
+    const wrongUrl = await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "Signed for another host", hookBase: "https://attacker.example.test" });
+    expect(wrongUrl.status).toBe(401);
+    const unknown = await postSms(f.host, { botId: "bot-ghost", from: OWNER_PHONE, body: "hi" });
+    expect(unknown).toEqual({ status: 404, text: "" });
+    expect(f.sent).toHaveLength(0);
+
     const local = await fixture({ hookBase: null });
-    const status = await local.host.connectSms("bot-nova", {
-      accountSid: ACCOUNT_SID, authToken: AUTH_TOKEN, phoneNumber: TWILIO_NUMBER, ownerPhone: OWNER_PHONE,
-    });
+    const status = await local.connect();
     expect(status.state).toBe("error");
     expect(status.error).toMatch(/public https/i);
   });
 
   it("lets the owner allow another E.164 number after a knock", async () => {
     const f = await fixture();
-    await f.host.connectSms("bot-nova", {
-      accountSid: ACCOUNT_SID, authToken: AUTH_TOKEN, phoneNumber: TWILIO_NUMBER, ownerPhone: OWNER_PHONE,
-    });
+    await f.claim();
     await postSms(f.host, { botId: "bot-nova", from: STRANGER, body: "knock" });
     await until(() => f.host.status("bot-nova").platforms.find((p) => p.platform === "sms")?.knocked.some((k) => k.id === STRANGER));
     const after = f.host.allow("bot-nova", "sms", STRANGER);
@@ -208,5 +231,31 @@ describe("SMS chat channel", () => {
     expect(ok.status).toBe(200);
     await until(() => f.sent.find((one) => one.text.includes("Thanks") && one.outside));
     expect(f.sent.find((one) => one.text.includes("Thanks"))?.outside).toBe(true);
+  });
+
+  it("answers a message Twilio delivers twice only once, also after a restart", async () => {
+    const f = await fixture();
+    await f.claim();
+    const sid = `SM${"d".repeat(32)}`;
+    await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "Once please", sid });
+    const first = await until(() => f.sent.find((one) => one.text.includes("Once please")));
+    f.reply(first.threadId, "Answered once");
+    await until(() => f.fake.messages().find((one) => one.body === "Answered once"));
+    expect((await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "Once please", sid })).status).toBe(200);
+    await f.restart();
+    expect((await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "Once please", sid })).status).toBe(200);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(f.sent.filter((one) => one.text.includes("Once please"))).toHaveLength(1);
+    expect(f.fake.messages().filter((one) => one.body === "Answered once")).toHaveLength(1);
+  });
+
+  it("stops texting a bot's replies after the hourly cap", async () => {
+    const f = await fixture();
+    await f.claim();
+    const before = f.fake.messages().length;
+    for (let i = 0; i < SMS_SENDS_PER_HOUR + 5; i++) await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: "/start" });
+    await until(() => f.fake.messages().length - before >= SMS_SENDS_PER_HOUR - 1);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(f.fake.messages().length).toBe(SMS_SENDS_PER_HOUR);
   });
 });

@@ -142,7 +142,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     const key = typingKey(p);
     if (typing.has(key) || stopped) return;
     const transport = deps.transport(p.platform);
-    if (!transport) return;
+    if (!transport || transport.typingEveryMs <= 0) return;
     const tick = () => {
       if (stopped || !deps.state.pending().some((one) => typingKey(one) === key)) { typing.delete(key); return; }
       void transport.typing(p.botId, p.chatId).catch(() => {});
@@ -386,7 +386,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     }
     if (!personIn && !chatIn) {
       const group = message.chatKind === "group";
-      // SMS: never reply to strangers (cost + spam). Still knock so the owner can allow the number.
+      // every SMS costs the person money, so a stranger is listed for the owner and never answered
       const quiet = platform === "sms";
       const told = deps.state.knock(
         { botId, platform, id: group ? chatId : message.sender.id, kind: group ? "chat" : "person", name: (group ? message.chatTitle : message.sender.name) || (group ? chatId : message.sender.id), at: now() },
@@ -445,7 +445,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
       if (!threadId) { log(`${label} conversation could not be created.`); return; }
       mapping = { botId, platform, chatId, threadId, createdAt: now() };
       deps.state.setConversation(key, mapping);
-    }
+    } else if (deps.messages(mapping.threadId).some((m) => m.role === "user" && m.sendId === sendId)) return;
     const p: MessengerPending = {
       botId, platform, chatId, threadId: mapping.threadId, sendId, ...(message.chatKind === "group" ? { replyTo: message.messageId } : {}),
       startedAt: now(), notifiedInput: false,

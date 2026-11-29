@@ -1,9 +1,9 @@
 // What server/index.ts needs from a bot's own chat-app accounts (Telegram, Discord, SMS), in one object: the owner
 // routes, the chat_app_bots tool's internal route, the public webhook door, log redaction and the background work.
 // Security: tokens stay in this process and the encrypted store. Only the person who sends the pairing code, people
-// they let in and group chats they let in reach the bot; everyone else is turned away and listed for the owner. SMS
-// defaults to the owner's verified number only and never replies to strangers. Turns from anyone but the owner in a
-// direct chat run as outside work. A messenger conversation never manages messengers.
+// they let in and group chats they let in reach the bot; everyone else is turned away and listed for the owner, and on
+// SMS never answered. Turns from anyone but the owner in a direct chat run as outside work. A messenger conversation
+// never manages messengers.
 import { randomBytes } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { z } from "zod";
@@ -18,7 +18,7 @@ import { createMessengerBridge, personLetIn, type MessengerBridgeDeps, type Mess
 import { createDiscordApi, createDiscordGateway, createDiscordTransport, deferDiscordChoice, readDiscordInteraction, readDiscordReaction, discordInviteUrl, discordMe, DiscordError, DISCORD_TOKEN, readDiscordMessage, type DiscordApi } from "./discord.ts";
 import { MessengerSecretStore, MessengerSecretsUnavailable, type MessengerLink } from "./secrets.ts";
 import {
-  createSmsTransport, createTwilioApi, normalizeE164, parseTwilioForm, readHookBody, readSmsWebhook, smsHookAnswer, smsMe,
+  createSmsTransport, createTwilioApi, normalizeE164, parseTwilioForm, pastedTwilioCredentials, readHookBody, readSmsWebhook, smsHookAnswer, smsMe,
   SmsError, E164_PHONE, SMS_HOOK_PATH, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, twilioSignatureMatches, type TwilioApi,
 } from "./sms.ts";
 import { MessengerState } from "./state.ts";
@@ -45,6 +45,8 @@ export interface MessengerHostDeps extends Pick<MessengerBridgeDeps, "createThre
   onStoreChange(listener: (change: { type: string; botId?: string; threadId?: string }) => void): () => void;
   /** https origin Telegram can post to, on a Cloud home whose edge wakes it; null where this process polls instead. */
   hookBase(): string | null;
+  /** The public https origin Twilio posts texts to (a Cloud home's, or a self-hosted server's), or null. */
+  smsHookBase?(): string | null;
   /** A delivery came in through the public door (a Cloud home counts it as activity). */
   arrived?(): void;
   /** Why this conversation may not manage the bot's chat apps (a guest's, an automation's), or null. */
@@ -63,9 +65,8 @@ export interface MessengerHostDeps extends Pick<MessengerBridgeDeps, "createThre
 export interface SmsConnectInput {
   accountSid: string;
   authToken: string;
-  phoneNumber: string;
-  /** The owner's own phone; immediately the only allowed sender until they let others in. */
-  ownerPhone: string;
+  /** E.164; may be left out when the Twilio account has one number. */
+  phoneNumber?: string;
 }
 
 export class MessengerError extends Error {
@@ -112,6 +113,8 @@ export function createMessengerHost(deps: MessengerHostDeps) {
   const runners = new Map<string, Runner>();
   const runtime = new Map<string, Runtime>();
   const channelNames = new Map<string, string>();
+  const smsHookBase = () => (deps.smsHookBase ?? deps.hookBase)();
+  const smsHookUrl = (botId: string) => { const base = smsHookBase(); return base ? `${base}/hooks/sms/${botId}` : null; };
   const link = (botId: string, platform: MessengerPlatform): MessengerLink | null => (secrets.ready() ? secrets.link(botId, platform) : null);
   const token = (platform: MessengerPlatform) => (botId: string) => link(botId, platform)?.token ?? null;
   const smsCredentials = (botId: string) => {
@@ -122,7 +125,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
   const transports: Record<MessengerPlatform, MessengerTransport> = {
     telegram: createTelegramTransport(telegram, token("telegram")),
     discord: createDiscordTransport(discord, token("discord")),
-    sms: createSmsTransport(twilio, smsCredentials),
+    sms: createSmsTransport(twilio, smsCredentials, { log }),
   };
 
   const bridge = createMessengerBridge({
@@ -274,29 +277,17 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     stopRunner(botId, "sms");
     const one = link(botId, "sms");
     if (!one?.accountSid || !one.phoneNumber) return;
-    const base = deps.hookBase();
-    if (!base) {
-      setRuntime(botId, "sms", {
-        state: "error",
-        delivery: "webhook",
-        error: "SMS needs a public https address so Twilio can post inbound texts. On a Cloud home that is automatic; self-host with a public URL, or set the webhook in Twilio to your https /hooks/sms/… door.",
-      });
+    const smsUrl = smsHookUrl(botId);
+    if (!smsUrl) {
+      setRuntime(botId, "sms", { state: "error", delivery: "webhook", error: "SMS needs this server on a public https address so Twilio can deliver texts. A Cloud home has one; a self-hosted server needs DUSK_WEBHOOK_PUBLIC_URL." });
       return;
     }
-    const smsUrl = `${base}/hooks/sms/${botId}`;
     try {
       await twilio.setSmsWebhook(one.accountSid, one.token, one.phoneNumber, smsUrl);
       setRuntime(botId, "sms", { state: "online", delivery: "webhook" });
     } catch (error) {
-      // Credentials already validated on connect; webhook URL can still be pasted in Twilio Console.
-      setRuntime(botId, "sms", {
-        state: "online",
-        delivery: "webhook",
-        error: explicit
-          ? `Connected. Set this number's SMS webhook in Twilio to ${smsUrl} (Twilio could not set it: ${platformError("sms", error).message}).`
-          : undefined,
-      });
       if (explicit && error instanceof SmsError && (error.code === 401 || error.code === 404)) throw platformError("sms", error);
+      setRuntime(botId, "sms", { state: "error", delivery: "webhook", error: `Twilio didn't take the address for incoming texts. In the Twilio Console, set this number's incoming message webhook to ${smsUrl}, or connect again.` });
     }
   }
 
@@ -317,19 +308,19 @@ export function createMessengerHost(deps: MessengerHostDeps) {
         ? `sms:${one.phoneNumber ?? one.account.id}`
         : discordInviteUrl(one.account.appId ?? one.account.id);
     const pairing = one.pairCode && !one.owner
-      ? (platform === "telegram" ? { pairUrl: `https://t.me/${one.account.username}?start=${one.pairCode}`, pairCode: one.pairCode } : platform === "discord" ? { pairCode: one.pairCode } : {})
+      ? (platform === "telegram" ? { pairUrl: `https://t.me/${one.account.username}?start=${one.pairCode}`, pairCode: one.pairCode } : { pairCode: one.pairCode })
       : {};
     return {
       platform, state: run.state, handle, openUrl, ...pairing,
       ...(one.owner ? { owner: one.owner } : {}), allowed: one.allowed,
       knocked: state.knocks(botId, platform).map(({ id, kind, name, at }) => ({ id, kind, name, at })).sort((a, b) => b.at - a.at),
-      ...(run.delivery ? { delivery: run.delivery } : {}), ...(run.error ? { error: run.error } : {}),
+      ...(run.delivery ? { delivery: run.delivery } : {}), ...(run.state === "error" && run.error ? { error: run.error } : {}),
     };
   }
   const statuses = (botId: string): MessengersStatus => ({ botId, platforms: MESSENGER_PLATFORMS.map((platform) => status(botId, platform)) });
 
   async function connect(botId: string, platform: MessengerPlatform, raw: string, carried: { allowed?: MessengerLink["allowed"] } = {}): Promise<MessengerStatus> {
-    if (platform === "sms") throw new MessengerError(400, "SMS connect needs accountSid, authToken, phoneNumber and ownerPhone.");
+    if (platform === "sms") throw new MessengerError(400, "SMS connects with a Twilio Account SID and Auth Token, not a bot token.");
     if (!deps.bot(botId)) throw new MessengerError(404, "No such bot.");
     const value = raw.trim();
     const shape = platform === "telegram" ? TELEGRAM_TOKEN : DISCORD_TOKEN;
@@ -366,25 +357,23 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     if (!deps.bot(botId)) throw new MessengerError(404, "No such bot.");
     const accountSid = input.accountSid.trim();
     const authToken = input.authToken.trim();
-    const phoneNumber = normalizeE164(input.phoneNumber);
-    const ownerPhone = normalizeE164(input.ownerPhone);
-    if (!TWILIO_ACCOUNT_SID.test(accountSid)) throw new MessengerError(400, "That isn't a Twilio Account SID. It looks like AC… from the Twilio Console.");
-    if (!TWILIO_AUTH_TOKEN.test(authToken)) throw new MessengerError(400, "That isn't a Twilio Auth Token. Copy the 32-character token from the Twilio Console.");
-    if (!phoneNumber) throw new MessengerError(400, "phoneNumber must be the Twilio number in E.164, like +15551234567.");
-    if (!ownerPhone) throw new MessengerError(400, "ownerPhone must be your own number in E.164, like +15557654321. Only that number may text the bot until you let others in.");
-    if (ownerPhone === phoneNumber) throw new MessengerError(400, "ownerPhone is your phone, not the Twilio number.");
+    const wanted = input.phoneNumber?.trim() ? normalizeE164(input.phoneNumber) : undefined;
+    if (!TWILIO_ACCOUNT_SID.test(accountSid)) throw new MessengerError(400, "That isn't a Twilio Account SID. It starts with AC, on the Twilio Console's home page.");
+    if (!TWILIO_AUTH_TOKEN.test(authToken)) throw new MessengerError(400, "That isn't a Twilio Auth Token. Copy the 32-character token from the Twilio Console's home page.");
+    if (wanted === null) throw new MessengerError(400, "Give the Twilio number with its country code, like +15551234567.");
     let account;
-    try { account = await smsMe(twilio, accountSid, authToken, phoneNumber); }
+    try { account = await smsMe(twilio, accountSid, authToken, wanted); }
     catch (error) { throw platformError("sms", error); }
+    const phoneNumber = account.id;
     const taken = secrets.links().find((one) => one.platform === "sms" && one.phoneNumber === phoneNumber && one.botId !== botId);
     if (taken) throw new MessengerError(409, `That Twilio number already answers for ${deps.bot(taken.botId)?.name ?? "another bot"}. Disconnect it there first.`);
     const old = link(botId, "sms");
+    const same = old?.phoneNumber === phoneNumber && old.accountSid === accountSid;
     stopRunner(botId, "sms");
-    if (old && old.phoneNumber !== phoneNumber) bridge.forgetBot(botId, "sms");
+    if (old && !same) bridge.forgetBot(botId, "sms");
     secrets.put({
-      botId, platform: "sms", token: authToken, account, accountSid, phoneNumber, allowed: [],
-      owner: { id: ownerPhone, kind: "person", name: ownerPhone },
-      connectedAt: Date.now(),
+      botId, platform: "sms", token: authToken, account, accountSid, phoneNumber, allowed: same ? old!.allowed : [], connectedAt: Date.now(),
+      ...(same && old!.owner ? { owner: old!.owner } : { pairCode: pairCode() }),
     });
     setRuntime(botId, "sms", { state: "connecting" });
     try { await start(botId, "sms", true); }
@@ -462,10 +451,8 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     if (req.method !== "POST") { smsHookAnswer(res, 405); return true; }
     const botId = match[1]!;
     const one = link(botId, "sms");
-    if (!one?.accountSid || !one.phoneNumber) { req.resume(); smsHookAnswer(res, 401); return true; }
-    const base = deps.hookBase();
-    // Signature is checked against the public https URL Twilio was given, never the Host header.
-    const signedUrl = base ? `${base}/hooks/sms/${botId}` : "";
+    const signedUrl = smsHookUrl(botId);
+    if (!one?.accountSid || !one.phoneNumber || !signedUrl) { req.resume(); smsHookAnswer(res, 404); return true; }
     const raw = await readHookBody(req);
     if (!raw) { smsHookAnswer(res, 413); return true; }
     const params = parseTwilioForm(raw, req.headers["content-type"]);
@@ -473,8 +460,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     const signature = typeof req.headers["x-twilio-signature"] === "string" ? req.headers["x-twilio-signature"] : undefined;
     if (!twilioSignatureMatches(one.token, signedUrl, params, signature)) { smsHookAnswer(res, 401); return true; }
     deps.arrived?.();
-    const message = readSmsWebhook(params, { botId, twilioNumber: one.phoneNumber });
-    // Empty 200 / no TwiML: replies go out asynchronously through the Messages API after the bot turns.
+    const message = readSmsWebhook(params, { botId, twilioNumber: one.phoneNumber, accountSid: one.accountSid });
     if (message) {
       try { await bridge.receive(message); } catch { log("An SMS could not be handled."); }
     }
@@ -487,11 +473,10 @@ export function createMessengerHost(deps: MessengerHostDeps) {
   }
 
   const tokenBody = z.strictObject({ token: z.string().min(1).max(400) });
-  const smsBody = z.strictObject({
+  const smsConnectBody = z.strictObject({
     accountSid: z.string().min(1).max(64),
     authToken: z.string().min(1).max(64),
-    phoneNumber: z.string().min(1).max(20),
-    ownerPhone: z.string().min(1).max(20),
+    phoneNumber: z.string().min(1).max(20).optional(),
   });
   const allowBody = z.strictObject({ id: z.string().min(1).max(200), kind: z.enum(["person", "chat"]).optional() });
   const ROUTE = /^\/api\/bots\/([\w-]{1,128})\/messengers(?:\/(telegram|discord|sms)(?:\/allowed(?:\/([^/]{1,200}))?)?)?$/;
@@ -520,8 +505,8 @@ export function createMessengerHost(deps: MessengerHostDeps) {
       if (method === "DELETE") return json(res, 200, await disconnect(botId, platform));
       if (method !== "PUT") return json(res, 405, { error: "method not allowed" });
       if (platform === "sms") {
-        const body = smsBody.safeParse(await readBody(req, 8192));
-        if (!body.success) return json(res, 400, { error: "Send accountSid, authToken, phoneNumber and ownerPhone." });
+        const body = smsConnectBody.safeParse(await readBody(req, 4096));
+        if (!body.success) return json(res, 400, { error: "Send accountSid and authToken, and phoneNumber when the account has more than one." });
         return json(res, 200, await connectSms(botId, body.data));
       }
       const body = tokenBody.safeParse(await readBody(req, 4096));
@@ -539,10 +524,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     token: z.string().max(400).optional(),
     who: z.string().max(200).optional(),
     text: z.string().max(4000).optional(),
-    accountSid: z.string().max(64).optional(),
-    authToken: z.string().max(64).optional(),
     phoneNumber: z.string().max(20).optional(),
-    ownerPhone: z.string().max(20).optional(),
   });
 
   /** The owner's own direct chat with this chat-app bot. */
@@ -564,7 +546,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     const one = link(ctx.botId, platform);
     if (!one) {
       return ctx.json(ctx.res, 409, { error: platform === "sms"
-        ? "No SMS channel is connected. Ask the person for their Twilio Account SID, Auth Token, Twilio number and their own phone number, then connect."
+        ? "No SMS number is connected. Ask the person to paste their Twilio Account SID and Auth Token here, then connect."
         : `No ${label} bot is connected. Ask the person for its token, then connect it.` });
     }
     if (!one.owner) return ctx.json(ctx.res, 409, { error: `Not sent: the person has not claimed the ${label} bot yet, so it has no chat with them. ${describe(ctx.botId)}` });
@@ -594,13 +576,9 @@ export function createMessengerHost(deps: MessengerHostDeps) {
       if (one.state === "not_connected") return `${label}: not connected.`;
       const lines = [`${label}: ${one.handle}, ${one.state === "error" ? `not working: ${one.error}` : one.state === "online" ? "working" : "starting"}.`];
       if (one.pairUrl) lines.push(`Not claimed yet. Give the person this link to open on the phone or computer they use ${label} on: ${one.pairUrl}`);
+      else if (one.pairCode && one.platform === "sms") lines.push(`Not claimed yet. From their own phone, the person texts this code to ${one.handle}: ${one.pairCode}. Only that phone can text the bot until they let others in.`);
       else if (one.pairCode) lines.push(`Not claimed yet. The person sends this code to the bot in a direct message on ${label}: ${one.pairCode}. Add it to a server with ${one.openUrl}`);
-      else if (one.platform === "sms") {
-        lines.push(`Owner phone: ${one.owner?.name ?? "someone"}. Text the Twilio number: ${one.handle}.`);
-        const base = deps.hookBase();
-        if (base) lines.push(`Inbound webhook: ${base}/hooks/sms/${botId}`);
-        if (one.error) lines.push(one.error);
-      } else lines.push(`Owner: ${one.owner?.name ?? "someone"}. Open: ${one.openUrl}`);
+      else lines.push(`Owner: ${one.owner?.name ?? "someone"}. Open: ${one.openUrl}`);
       if (one.allowed.length) lines.push(`Also let in: ${one.allowed.map((entry) => `${entry.name ?? entry.id} (${entry.kind}, ${entry.id})`).join("; ")}.`);
       if (one.knocked.length) lines.push(`Turned away recently: ${one.knocked.map((entry) => `${entry.name} (${entry.kind}, ${entry.id})`).join("; ")}.`);
       return lines.join("\n");
@@ -612,7 +590,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     if (ctx.method !== "POST") return ctx.json(ctx.res, 405, { error: "method not allowed" });
     const parsed = toolBody.safeParse(await ctx.readBody());
     if (!parsed.success) return ctx.json(ctx.res, 400, { error: "Use chat_app_bots with action and the fields it lists." });
-    const { action, platform, token: raw, who, text, accountSid, authToken, phoneNumber, ownerPhone } = parsed.data;
+    const { action, platform, token: raw, who, text, phoneNumber } = parsed.data;
     if (action === "status") return ctx.json(ctx.res, 200, { text: describe(ctx.botId) });
     if (action === "send") return sendToOwner(ctx, platform, text);
     const refused = state.isMessengerThread(ctx.threadId)
@@ -623,11 +601,10 @@ export function createMessengerHost(deps: MessengerHostDeps) {
     try {
       if (action === "connect") {
         if (platform === "sms") {
-          if (!accountSid || !authToken || !phoneNumber || !ownerPhone) {
-            return ctx.json(ctx.res, 400, { error: "SMS connect needs accountSid, authToken, phoneNumber and ownerPhone." });
-          }
-          await connectSms(ctx.botId, { accountSid, authToken, phoneNumber, ownerPhone });
-          return ctx.json(ctx.res, 200, { text: `Connected. Never repeat the Auth Token. ${describe(ctx.botId)}` });
+          const { accountSid, authToken } = pastedTwilioCredentials(deps.messages(ctx.threadId).filter((m) => m.role === "user" && typeof m.text === "string").map((m) => m.text as string));
+          if (!accountSid || !authToken) return ctx.json(ctx.res, 400, { error: "The person's Twilio Account SID (AC…) and Auth Token aren't both in their messages here. Ask them to paste both from the Twilio Console's home page." });
+          await connectSms(ctx.botId, { accountSid, authToken, ...(phoneNumber ? { phoneNumber } : {}) });
+          return ctx.json(ctx.res, 200, { text: `Connected. ${describe(ctx.botId)}` });
         }
         const pasted = raw ?? pastedToken(ctx.threadId, platform);
         if (!pasted) return ctx.json(ctx.res, 400, { error: `No ${MESSENGER_LABELS[platform]} bot token is in the person's messages here. Ask them to paste it.` });
