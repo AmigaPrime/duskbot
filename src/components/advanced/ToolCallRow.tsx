@@ -1,4 +1,4 @@
-import { useId, useState, type ComponentType } from "react";
+import { useId, useRef, useState, type ComponentType } from "react";
 import {
   Bot, Brain, Camera, ChevronRight, FilePen, FileText, FileUp, Folder, Globe, Lightbulb, Link, ListChecks,
   MousePointerClick, Search, SquareTerminal, Trash2, Wrench,
@@ -11,6 +11,7 @@ import type { MessageAttachmentContext } from "../AttachmentPreview";
 import { PlaceIcon } from "../PlaceIcon";
 import { Collapse } from "./Collapse";
 import { ToolCallBody, useFullOutput } from "./ToolCallBody";
+import { SiteIcon, SiteStack } from "./Sources";
 import "./advanced.css";
 
 type IconComponent = ComponentType<{ size?: number; className?: string; "aria-hidden"?: boolean | "true" }>;
@@ -58,9 +59,14 @@ export function ToolCallRow({ view, source, clipped, place, liveTail }: {
   const [picked, setPicked] = useState<boolean | null>(null);
   const open = picked ?? Boolean(liveTail?.length);
   const full = useFullOutput(open && clipped ? source : undefined, view.output);
+  // a row the live output opened folds itself when the call ends: it keeps showing that output while it closes, so
+  // the result arriving never makes it grow on the way
+  const lastTail = useRef<readonly string[] | undefined>(undefined);
+  if (liveTail?.length) lastTail.current = liveTail;
+  const shownTail = picked === null ? lastTail.current : liveTail;
   const id = useId();
   return (
-    <div className="adv-call" data-state={view.state} data-kind={view.kind} data-testid="tool-activity">
+    <div className="adv-call" data-state={view.state} data-kind={view.kind} data-call-id={source?.messageId} data-testid="tool-activity">
       <button
         type="button"
         className="adv-row"
@@ -69,19 +75,19 @@ export function ToolCallRow({ view, source, clipped, place, liveTail }: {
         aria-label={t("toolDetail.label", { name: [view.verb, view.target].filter(Boolean).join(" "), status: t(statusKey(view)) })}
         onClick={() => setPicked(!open)}
       >
-        <KindIcon kind={view.kind} />
+        {(view.kind === "fetch" || view.kind === "browser") && view.sources?.length === 1 ? <SiteIcon url={view.sources[0]!.url} /> : <KindIcon kind={view.kind} />}
         <span className="adv-main">
           {place && <PlaceIcon place={place} size={13} className="shrink-0 opacity-70" role="img" aria-label={t(placeLabelKey(place))} data-testid="tool-place" />}
           <span className={cn("adv-verb", view.state === "running" && "adv-shimmer")}>{view.verb}</span>
           {view.target && <span dir="auto" className={cn("adv-target", view.code && "adv-target-code")}>{view.target}</span>}
           <StatusWord view={view} />
         </span>
-        <LineStats added={view.added} removed={view.removed} />
+        {view.kind === "web" && view.sources?.length ? <span className="adv-stats"><SiteStack sources={view.sources} /></span> : <LineStats added={view.added} removed={view.removed} />}
         <span className="adv-duration">{formatDuration(view.ms) ?? ""}</span>
         <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
       </button>
       <Collapse open={open} id={id}>
-        <ToolCallBody view={view} full={full} liveTail={liveTail} />
+        <ToolCallBody view={view} full={full} liveTail={shownTail} frozen={picked === null && !liveTail?.length && Boolean(lastTail.current)} />
       </Collapse>
     </div>
   );

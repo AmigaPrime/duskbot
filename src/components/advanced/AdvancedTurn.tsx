@@ -1,4 +1,4 @@
-import { use, useEffect, useId, useMemo, useState } from "react";
+import { use, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, LoaderCircle } from "../../icons";
 import type { Message } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
@@ -27,7 +27,8 @@ function useElapsed(since: number, on: boolean): number {
 
 /** A turn's tool calls behind one line: "Working for 42s" and what it is doing while it runs, "Worked for 2m 13s" and
  * what it came to once it ends. Open while it runs, folded once it ends unless the person opened it. */
-export function AdvancedTurn({ messages, label, startedAt, unended = false, threadId, forceOpen = false, trace }: {
+export function AdvancedTurn({ turnId, messages, label, startedAt, unended = false, threadId, forceOpen = false, trace }: {
+  turnId: string;
   messages: Message[];
   label: string;
   startedAt: number;
@@ -43,9 +44,13 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
   const [picked, setPicked] = useState<boolean | null>(forceOpen ? true : null);
   const [tracing, setTracing] = useState(false);
   useEffect(() => { if (forceOpen) setPicked(true); }, [forceOpen]);
-  const open = picked ?? live;
+  const section = useRef<HTMLElement>(null);
+  const { kept, quiet } = useFoldOutOfSight(section, live, picked === null);
+  const open = picked ?? (live || kept);
   const id = useId();
-  const groups = useMemo(() => groupCalls(messages, liveIds), [messages, liveIds]);
+  // a turn on screen keeps every call on its own row: folding reads into "Explored" there would turn a row already
+  // drawn into another; a turn folded out of sight groups them
+  const groups = useMemo(() => groupCalls(messages, liveIds, { explore: !live && !kept }), [messages, liveIds, live, kept]);
   const tally = useMemo(() => tallyCalls(messages, liveIds), [messages, liveIds]);
   const elapsed = useElapsed(startedAt, live);
   const status = useTurnLive(live ? threadId : null);
@@ -55,7 +60,7 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
   const tail = status.status?.activity === "command" && "tail" in status.status ? status.status.tail : undefined;
   const Mark = live ? LoaderCircle : tally.failed ? CircleAlert : CircleCheck;
   return (
-    <section className="adv-turn" data-live={live ? "" : undefined} data-advanced-turn="">
+    <section ref={section} className="adv-turn" data-live={live ? "" : undefined} data-quiet={quiet ? "" : undefined} data-advanced-turn="" data-turn-id={turnId}>
       <div className="adv-turn-bar">
         <button type="button" className="adv-turn-head" aria-expanded={open} aria-controls={id} onClick={() => setPicked(!open)}>
           <Mark size={14} aria-hidden="true" className={cn("adv-icon", live && "adv-spin", !live && tally.failed > 0 && "adv-failed-text")} />
@@ -71,7 +76,7 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
           )}
           <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
         </button>
-        {trace && !live && <button type="button" className="adv-trace" onClick={() => setTracing(true)} data-testid="view-trace">{t("advanced.viewTrace")}</button>}
+        {trace && !live && <button type="button" className="adv-trace adv-trace-bar" onClick={() => setTracing(true)} data-testid="view-trace">{t("advanced.viewTrace")}</button>}
       </div>
       {now && <p dir="auto" className="adv-turn-now-line">{now}</p>}
       <Collapse open={open} id={id} className="adv-steps">
@@ -79,10 +84,47 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
           <StepGroupRow key={group.kind === "explore" ? group.id : group.message.id} group={group} threadId={threadId}
             liveTail={group.kind === "call" && group.view.kind === "command" && group.view.state === "running" ? tail : undefined} />
         ))}
+        {trace && !live && <button type="button" className="adv-trace adv-trace-foot" onClick={() => setTracing(true)}>{t("advanced.viewTrace")}</button>}
       </Collapse>
       {tracing && trace && <TraceDialog id={trace.id} at={trace.at} onClose={() => setTracing(false)} />}
     </section>
   );
+}
+
+/** A turn that ran on screen stays open once it ends, so the reply landing never pulls the chat around; it folds only
+ * once it has scrolled out of sight above, at once and with the scroll moved by what it gave up, so nothing in view
+ * moves. A turn the person opened or closed themselves is theirs. */
+function useFoldOutOfSight(section: RefObject<HTMLElement | null>, live: boolean, automatic: boolean): { kept: boolean; quiet: boolean } {
+  const [kept, setKept] = useState(false);
+  const [quiet, setQuiet] = useState(false);
+  const [wasLive, setWasLive] = useState(live);
+  const before = useRef({ height: 0, scroll: 0 });
+  // decided in the same render the turn ends in, so no frame draws it folded or regrouped first
+  if (wasLive !== live) {
+    setWasLive(live);
+    if (wasLive && !live && automatic) setKept(true);
+  }
+  useEffect(() => {
+    const box = section.current, scroller = box?.closest(".glass-scroller");
+    if (!kept || !automatic || !box || !scroller) return;
+    const watch = new IntersectionObserver(([entry]) => {
+      if (!entry || entry.isIntersecting || entry.boundingClientRect.bottom > (entry.rootBounds?.top ?? 0)) return;
+      before.current = { height: scroller.scrollHeight, scroll: scroller.scrollTop };
+      setQuiet(true);
+      setKept(false);
+    }, { root: scroller });
+    watch.observe(box);
+    return () => watch.disconnect();
+  }, [kept, automatic, section]);
+  useLayoutEffect(() => {
+    const box = section.current, scroller = box?.closest(".glass-scroller");
+    if (!quiet || !box || !scroller) return;
+    // absolute, not relative: a view held at the bottom has already been clamped there by the browser
+    scroller.scrollTop = before.current.scroll - (before.current.height - scroller.scrollHeight);
+    const frame = requestAnimationFrame(() => setQuiet(false));
+    return () => cancelAnimationFrame(frame);
+  }, [quiet, section]);
+  return { kept, quiet };
 }
 
 function StepGroupRow({ group, threadId, liveTail }: { group: StepGroup; threadId: string; liveTail?: readonly string[] }) {
@@ -104,7 +146,7 @@ function ExploreGroup({ items, threadId }: { items: Array<{ message: Message; vi
   const total = items.reduce((sum, item) => sum + (item.view.ms ?? 0), 0);
   const duration = items.some((item) => item.view.ms !== undefined) ? formatDuration(total) : undefined;
   return (
-    <div className="adv-call adv-explore" data-state={running ? "running" : "done"}>
+    <div className="adv-call adv-explore" data-state={running ? "running" : "done"} data-call-id={`explore:${items[0]!.message.id}`}>
       <button type="button" className="adv-row" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
         <FolderOpen size={14} aria-hidden="true" className="adv-icon" />
         <span className="adv-main">

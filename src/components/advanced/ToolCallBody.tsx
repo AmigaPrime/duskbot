@@ -6,19 +6,21 @@ import { useCopyFeedback } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { resultLines, type CallView, type DiffLine } from "@/lib/tool-call-view";
 import type { MessageAttachmentContext } from "../AttachmentPreview";
+import { SourceList } from "./Sources";
 
 const TAIL_LINES = 6;
 const LIST_LIMIT = 12;
 const DIFF_LIMIT = 160;
 
 /** What an opened call shows: the terminal for a command, the diff for an edit, the hits for a search, else its input and result. */
-export function ToolCallBody({ view, full, liveTail }: { view: CallView; full: FullOutput; liveTail?: readonly string[] }) {
+export function ToolCallBody({ view, full, liveTail, frozen = false }: { view: CallView; full: FullOutput; liveTail?: readonly string[]; frozen?: boolean }) {
   const output = full.output ?? view.output;
   const shown = { ...view, output, ...(output !== view.output && (view.kind === "search" || view.kind === "list" || view.kind === "web") ? { results: resultLines(output) } : {}) };
   return (
     <div className="adv-body" data-tool-body={view.kind}>
-      {view.kind === "command" ? <TerminalBlock view={liveTail?.length && !output ? { ...shown, output: liveTail.join("\n") } : shown} />
+      {view.kind === "command" ? <TerminalBlock view={liveTail?.length && (frozen || !output) ? { ...shown, output: liveTail.join("\n") } : shown} />
         : view.diff?.length ? <DiffBlock view={shown} />
+        : view.kind === "web" && view.sources?.length ? <div className="adv-block"><SourceList sources={view.sources} /></div>
         : view.kind === "read" ? <TextBlock label={view.path} text={output} empty={emptyLine(view)} />
         : (view.kind === "search" || view.kind === "list" || view.kind === "web") && shown.results ? <ResultList results={shown.results} />
         : <InputOutput view={shown} />}

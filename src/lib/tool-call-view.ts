@@ -9,6 +9,8 @@ export type CallKind = "command" | "read" | "edit" | "write" | "delete" | "searc
 export type CallState = "running" | "done" | "failed" | "unknown";
 export type BrowserAction = "navigate" | "click" | "type" | "press" | "screenshot" | "read" | "wait" | "tab" | "script" | "other";
 
+export interface WebSource { url: string; title?: string; host: string }
+
 export interface DiffLine { type: "add" | "del" | "ctx" | "fold"; text: string; oldNo?: number; newNo?: number; count?: number }
 
 export interface CallView {
@@ -31,6 +33,8 @@ export interface CallView {
   numbered?: boolean;
   /** One entry per result: a matching file, a listed entry, a search hit. */
   results?: string[];
+  /** The pages a web search found or a fetch opened, in order. */
+  sources?: WebSource[];
   /** The tool's own name, as the engine called it. */
   name?: string;
   input?: string;
@@ -204,11 +208,11 @@ export function callView(tool: Tool, live = false): CallView {
     }
     case "web": {
       const query = field(fields, "query", "q", "search_query") ?? (Array.isArray(fields?.queries) ? (fields!.queries as unknown[]).filter((one) => typeof one === "string").join(" · ") : undefined) ?? tool.step?.target;
-      return { ...base, verb: tense(VERBS.web, state), target: query ? clip(query, 70) : undefined, results: resultLines(tool.output) };
+      return { ...base, verb: tense(VERBS.web, state), target: query ? clip(query, 70) : undefined, results: resultLines(tool.output), sources: webSources(tool.output) };
     }
     case "fetch": {
       const url = field(fields, "url", "Url", "href") ?? tool.step?.detail;
-      return { ...base, verb: tense(VERBS.fetch, state), target: url ? clip(hostOf(url) + pathTail(url), 60) : tool.step?.target };
+      return { ...base, verb: tense(VERBS.fetch, state), target: url ? clip(hostOf(url) + pathTail(url), 60) : tool.step?.target, sources: url ? webSources(url) : undefined };
     }
     case "browser":
     case "screen": {
@@ -222,7 +226,7 @@ export function callView(tool: Tool, live = false): CallView {
         : what ? clip(what, 50)
         : action === "screenshot" ? t(kind === "screen" ? "advanced.target.screen" : "advanced.target.page") : undefined;
       if (kind === "screen" && action === "other") return { ...base, verb: toolStepLabel(tool), target };
-      return { ...base, verb: tense(BROWSER_VERBS[action], state), target };
+      return { ...base, verb: tense(BROWSER_VERBS[action], state), target, ...(action === "navigate" && url ? { sources: webSources(url) } : {}) };
     }
     case "plan":
     case "agent":
@@ -251,6 +255,32 @@ function pathTail(url: string): string {
     const { pathname } = new URL(url);
     return pathname === "/" ? "" : pathname;
   } catch { return ""; }
+}
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'()[\]]+[^\s<>"'()[\].,;:!?]/g;
+
+/** The pages a search's output lists (each address with the line before it as its title, when that line is words) or
+ * the one a fetch opened. Public web pages only, each once, at most 12. */
+export function webSources(text: string | undefined): WebSource[] | undefined {
+  if (!text) return undefined;
+  const sources: WebSource[] = [];
+  const seen = new Set<string>();
+  const lines = text.split("\n");
+  lines.forEach((line, index) => {
+    for (const match of line.matchAll(URL_IN_TEXT)) {
+      let url: URL;
+      try { url = new URL(match[0]); } catch { continue; }
+      if (url.protocol !== "https:" && url.protocol !== "http:") continue;
+      const key = `${url.host}${url.pathname}`.replace(/\/$/, "");
+      if (seen.has(key) || sources.length >= 12) continue;
+      seen.add(key);
+      const before = line.slice(0, match.index).replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").replace(/[\s:|-]+$/, "").trim();
+      const above = index > 0 ? lines[index - 1]!.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, "").trim() : "";
+      const title = before && !/https?:\/\//.test(before) ? before : above && !/https?:\/\//.test(above) && above.length <= 140 ? above : undefined;
+      sources.push({ url: url.href, host: url.host.replace(/^www\./, ""), ...(title ? { title: title.replace(/\s+-\s+[^-]+$/, (tail) => tail.length < 40 ? "" : tail) || title } : {}) });
+    }
+  });
+  return sources.length ? sources : undefined;
 }
 
 const RESULT_HEADER = /^(?:found \d+ (?:files?|matches|results?)|no (?:files|matches) found|\d+ (?:matches|results?))\.?$/i;
@@ -358,8 +388,9 @@ export type StepGroup =
   | { kind: "explore"; id: string; items: Array<{ message: Message; view: CallView }> }
   | { kind: "note"; message: Message };
 
-/** A turn's calls in order, each run of two or more reads, searches and fetches folded into one "Explored" group. */
-export function groupCalls(messages: readonly Message[], live: ReadonlySet<string>): StepGroup[] {
+/** A turn's calls in order, each run of two or more reads, searches and fetches folded into one "Explored" group unless
+ * `explore` is off. */
+export function groupCalls(messages: readonly Message[], live: ReadonlySet<string>, { explore = true }: { explore?: boolean } = {}): StepGroup[] {
   const groups: StepGroup[] = [];
   let run: Array<{ message: Message; view: CallView }> = [];
   const flush = () => {
@@ -373,7 +404,7 @@ export function groupCalls(messages: readonly Message[], live: ReadonlySet<strin
       continue;
     }
     const view = callView(message.tool, live.has(message.id));
-    if (explores(view) && view.state !== "failed") { run.push({ message, view }); continue; }
+    if (explore && explores(view) && view.state !== "failed") { run.push({ message, view }); continue; }
     flush();
     groups.push({ kind: "call", message, view });
   }

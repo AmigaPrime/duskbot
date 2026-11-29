@@ -129,7 +129,7 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { groupTranscript, isStatusActivity, statusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { ActivityRun } from "./ActivityRun";
-import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { stepsSinceAsk, turnTraces } from "@/lib/advanced-turns"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
+import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { stepsSinceAsk, turnExtras } from "@/lib/advanced-turns"; import { ReplySources } from "./advanced/Sources"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
 import { BubbleEditor } from "./BubbleEditor";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { webhookMessageView } from "@/lib/webhook-message";
@@ -842,7 +842,7 @@ const MessagesList = memo(function MessagesList({
   const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle } = useChatRows(), busy = use(ChatBusyContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages, { advanced: showToolCalls }), [messages, locale, showToolCalls]);
-  const traces = useMemo(() => turnTraces(messages), [messages]);
+  const { traces, sources } = useMemo(() => turnExtras(messages), [messages]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -899,7 +899,7 @@ const MessagesList = memo(function MessagesList({
               {dividerRow}
               {stamp}
               {item.kind === "turn"
-                ? <AdvancedTurn messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={traces.get(item.turnId)} />
+                ? <AdvancedTurn turnId={item.turnId} messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={traces.get(item.turnId)} />
                 : <ActivityRun messages={item.messages} forceOpen={forceOpen}>{steps}</ActivityRun>}
             </div>
           );
@@ -981,7 +981,7 @@ const MessagesList = memo(function MessagesList({
             {dividerRow}
             {stamp}
             {m.inbox && <InboxCaption message={m} />}
-            {row}{m.inbox?.answers && <InboxAnswers message={m} />}{m.inbox && <InboxCardSlot threadId={threadId} messageId={m.id} />}{m.setupOffer && <SetupOffer botId={botId} threadId={threadId} message={m} transcript={transcript} />}
+            {row}{sources.has(m.id) && <ReplySources sources={sources.get(m.id)!} />}{m.inbox?.answers && <InboxAnswers message={m} />}{m.inbox && <InboxCardSlot threadId={threadId} messageId={m.id} />}{m.setupOffer && <SetupOffer botId={botId} threadId={threadId} message={m} transcript={transcript} />}
           </div>
         );
       })}
@@ -1198,7 +1198,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
     };
   }, [messages, bot.busy, bot.name]);
   const writing = !stopCut && (streamingReply || live.status?.activity === "reply" || hold.typing);
-  const turnLineSays = showToolCalls && turnBusy && !writing && stepsSinceAsk(messages);
+  const turnLineSays = showToolCalls && turnBusy && stepsSinceAsk(messages);
   // the person's Stop, said once and quietly where the working line was, until the next turn
   const stopTail = stoppedTail(messages), stoppedShown = (stopCut || stopTail.stopped) && !(turnBusy && !stopCut) && !presenceVisible;
   const typingPhrases = useMemo(() => poolWords("typing"), [locale]);

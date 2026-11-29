@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@/state/store";
-import { callView, exploreParts, foldDiff, formatDuration, formatTokens, groupCalls, lineDiff, resultLines, tallyCalls } from "./tool-call-view";
+import { callView, exploreParts, foldDiff, formatDuration, formatTokens, groupCalls, lineDiff, resultLines, tallyCalls, webSources } from "./tool-call-view";
 
 const json = (value: unknown) => JSON.stringify(value, null, 2);
 const step = (id: string, tool: NonNullable<Message["tool"]>): Message => ({ id, role: "bot", kind: "activity", at: 1, tool });
@@ -74,6 +74,7 @@ describe("groupCalls", () => {
     ];
     const groups = groupCalls(messages, new Set());
     expect(groups.map((group) => group.kind)).toEqual(["explore", "call", "call", "note", "call"]);
+    expect(groupCalls(messages, new Set(), { explore: false }).map((group) => group.kind)).toEqual(["call", "call", "call", "call", "note", "call"]);
     if (groups[0]!.kind !== "explore") throw new Error("expected a group");
     expect(exploreParts(groups[0]!.items.map((item) => item.view))).toBe("1 file, 1 search");
     expect(tallyCalls(messages, new Set())).toMatchObject({ steps: 5, failed: 1 });
@@ -84,5 +85,21 @@ describe("formatting", () => {
   it("says durations and token counts briefly", () => {
     expect([formatDuration(840), formatDuration(4_230), formatDuration(11_200), formatDuration(65_000), formatDuration(undefined)]).toEqual(["840ms", "4.2s", "11s", "1m 05s", undefined]);
     expect([formatTokens(840), formatTokens(84_300), formatTokens(1_250_000)]).toEqual(["840", "84K", "1.3M"]);
+  });
+});
+
+describe("webSources", () => {
+  it("reads each page a search lists with the words before it as its title, once each", () => {
+    const output = "1. Python 3.14 release notes\nhttps://docs.python.org/3.14/whatsnew/3.14.html\n2. What's new in Python 3.14 - Real Python\nhttps://realpython.com/python314/\nSee also https://docs.python.org/3.14/whatsnew/3.14.html.";
+    expect(webSources(output)).toEqual([
+      { url: "https://docs.python.org/3.14/whatsnew/3.14.html", host: "docs.python.org", title: "Python 3.14 release notes" },
+      { url: "https://realpython.com/python314/", host: "realpython.com", title: "What's new in Python 3.14" },
+    ]);
+    expect(webSources("no links here")).toBeUndefined();
+  });
+
+  it("gives a search its pages and a fetch the page it opened", () => {
+    expect(callView({ name: "WebSearch", ok: true, input: json({ query: "x" }), output: "Docs\nhttps://www.example.org/a" }).sources).toEqual([{ url: "https://www.example.org/a", host: "example.org", title: "Docs" }]);
+    expect(callView({ name: "WebFetch", ok: true, input: json({ url: "https://news.example.com/story" }) }).sources?.[0]?.host).toBe("news.example.com");
   });
 });

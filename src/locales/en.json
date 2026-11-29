@@ -10348,5 +10348,7 @@
   "advanced.verb.memory.done": "Updated memory",
   "advanced.viewTrace": "View trace",
   "advanced.verb.tool.running": "{tool}…",
-  "advanced.failed": "Failed"
+  "advanced.failed": "Failed",
+  "advanced.sources": "{count} sources",
+  "advanced.sources.one": "{count} source"
 }
