@@ -1,17 +1,19 @@
 import assert from "node:assert/strict";
 import net from "node:net";
+import { join } from "node:path";
 import test from "node:test";
 import { devDataDir, devPort, devUserDataDir } from "./dev-defaults.mjs";
 import { portTaken } from "./server-port.mjs";
 
 test("electron folder sits beside the installed app's", () => {
-  assert.equal(devUserDataDir("/Users/p/Library/Application Support/duskbot"), "/Users/p/Library/Application Support/duskbot-dev");
+  // expected paths through join: windows writes them with backslashes
+  assert.equal(devUserDataDir("/Users/p/Library/Application Support/duskbot"), join("/Users/p/Library/Application Support/duskbot-dev"));
   assert.equal(devUserDataDir("/Users/p/Library/Application Support/duskbot-dev"), "/Users/p/Library/Application Support/duskbot-dev");
 });
 
 test("data folder: an explicit one wins, else ~/.duskbot-dev, never ~/.duskbot", () => {
-  assert.equal(devDataDir({}, "/Users/p"), "/Users/p/.duskbot-dev");
-  assert.equal(devDataDir({ DUSK_DATA_DIR: "" }, "/Users/p"), "/Users/p/.duskbot-dev");
+  assert.equal(devDataDir({}, "/Users/p"), join("/Users/p/.duskbot-dev"));
+  assert.equal(devDataDir({ DUSK_DATA_DIR: "" }, "/Users/p"), join("/Users/p/.duskbot-dev"));
   assert.equal(devDataDir({ DUSK_DATA_DIR: "/t/d" }, "/Users/p"), "/t/d");
 });
 
