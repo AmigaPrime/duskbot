@@ -61,11 +61,11 @@ it("/compact with a focus and /new act on the conversation, never reach the bot 
     const old = await f.messages(thread);
     expect(old.at(-1)).toMatchObject({ kind: "compaction" });
     expect(old.some((m) => m.role === "user" && m.text === "/new")).toBe(false);
-    // the new chat opens with the bot's own greeting, naming the chat it came from, and nothing else
+    // the new chat opens with the bot's own line for the person (a one-shot on its engine), and nothing else
+    await expect.poll(async () => (await f.messages(fresh.threadId)).length, { timeout: 15_000 }).toBe(1);
     const started = await f.messages(fresh.threadId);
-    expect(started).toHaveLength(1);
     expect(started[0]).toMatchObject({ role: "bot", kind: "text" });
-    expect(started[0].text).toMatch(/^Fresh chat\. I still remember everything from our other chats.*“pick up where we left off on .+”\.$/);
+    expect(started[0].text).toBeTruthy();
     // a /new in a chat with nothing said yet keeps it, and greets no second time
     expect(await f.api(`/api/bots/${f.bot.id}/messages`, { threadId: fresh.threadId, text: "/new" })).toMatchObject({ threadId: fresh.threadId, fresh: false });
     expect(await f.messages(fresh.threadId)).toHaveLength(1);
@@ -113,9 +113,7 @@ it("New chat from /new in the app opens with the bot's greeting and keeps a chat
     await f.send(thread, "First thing: my locker code is 4471");
     // the app's /new: a new chat made from this one
     const made = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: thread });
-    const greeting = await f.messages(made.task.threadId);
-    expect(greeting.map((m) => [m.role, m.kind])).toEqual([["bot", "text"]]);
-    expect(greeting[0].text).toMatch(/“pick up where we left off on .+”\.$/);
+    await expect.poll(async () => (await f.messages(made.task.threadId)).map((m) => [m.role, m.kind]), { timeout: 15_000 }).toEqual([["bot", "text"]]);
     // /new again from that empty chat keeps it rather than opening and archiving another
     const kept = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: made.task.threadId });
     expect(kept).toMatchObject({ kept: true, task: { threadId: made.task.threadId } });
@@ -125,7 +123,7 @@ it("New chat from /new in the app opens with the bot's greeting and keeps a chat
     // New chat from the switcher greets too; an API caller that does not ask gets none
     expect(await f.messages((await f.api(`/api/bots/${f.bot.id}/tasks`, { title: "From Slack" })).task.threadId)).toEqual([]);
     const plain = await f.api(`/api/bots/${f.bot.id}/tasks`, { greet: true });
-    expect((await f.messages(plain.task.threadId)).map((m) => m.text)).toEqual([expect.stringContaining("Fresh chat.")]);
+    await expect.poll(async () => (await f.messages(plain.task.threadId)).length, { timeout: 15_000 }).toBe(1);
 
     expect(await patch({ freshSession: { every: "week" } })).toMatchObject({ status: 400 });
     expect(await patch({ compactAt: 2 })).toMatchObject({ status: 400 });

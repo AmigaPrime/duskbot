@@ -426,7 +426,7 @@ function openedUnreadDivider(state: AppState, threadId: string, unread: boolean,
 }
 
 import type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicySummary } from "./config-status";
-import { friendlyError } from "@/lib/plain-error";
+import { friendlyError } from "@/lib/plain-error"; import { greetingExpected } from "@/lib/greeting-pending";
 export type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicySummary };
 
 // A section left out here is wiped from state.config whenever a config frame lands.
@@ -2857,7 +2857,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             ? `/api/bots/${action.botId}/tasks`
             : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${MESSAGE_PAGE_SIZE}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd, ...(action.from ? { from: action.from } : { greet: true }) } : {}) }))
             .then((r) => {
-              if (action.type === "newTask") { settle(null); action.onCreated?.(); }
+              if (action.type === "newTask") { settle(null); action.onCreated?.(); const made = r as { task?: { threadId: string }; kept?: true } | undefined; if (made?.task && !made.kept && action.cwd === undefined) greetingExpected(made.task.threadId); }
               if (!r?.bot || navigation.get(action.botId) !== revision) return;
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;

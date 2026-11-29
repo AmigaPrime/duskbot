@@ -1151,7 +1151,7 @@ function aboutOwnerFor(botId: string, threadId: string): string {
 const heldKey = (botId: string, threadId: string) => `${botId}\n${threadId}`;
 /** Hermes Agent's pre-compression flush: the turns a summary is about to fold are queued for capture first, and the next
  * turn reads memory fresh, with whatever this conversation saved. */
-function beforeCompaction(botId: string, threadId: string): void { memoryUpkeep.flushThread(threadId); releaseHeldMemory(heldKey(botId, threadId)); } const { leftForNewChat, startNewChat, greetNewChat } = createNewChat({ store: () => store, flushMemory: (threadId) => memoryUpkeep.flushThread(threadId), greeting: (threadId, topic) => topic ? serverLine(threadLanguage(threadId), "server.newChat.greetingTopic", { topic }) : serverLine(threadLanguage(threadId), "server.newChat.greeting"), greet: (threadId, text) => void store.appendMessage(threadId, { role: "bot", kind: "text", text }) }); const startFreshSession = createStartFreshSession({ store: () => store, isContextMessage, beforeCompaction, timeZone: () => personTimeZone(proactive.brief.timeZone()) }); const pastChats = createPastChats({ store: { taskByThread: (botId, threadId) => store.taskByThread(botId, threadId), groupByThread: (threadId) => store.groupByThread(threadId), activePath: (threadId) => store.activePath(threadId) } });
+function beforeCompaction(botId: string, threadId: string): void { memoryUpkeep.flushThread(threadId); releaseHeldMemory(heldKey(botId, threadId)); } const { leftForNewChat, startNewChat, greetNewChat } = createNewChat({ store: () => store, flushMemory: (threadId) => memoryUpkeep.flushThread(threadId), notes: (botId, threadId) => readMemoryRaw(teamHost.layer(botId, threadId)), language: (threadId) => threadLanguage(threadId), readsOtherChats: !CLOUD_TEAM, writer: (botId) => sideJobs.text("new-chat-greeting", botId)?.generateText ?? null, fallback: (threadId, topic) => topic ? serverLine(threadLanguage(threadId), "server.newChat.fallbackTopic", { topic }) : serverLine(threadLanguage(threadId), "server.newChat.fallback"), post: (threadId, text) => void store.appendMessage(threadId, { role: "bot", kind: "text", text }), log: (line) => console.log(line) }); const startFreshSession = createStartFreshSession({ store: () => store, isContextMessage, beforeCompaction, timeZone: () => personTimeZone(proactive.brief.timeZone()) }); const pastChats = createPastChats({ store: { taskByThread: (botId, threadId) => store.taskByThread(botId, threadId), groupByThread: (threadId) => store.groupByThread(threadId), activePath: (threadId) => store.activePath(threadId) } });
 
 /** About me and the core notes this turn's system prompt carries, held for the conversation so its cached prefix holds. */
 function heldMemoryParts(bot: BotRecord, threadId: string, turnShape: Parameters<typeof memorySystemPrompt>[1] & object): { about: string; core: string } {
@@ -8696,8 +8696,8 @@ async function beginTurn(
   if (resolvedImages.text.trim() && !opts?.cardContinuation && !opts?.replyTo?.reactedWith && opts?.automationSource === undefined && routinePromptName(resolvedImages.text) === null) {
     const titled = store.titleTaskFromFirstMessage(bot.id, resolvedImages.text, threadId);
     const snippet = titled?.title;
-    if (titled && snippet && !titled.openedBy?.botId && llmThreadTitlesEnabled(cfg) && instance.generateText) {
-      void generateThreadTitle(instance, resolvedImages.text)
+    const titleWriter = titled && snippet && !titled.openedBy?.botId && llmThreadTitlesEnabled(cfg) && instance.generateText ? sideJobs.text("thread-title", bot.id, { instance }) : null; if (titleWriter) {
+      void generateThreadTitle(titleWriter, resolvedImages.text)
         .then((title) => {
           if (title) store.retitleTask(bot.id, threadId, snippet, title);
         })
@@ -12071,8 +12071,8 @@ function startGroupTurn(
   const startTitle = (titleBot: (typeof members)[number]) => {
     const titleInstance = registry.get(titleBot.modelSelection.instanceId);
     // An engine the organisation disallows never receives the text, even for a title.
-    if (titled && snippet && titleText.trim() && llmThreadTitlesEnabled(cfg) && titleInstance?.generateText && !policyModelRefusal(titleInstance)) {
-      void generateThreadTitle(titleInstance, titleText)
+    const titleWriter = titled && snippet && titleText.trim() && llmThreadTitlesEnabled(cfg) && titleInstance?.generateText && !policyModelRefusal(titleInstance) ? sideJobs.text("thread-title", titleBot.id, { instance: titleInstance }) : null; if (titleWriter) {
+      void generateThreadTitle(titleWriter, titleText)
         .then((title) => {
           if (title) store.retitleGroupTask(group.id, threadId, snippet, title);
         })

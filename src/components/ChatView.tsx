@@ -99,7 +99,7 @@ import { MessageBoundary } from "./MessageBoundary";
 import { RichMessageRow, UserLineNote, richRowKind } from "./RichMessageRow"; import { SetupOffer } from "./SetupOffer";
 import { Composer } from "./Composer"; import { ComposerSignInNotice } from "./ComposerSignInNotice"; import { FailedReplyCard, FoldedNoticesContext, foldedNoticeIds, useTrailingRows } from "./FailedReplyCard";
 import { CARD_ACTION, ChatErrorBanner, ChatErrorCard, ChatNotice } from "./ChatErrorBanner";
-import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst, personNoteLanded } from "./CompactionNote"; import { CompactBusyCard } from "./CompactBusyCard"; import { isAutoSummaryRow } from "@/lib/auto-summary";
+import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst, personNoteLanded } from "./CompactionNote"; import { CompactBusyCard } from "./CompactBusyCard"; import { useGreetingPending } from "@/lib/greeting-pending"; import { isAutoSummaryRow } from "@/lib/auto-summary";
 import { UsageAlert, useLimitResetContinue } from "./EngineUsage";
 import { ChatFindBar } from "./ChatFindBar";
 import { QuotedText, ReplyQuote } from "./ReplyQuote"; import { useQuotedMessage } from "@/lib/quoted-messages";
@@ -1178,9 +1178,9 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const mountDue = useReached(!turnBusy ? null : turnStartedAt && messages.length > 0 ? turnStartedAt + mountDelay : 0);
   // notes from another AI being brought in: the import's own steps are this bot's working row until its summary lands
   const importing = useNotesWork(bot.id);
-  const compactionLanded = personNoteLanded(messages[latestVisibleIndex], turnStartedAt);
+  const compactionLanded = personNoteLanded(messages[latestVisibleIndex], turnStartedAt); const greetingWritten = useGreetingPending(bot.threadId, latestVisibleIndex >= 0);
   const compacting = Boolean(bot.busy && bot.tasks?.find((task) => task.threadId === bot.threadId)?.compacting); // a summary the person waits on is the working line
-  const presenceVisible = !stopCut && !compactionLanded && (hold.typing || (waiting && mountDue) || teammatesWorking || Boolean(importing) || networkWait || compacting);
+  const presenceVisible = !stopCut && !compactionLanded && (greetingWritten || hold.typing || (waiting && mountDue) || teammatesWorking || Boolean(importing) || networkWait || compacting);
   // while the turn runs its notices are the working row's to say, not the chat's too; once it ends, what it left is one
   // card above the composer
   const trailing = useTrailingRows(messages, !bot.busy);
@@ -1405,7 +1405,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           ) : hiddenCount > 0 || bot.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          {(windowedMessages.length === 0 || (latestVisibleIndex === -1 && hiddenCount === 0 && !bot.hasMore)) && !bot.busy && !transcriptPending && <EmptyChat bot={bot} />}
+          {(windowedMessages.length === 0 || (latestVisibleIndex === -1 && hiddenCount === 0 && !bot.hasMore)) && !bot.busy && !transcriptPending && !greetingWritten && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><FoldedNoticesContext value={folded}>
             <MessagesList
               messages={paintedMessages}

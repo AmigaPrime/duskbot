@@ -4,42 +4,73 @@
 // - chatAppCompact: /compact from Telegram or Discord, as Compact now;
 // - createAwayCompaction: the sweep, given which conversations qualify and how one is folded.
 import { randomUUID } from "node:crypto";
-import type { BotRecord, Message, Store } from "../store.ts";
+import type { BotRecord, Message, Store, TaskRecord } from "../store.ts";
+import { writeGreeting, type GreetingFacts } from "../new-chat-greeting.ts";
 import type { UsageTrigger } from "../usage-ledger.ts";
 import { conversationHold, type QuietDeps } from "./warm-summary-host.ts";
 import { startsSideConversation } from "../side-conversations.ts";
 import { createIdleCompaction, IDLE_COMPACT_MIN_TOKENS, idleCompactHours } from "../idle-compaction.ts";
 import { UNTITLED_TASK, UNTITLED_THREAD } from "../thread-title.ts";
 
-type ChatStore = Pick<Store, "taskByThread" | "groupByThread" | "activePath" | "createTask" | "tasks">;
+type ChatStore = Pick<Store, "bot" | "taskByThread" | "groupByThread" | "activePath" | "createTask" | "tasks">;
 
 export function createNewChat(deps: {
   /** A getter: the server builds this before its store exists. */
   store(): ChatStore;
   /** Captures the thread's waiting memory now (memoryUpkeep.flushThread). */
   flushMemory(threadId: string): void;
-  /** The bot's first message in a chat the person opened, in their language, naming `topic` when there is one. */
-  greeting(threadId: string, topic: string | null): string;
-  /** Writes it as the bot's own message: no model wrote it, so nothing is billed. */
-  greet(threadId: string, text: string): void;
+  /** The bot's own notes about the person this chat is for. */
+  notes(botId: string, threadId: string): string;
+  language(threadId: string): string | undefined;
+  /** False where the bot's other conversations may be other people's (a Team Cloud): the greeting reads none of them. */
+  readsOtherChats: boolean;
+  /** The bot's one-shot writer, booked to the usage ledger; null when it has none. */
+  writer(botId: string): ((prompt: string, options: { signal: AbortSignal; timeoutMs: number }) => Promise<string>) | null;
+  /** The plain line written when no greeting comes back in time, naming `topic` when there is one. */
+  fallback(threadId: string, topic: string | null): string;
+  /** Writes it as the bot's own message. */
+  post(threadId: string, text: string): void;
+  log?(line: string): void;
 }) {
   const said = (threadId: string) => deps.store().activePath(threadId).some((m) => m.role === "user");
   const titled = (title: string | undefined) => title && title !== UNTITLED_TASK && title !== UNTITLED_THREAD ? title : null;
-  /** The chat the person was last in: the one they left, or else the most recently moved one. */
-  function topic(botId: string, threadId: string, fromThreadId?: string): string | null {
-    const store = deps.store();
-    const from = fromThreadId ? titled(store.taskByThread(botId, fromThreadId)?.title) : null;
-    if (from) return from;
-    const latest = store.tasks(botId)
+  const greeting = new Set<string>();
+  /** The bot's other conversations with the person, the one they left first, then the most recently moved. */
+  function recentChats(botId: string, threadId: string, fromThreadId?: string): TaskRecord[] {
+    const tasks = deps.store().tasks(botId)
       .filter((task) => task.threadId !== threadId && !task.routineRunId && task.archivedAt === undefined && !task.openedBy && titled(task.title))
-      .sort((a, b) => (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0))[0];
-    return latest?.title ?? null;
+      .sort((a, b) => Number(b.threadId === fromThreadId) - Number(a.threadId === fromThreadId) || (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
+    return tasks.slice(0, 2);
   }
-  /** A chat the person opened (/new, New chat) starts with the bot saying what carries over, once. */
+  function facts(botId: string, threadId: string, recent: TaskRecord[]): GreetingFacts | null {
+    const bot = deps.store().bot(botId);
+    if (!bot) return null;
+    return {
+      botName: bot.name,
+      ...(deps.language(threadId) ? { language: deps.language(threadId) } : {}),
+      notes: deps.notes(botId, threadId),
+      recent: recent.map((task) => ({
+        title: task.title,
+        lines: deps.store().activePath(task.threadId)
+          .filter((m) => m.kind === "text" && m.text && !m.aside && !m.queued && !m.peerAsk)
+          .slice(-4).map((m) => ({ who: m.role === "user" ? "person" as const : "bot" as const, text: m.text! })),
+      })),
+    };
+  }
+  /** A chat the person opened (/new, New chat) starts with the bot's own short line for them, once. */
   function greetNewChat(botId: string, threadId: string, fromThreadId?: string): void {
     const store = deps.store();
-    if (!store.taskByThread(botId, threadId) || store.groupByThread(threadId) || store.activePath(threadId).length) return;
-    deps.greet(threadId, deps.greeting(threadId, topic(botId, threadId, fromThreadId)));
+    if (greeting.has(threadId) || !store.taskByThread(botId, threadId) || store.groupByThread(threadId) || store.activePath(threadId).length) return;
+    greeting.add(threadId);
+    const recent = deps.readsOtherChats ? recentChats(botId, threadId, fromThreadId) : [];
+    void writeGreeting({
+      facts: facts(botId, threadId, recent),
+      generate: deps.writer(botId),
+      fallback: deps.fallback(threadId, recent[0]?.title ?? null),
+      stillEmpty: () => Boolean(deps.store().taskByThread(botId, threadId)) && deps.store().activePath(threadId).length === 0,
+      post: (text) => deps.post(threadId, text),
+      ...(deps.log ? { log: deps.log } : {}),
+    }).catch(() => undefined).finally(() => greeting.delete(threadId));
   }
   /** `/new` (or New chat with the chat it left): what the old chat taught is captured now rather than after its quiet
    * minutes. It stays saved as it was, and session_search still finds it. */
