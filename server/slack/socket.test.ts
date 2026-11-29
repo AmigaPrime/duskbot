@@ -142,7 +142,7 @@ describe("Slack Socket Mode", () => {
 
     deps.onEvent = vi.fn(() => { throw new Error("store failed"); });
     const failed = fake.socket.event(appId, { type: "message", text: "failed" });
-    await until(() => vi.mocked(deps.log).mock.calls.some(([line]) => line === "Slack event handling failed."));
+    await until(() => vi.mocked(deps.log!).mock.calls.some(([line]) => line === "Slack event handling failed."));
     expect(fake.socket.acks.some((ack) => ack.envelopeId === failed)).toBe(false);
 
     deps.onEvent = vi.fn();
