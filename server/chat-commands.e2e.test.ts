@@ -104,7 +104,7 @@ it("summarizes a chat the person left in the background, then the next message s
   } finally { await f.session.close(); }
 }, 120_000);
 
-it("New chat from /new in the app says so too; the bot's fresh session setting starts its context over silently", async () => {
+it("New chat from /new in the app writes no line (the app draws its own card) and keeps a chat nothing was said in; the bot's fresh session setting starts its context over silently", async () => {
   const f = await setup({ DUSK_IDLE_COMPACT_HOURS: "0" });
   const patch = async (body: unknown) => await request(`/api/bots/${f.bot.id}`, { method: "PATCH", body: JSON.stringify(body) }, f.session.info.url).catch((error: unknown) => error) as any;
   try {
@@ -112,7 +112,13 @@ it("New chat from /new in the app says so too; the bot's fresh session setting s
     await f.send(thread, "First thing: my locker code is 4471");
     // the app's /new: a new chat made from this one
     const made = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: thread });
-    expect((await f.messages(made.task.threadId)).map((m) => m.tool?.name)).toEqual(["recovery: New session started"]);
+    expect(await f.messages(made.task.threadId)).toEqual([]);
+    // /new again from that empty chat keeps it rather than opening and archiving another
+    const kept = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: made.task.threadId });
+    expect(kept).toMatchObject({ kept: true, task: { threadId: made.task.threadId } });
+    expect(kept.bot.threadId).toBe(made.task.threadId);
+    const listed = (await f.api("/api/bots?messages=0")).bots.find((b: any) => b.id === f.bot.id).tasks;
+    expect(listed.filter((task: any) => task.archivedAt === undefined)).toHaveLength(2);
     // New chat from anywhere else says nothing
     const plain = await f.api(`/api/bots/${f.bot.id}/tasks`, {});
     expect(await f.messages(plain.task.threadId)).toEqual([]);

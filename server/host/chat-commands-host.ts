@@ -28,12 +28,13 @@ export function createNewChat(deps: {
     deps.appendLine(threadId, line);
   }
   /** `/new` (or New chat with the chat it left): what the old chat taught is captured now rather than after its quiet
-   * minutes. It stays saved as it was, and session_search still finds it. */
-  function leftForNewChat(botId: string, fromThreadId: string, newThreadId: string): void {
+   * minutes. It stays saved as it was, and session_search still finds it. `quiet`: the app opened it and draws its own
+   * fresh-chat card, so no line is written. */
+  function leftForNewChat(botId: string, fromThreadId: string, newThreadId: string, quiet = false): void {
     const store = deps.store();
     if (fromThreadId === newThreadId || !store.taskByThread(botId, fromThreadId) || store.groupByThread(fromThreadId)) return;
     deps.flushMemory(fromThreadId);
-    if (newThreadId && store.taskByThread(botId, newThreadId)) confirm(newThreadId);
+    if (!quiet && newThreadId && store.taskByThread(botId, newThreadId)) confirm(newThreadId);
   }
   /** `/new` sent as a message (the API, an older app): a fresh conversation for the bot, selected. A chat with nothing
    * said in it yet is already fresh and is kept. `starter`: who opened it, as for New chat on a shared workspace. */
