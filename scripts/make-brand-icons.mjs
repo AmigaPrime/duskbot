@@ -38,16 +38,32 @@ console.log("build/icon.icns");
 // an Icon Composer document (macOS 26+): the system masks the full-bleed layers into its own squircle and draws the dark,
 // tinted and clear appearances from them; build/icon.icns stays as the icon on older macOS and on the dmg volume
 // one path per colour: actool anti-aliases each shape on its own, so separate rects leave hairline seams between rows
+// and where two colours meet each shape reaches 2 units under its right and lower neighbour, or the fill shows through the
+// shared anti-aliased edge as a hairline; the outline never grows
 function layer(grid) {
   const cell = 1024 / LOGO_SIZE;
-  const at = (n) => +(n * cell).toFixed(3);
+  const over = 2;
+  const n = (v) => +v.toFixed(3);
+  const rect = (x0, y0, x1, y1) => `M${n(x0)} ${n(y0)}H${n(x1)}V${n(y1)}H${n(x0)}Z`;
   const paths = new Map();
   grid.forEach((row, y) => {
     for (let x = 0; x < row.length; ) {
       const c = row[x];
       let end = x + 1;
       while (end < row.length && row[end] === c) end++;
-      if (c) paths.set(c, `${paths.get(c) ?? ""}M${at(x)} ${at(y)}H${at(end)}V${at(y + 1)}H${at(x)}Z`);
+      if (c) {
+        const right = end * cell + (row[end] ? over : 0);
+        let d = rect(x * cell, y * cell, right, (y + 1) * cell);
+        const differs = (i) => grid[y + 1]?.[i] && grid[y + 1][i] !== c;
+        for (let s = x; s < end; ) {
+          if (!differs(s)) { s++; continue; }
+          let e = s;
+          while (e < end && differs(e)) e++;
+          d += rect(s * cell, (y + 1) * cell, e === end ? right : e * cell, (y + 1) * cell + over);
+          s = e;
+        }
+        paths.set(c, `${paths.get(c) ?? ""}${d}`);
+      }
       x = end;
     }
   });
