@@ -44,6 +44,7 @@ import { FRAME_BY_DEFAULT, widenedBounds, windowBackground, windowChromeOptions 
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createStartupScreen, expectedLoadMs, rememberLoad, startupDark } from "./startup-screen.mjs";
 import { createStartupTrace } from "./startup-trace.mjs";
+import { devUserDataDir } from "./dev-defaults.mjs";
 import { createDevServerChild, devOwnServerWanted, devServerConflictMessage, watchServerSource } from "./dev-server-child.mjs"; import { desktopLogDir } from "./dev-log-dir.mjs";
 import { createSystemTray } from "./system-tray.mjs";
 let startupScreen = null;
@@ -219,6 +220,9 @@ if (process.platform === "linux") {
   if (linuxDisablesGpu()) app.disableHardwareAcceleration();
   app.setDesktopName("bot.dusk.app.desktop");
 }
+
+// a dev run keeps its electron folder (and so its single-instance lock) apart from the installed app's, unless it names one
+if (!app.isPackaged && !app.commandLine.hasSwitch("user-data-dir")) app.setPath("userData", devUserDataDir(app.getPath("userData")));
 
 unlimitTunnelConnections(app); installGpuCrashFallback({ app, file: path.join(app.getPath("userData"), "gpu-crashes.json"), ending: () => appEnding(), log: line => slog(line) });
 
