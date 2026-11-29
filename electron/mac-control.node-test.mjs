@@ -109,19 +109,20 @@ test("the host takes jobs from the linked server, answers each, and stops when t
   assert.equal(host.serving(), null);
 });
 
-test("a server that refuses this session is asked again only much later", async () => {
-  const waits = [];
+test("a server that refuses this session is asked again only much later, and the refusal is logged once", async () => {
+  const waits = [], lines = [];
   let asked = 0;
   const host = createMacControlHost({
     fetch: async () => { asked += 1; return Response.json({ error: "Only the owner's own dusk bot app on their Mac can serve this server's bots." }, { status: 403 }); },
-    name: () => "Mac", execute: async () => ({ ok: true, result: { text: "" } }), log: () => {},
-    wait: async (ms, signal) => { waits.push(ms); if (waits.length > 1) await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true })); },
+    name: () => "Mac", execute: async () => ({ ok: true, result: { text: "" } }), log: (line) => lines.push(line),
+    wait: async (ms, signal) => { waits.push(ms); if (waits.length > 2) await new Promise((resolve) => signal.addEventListener("abort", resolve, { once: true })); },
   });
   host.follow("https://vps.example.com");
   await new Promise((resolve) => setTimeout(resolve, 20));
   host.close();
-  assert.equal(asked, 2);
-  assert.deepEqual(waits, [600_000, 600_000]);
+  assert.equal(asked, 3);
+  assert.deepEqual(waits, [600_000, 600_000, 600_000]);
+  assert.deepEqual(lines, ["mac control: https://vps.example.com does not take this Mac's work (403: Only the owner's own dusk bot app on their Mac can serve this server's bots.); asking again every 10 min"]);
 });
 
 test("a poll refused for having no session signs in once and asks again at once", async () => {
