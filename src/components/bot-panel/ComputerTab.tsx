@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { phoneApp, storeApp } from "@/lib/store-app";
 import { macPermissionsBridge } from "@/lib/mac-permissions";
 
@@ -279,7 +279,8 @@ export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
   const otherServer = useOtherServerName();
   const [screenBox, setScreenBox] = useState<HTMLElement | null>(null);
   const onScreen = useOnScreen(screenBox, phoneApp() ? PHONE_LEAVE_MS : 0);
-  const [report, setReport] = useState<InlineReport | null>(null);
+  const [report, setReport] = useState<(InlineReport & { botId: string }) | null>(null);
+  const onReport = useCallback((next: InlineReport) => setReport({ ...next, botId: bot.id }), [bot.id]);
   const host = runsOnHost({ cloudHome: state.config?.cloudHome === true, otherServer, platform: capabilities.host?.platform ?? "other" });
   const screenOf = t(host.kind === "cloud" ? "computer.screenOfCloud" : "computer.screenOf", { name: bot.name });
   const stage = cloudDesktop ? cloudMoveStage(cloudDesktop.view, cloudDesktop.keep) : desktopShowsOtherServer() ? "elsewhere" : null;
@@ -290,7 +291,10 @@ export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
   const cloudLabel = stage === "preparing" || stage === "moving" ? t("runsOn.movingCloud")
     : stage === "moved" || stage === "open" ? t("runsOn.openCloud")
     : stage === "coming-back" ? t("runsOn.movingBack") : t("runsOn.moveDuskCloud");
-  const detail = report?.detail ?? null;
+  const shown = report?.botId === bot.id ? report : null;
+  const detail = shown?.detail ?? null;
+  // only dusk cloud offers to add a computer; anywhere else a bot with none shows its browser and the cloud card
+  const addComputer = host.kind === "cloud";
   // a bot leads with its browser on this computer, and on a server when its computer is that browser; the dusk cloud card follows it
   const cloudOffer = local && cloudBots.length > 0 && !storeApp() && <CloudCtaCard bot={cloudBots[0]!} group={cloudBots} stage={stage} cloudDesktop={cloudDesktop} />;
   const ownScreen = current === "vm" || liveSurface === "vm" || (!local && current !== "browser");
@@ -305,26 +309,31 @@ export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
     wasHelpBrowser.current = helpBrowser;
   }, [helpBrowser]);
   const showBrowser = !ownScreen || helpBrowser || browserTakeover;
+  const browserOnly = !showBrowser && !addComputer && shown?.noComputer === true;
   const browserAfter = local ? cloudOffer : toCloud && <CloudDesktopCta bots={cloudBots} stage={stage} label={cloudLabel} />;
   // a bot set to use this Mac asks for the Mac's permissions it lacks when the person starts its browser, never before
   const askFirst = local && current === "local" ? macPermissionsBridge() : null;
 
   return (
     <div data-panel-tabpanel="computer">
-      {!showBrowser && !local && current !== "off" && bot.browser !== false && builtInBrowserEnabled(state.config)
+      {!showBrowser && !browserOnly && !local && current !== "off" && bot.browser !== false && builtInBrowserEnabled(state.config)
         && <div className="mb-3 empty:hidden"><LocalBrowserSection bot={bot} onlyWhileOpen /></div>}
       {showBrowser ? <LocalBrowserSection bot={bot} askFirst={askFirst} after={browserAfter} onBrowserClosed={ownScreen ? () => setBrowserTakeover(false) : undefined} /> : <>
+        {browserOnly && <LocalBrowserSection bot={bot} askFirst={askFirst} after={browserAfter} />}
+        {/* stays mounted with nothing drawn while browser-only, so a computer the bot gets later shows here */}
         <div ref={setScreenBox}>
           <Suspense fallback={<AsleepScreen bot={bot} off={current === "off"} />}>
-            <ComputerPanel bot={bot} inline visible={onScreen} onReport={setReport} />
+            <ComputerPanel bot={bot} inline visible={onScreen} addComputer={addComputer} onReport={onReport} />
           </Suspense>
         </div>
-        <div className="mt-[5px] flex min-h-6 items-center justify-center">
-          <span data-panel-screen-of="" className="min-w-0 truncate text-[12px] leading-4 tracking-normal text-ink/[0.56]">{screenOf}</span>
-        </div>
-        {detail && <Card><NoteRow data-sheet-row="problem-detail">{detail}</NoteRow></Card>}
-        {toCloud && <CloudDesktopCta bots={cloudBots} stage={stage} label={cloudLabel} />}
-        {cloudOffer}
+        {!browserOnly && <>
+          <div className="mt-[5px] flex min-h-6 items-center justify-center">
+            <span data-panel-screen-of="" className="min-w-0 truncate text-[12px] leading-4 tracking-normal text-ink/[0.56]">{screenOf}</span>
+          </div>
+          {detail && <Card><NoteRow data-sheet-row="problem-detail">{detail}</NoteRow></Card>}
+          {toCloud && <CloudDesktopCta bots={cloudBots} stage={stage} label={cloudLabel} />}
+          {cloudOffer}
+        </>}
       </>}
       <div className="mt-3">
         <NavRow data-panel-page="where" title={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })}

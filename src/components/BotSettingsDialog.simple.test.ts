@@ -772,6 +772,31 @@ describe("the Computer tab", () => {
     expect(after.html).toContain('data-panel-card="cloud-desktop"');
   });
 
+  it("on a server a bot with no computer shows its browser and the move to dusk cloud, never an add-a-computer screen", () => {
+    const first = computer(makeBot());
+    const panel = first.nodes.find((node) => node.props.inline === true);
+    expect(panel?.props.addComputer, "only dusk cloud offers to add one").toBe(false);
+    (panel!.props.onReport as (report: unknown) => void)({ stage: "asleep", detail: null, noComputer: true });
+    const rendered = computer(makeBot());
+    const section = rendered.nodes.find((node) => "askFirst" in node.props);
+    expect(section?.props.bot).toMatchObject({ id: "scout" });
+    expect(rendered.nodes.some((node) => node.props.onlyWhileOpen === true)).toBe(false);
+    expect(rendered.nodes.find((node) => node.props.inline === true), "kept mounted for a computer it gets later").toBeDefined();
+    expect(rendered.html).not.toContain('data-panel-screen-of=""');
+    const after = capture(() => section!.props.after as Node);
+    expect(after.html).toContain('data-panel-card="cloud-desktop"');
+    expect(rendered.html.match(/data-panel-card="cloud-desktop"/g) ?? [], "the card waits for the browser section, never drawn twice").toHaveLength(0);
+  });
+
+  it("on dusk cloud a bot with no computer keeps the screen that adds one", () => {
+    fixture.otherServer = null;
+    fixture.storeState = { ...fixture.storeState, config: { ...(fixture.storeState.config as object), cloudHome: true } };
+    const rendered = computer(makeBot());
+    expect(rendered.nodes.find((node) => node.props.inline === true)?.props.addComputer).toBe(true);
+    expect(rendered.html).toContain("Scout&#x27;s cloud computer");
+    expect(rendered.nodes.some((node) => "askFirst" in node.props)).toBe(false);
+  });
+
   it("on this computer drops the screen choice and preview, and offers dusk cloud through checkout", () => {
     fixture.otherServer = null;
     const rendered = computer(cloudBot());

@@ -138,11 +138,14 @@ export function ComputerPanel({
   fullscreen,
   inline = false,
   visible = true,
+  addComputer = true,
   onReport,
 }: {
   bot: Bot;
   inline?: boolean;
   visible?: boolean;
+  /** Inline, with no computer to show: offer to add one (dusk cloud). Off, it draws nothing and reports `noComputer`. */
+  addComputer?: boolean;
   /** Inline: the screen's stage and the server's own words for a problem, for the tab's status and its Advanced. */
   onReport?: (report: InlineReport) => void;
   /** Grok's full view of the screen over the whole window, opened from the bot panel; `wake` wakes a sleeping desktop. */
@@ -1236,9 +1239,12 @@ export function ComputerPanel({
       else if (wakeVm) void runVmAction("vm-start");
       else { setError(null); setRetry(value => value + 1); }
     };
-    // no computer to show: the bot gets its own (from the browser it was set to), or one is added; never a browser-only card
+    // no computer to show: the bot gets its own (from the browser it was set to), or one is added where that is offered
     const noComputer = phase === "browser" || phase === "auto-unavailable" || (phase === "off" && profileBot.computer !== "off");
     const ownComputer = noComputer && profileBot.computer === "browser" && Boolean(state.config?.vps?.configured);
+    if (noComputer && !ownComputer && !addComputer && !remoteFrame) {
+      return onReport ? <InlineReporter stage="asleep" detail={null} noComputer onReport={onReport} /> : null;
+    }
     const needsAdmin = placeSeat.role !== "admin" && (noComputer || phase === "vps-stopped" || phase === "vps-unconfigured" || phase === "vps-incompatible");
     const wake = () => {
       if (checking) setQueuedWake(wakeKey);
@@ -1280,7 +1286,7 @@ export function ComputerPanel({
         </div>
         {problem && <ProblemLine problem={problem} name={bot.name} lineShown={phase === "vps-incompatible" && !frame} disabled={needsAdmin} onFix={() => fix(problem.fix, problem.keepsFiles)} />}
         {/* an update needs no explanation: the server's own words stay out of the panel */}
-        {onReport && <InlineReporter stage={stage} detail={phase === "vps-incompatible" ? null : errorText || null} onReport={onReport} />}
+        {onReport && <InlineReporter stage={stage} detail={phase === "vps-incompatible" ? null : errorText || null} noComputer={false} onReport={onReport} />}
       </div>
     );
   }
@@ -1654,10 +1660,11 @@ export function ComputerPanel({
   );
 }
 
-export interface InlineReport { stage: "screen" | "loading" | "asleep" | "off"; detail: string | null }
+/** `noComputer`: nothing drawn, as the bot has no computer here and none is offered (`addComputer` off). */
+export interface InlineReport { stage: "screen" | "loading" | "asleep" | "off"; detail: string | null; noComputer: boolean }
 
-function InlineReporter({ stage, detail, onReport }: InlineReport & { onReport: (report: InlineReport) => void }) {
-  useEffect(() => { onReport({ stage, detail }); }, [stage, detail, onReport]);
+function InlineReporter({ stage, detail, noComputer, onReport }: InlineReport & { onReport: (report: InlineReport) => void }) {
+  useEffect(() => { onReport({ stage, detail, noComputer }); }, [stage, detail, noComputer, onReport]);
   return null;
 }
 
