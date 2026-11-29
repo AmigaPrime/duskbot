@@ -97,7 +97,7 @@ import {
 } from "./companion-account-service.mjs";
 import capabilitiesModule from "./capabilities.cjs";
 import environmentsModule from "./environments.cjs";
-import localOriginModule from "./local-origin.cjs";
+import localOriginModule from "./local-origin.cjs"; import { createLocalOriginAnswer } from "./local-origin-answer.mjs";
 import { aboutPanelOptions, buildApplicationMenu } from "./menu.mjs"; import { installDesktopBots } from "./desktop-bots.mjs"; import { installReloadKeys } from "./reload-keys.mjs"; import { startDesktopErrorReporting } from "./desktop-errors.mjs"; import { createUpdateNotice } from "./update-notice.mjs"; import { createAppUpdater, createPolicyGuard, storedBucket, developerIdSigned, macBundleId, quietNow, squirrelBytes, squirrelInstaller, justUpdated, updatePlace, setupIn, setupSources, DOWNLOAD_PAGE } from "./app-update.mjs"; import { nsisInstaller, startAfterWindowsInstall, TRIED, windowsPlace } from "./app-update-windows.mjs"; import { appImageUpdates, swappedVersion } from "./app-update-linux.mjs"; import { createAppImageMenuEntry, installAppImageMenuEntry } from "./appimage-menu-entry.mjs"; import { quietSignals } from "./update-when-quiet-main.mjs"; import { createDemoUpdater, demoUpdateFlag } from "./app-update-demo.mjs";
 import { acquireDataDirLease } from "./data-dir-lease.mjs";
 import { offerMoveToApplications } from "./move-to-applications.mjs";
@@ -438,7 +438,7 @@ const serverSupervisor = createServerSupervisor({
   onReady(proc) {
     serverProc = proc;
     serverReady = true;
-    setLocalOrigin(confirmedRendererOrigin());
+    ownOriginSettled();
     slog(`server ready pid=${proc.pid} port=${SERVER_PORT}`);
     syncUsageSignals(); syncHookOrigin({ status: managedCompanionConnector?.getStatus(), wanted: companionDesiredThisLaunch, request: localServerRequest });
     syncManagedComposioCredentials(); includedX.serverStarted(); includedPages.serverStarted(); includedXIndex.serverStarted(); railChanged(); ambientSurfaces.refresh();
@@ -459,7 +459,7 @@ const serverSupervisor = createServerSupervisor({
   onUnavailable() {
     serverReady = false;
     serverProc = null;
-    setLocalOrigin(confirmedRendererOrigin());
+    ownOriginSettled();
     companyBackupSchedule?.reconcile();
     routineWake.stop();
   },
@@ -1441,7 +1441,7 @@ function confirmedRendererOrigin() {
   return app.isPackaged && !serverReady ? null : rendererOrigin();
 }
 
-ipcMain.on("desktop:local-origin", event => { event.returnValue = confirmedRendererOrigin(); });
+const localOriginAnswer = createLocalOriginAnswer({ confirmed: confirmedRendererOrigin, expected: rendererOrigin }); ipcMain.on("desktop:local-origin", event => localOriginAnswer.answer(event)); function ownOriginSettled() { setLocalOrigin(confirmedRendererOrigin()); localOriginAnswer.settled(); }
 
 function respondToDisplayMediaRequest(callback, response) {
   const error = invokeDisplayMediaCallback(callback, response);
@@ -3500,7 +3500,7 @@ app.whenReady().then(async () => {
     page: event => senderIsLocal(event) ? "local" : cloudPageAsking(event) ?? (workspaceSenderAllowed(event, mainWindow?.webContents, environmentsState, rendererOrigin()) ? "server" : null) });
   talk.start({ globalShortcut, screen, prefs: desktopPrefs, remote: () => Boolean(desktopRemoteAccess), away: () => homeWindow.current().kind !== "computer", starting: () => !serverReady, localRequest: localServerRequest, dataDir: () => runningDataDir });
   ambientSurfaces.start(screen);
-  setLocalOrigin(confirmedRendererOrigin());
+  ownOriginSettled();
   session.defaultSession.webRequest.onCompleted({ urls: ["https://*/api/*"] }, details => homeWindow.responded(details));
   appPermissions = appPermissionHandlers({
     rendererOrigin: confirmedRendererOrigin,
@@ -3624,7 +3624,7 @@ app.whenReady().then(async () => {
     const wanted = () => !desktopShutdownStarted && companionEnabledAtRest() && !companionRunning() && !oneHome.away() && !ownHome?.away();
     void autoStartCompanion({ restored: managedDesktop?.whenRestored(), start: () => startDesktopCompanion({ waitForHosted: false, remember: false }), wanted, log: slog });
   }
-  setLocalOrigin(confirmedRendererOrigin());
+  ownOriginSettled();
   cloudSync.start();
   if (loginItem.settle()) refreshApplicationMenu();
   let restoredOrganizationEntry = false;
