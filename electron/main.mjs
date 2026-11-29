@@ -125,6 +125,7 @@ import { createHomeWindow, HOME_SCREEN_PATH, installHomeWindowIpc, WELCOMED_ROUT
 import { localPageStep, settledActive } from "./workspace-choice.mjs"; import { createWorkspaceReconnect, installWorkspaceReconnectIpc, proxyAnswersForDownServer, RECONNECT_PATH } from "./workspace-reconnect.mjs";
 import { createTeamProfileSeeds } from "./team-profile-seed.mjs";
 import { createWorkspaceSwitch, installWorkspaceSwitchIpc } from "./workspace-switch.mjs";
+import { registerWorkspacePageMenu } from "./workspace-page-menu.mjs";
 import { createHomePlaces } from "./home-places.mjs"; import { createDesktopRing, installAccounts } from "./accounts-main.mjs"; import { createAddedCloudNotice, installCloudRail, railPlaces } from "./cloud-rail.mjs";  import { homeLook, otherOwnClouds, withoutOldCloudHome } from "./cloud-list.mjs"; import { installPlaceLook } from "./place-look.mjs"; import { CHROME_RAIL_PATH, createChromeRail } from "./chrome-rail.mjs";
 import { createWindowStateFile } from "./window-state-file.mjs";
 import { bundleSource, createLocalUi, devSource, originOf, servedOrigins } from "./local-ui.mjs";
@@ -3203,16 +3204,11 @@ function cleanLine() {
 let workspaceMenuOpen = false; function localShown() { return Boolean(mainWindow && !mainWindow.isDestroyed() && senderIsLocal({ sender: mainWindow.webContents })); }
 // with My Cloud home, this computer stays one tap away in the Server menu: once its bots moved it opens fresh, never the frozen copy that refuses every send
 function openThisComputer() { return workspaceMenuAction(() => (oneHome.offer()?.stay(), cleanWorkspace.marker().frozen ? workspaceSwitch.around(() => homeWindow.openHere()) : activeEnvironment(environmentsState) ? switchEnvironment(LOCAL_ID) : workspaceSwitch.around(() => (homePlaces.remember(null), persistEnvironments(withActive(environmentsState, LOCAL_ID), "chosen"), navigateMainWindow(rendererOrigin()))))); }
-async function workspaceMenuRows(from, kindIcon) {
-  await cloudOffersReady();
-  return workspaceMenuTemplate(environmentsState, {
-    onSwitch: (id) => void workspaceMenuAction(() => switchEnvironment(id)),
-    onConnect: () => void workspaceMenuAction(openWorkspaceSettings),
-    onForget: (id) => void workspaceMenuAction(() => forgetEnvironment(id)),
+async function workspaceMenuRows(from, kindIcon) { // the native menu's rows; this app's own page draws the same ones
+  await cloudOffersReady(); return workspaceMenuTemplate(environmentsState, {
+    onSwitch: (id) => void workspaceMenuAction(() => switchEnvironment(id)), onConnect: () => void workspaceMenuAction(openWorkspaceSettings), onForget: (id) => void workspaceMenuAction(() => forgetEnvironment(id)),
     ...(serverCanMove(environmentsState.activeId) ? { onCloudMove: (id) => void askServerCloudMove(id).catch(error => slog(`cloud move menu: ${error?.message ?? error}`)) } : {}),
-    ...cloudMenuOptions(from === "howto" ? "app_howto" : "app_menu"),
-    kindIcon,
-    onLocal: () => void openThisComputer(), localShown: localShown(),
+    ...cloudMenuOptions(from === "howto" ? "app_howto" : "app_menu"), kindIcon, onLocal: () => void openThisComputer(), localShown: localShown(),
     ...(await placesMenuOptions({ homeOrigin: homeWindow.cloudOrigin(), cloud: cloudHomeEntry(), home: oneHome.away() || ownHome?.away() === true, platform: process.platform, port: SERVER_PORT })),
   });
 }
@@ -3231,19 +3227,7 @@ ipcMain.handle("workspaces:menu", workspaceOnly(async (_event, from) => {
     workspaceMenuOpen = false;
   }
 }));
-// Security: only this app's own page draws the list of places itself. It gets each row's words and kind, never a
-// destination or callback, and can run only a row main handed it for the menu now open; a cloud page keeps the native menu.
-let pageMenuPicks = new Map();
-ipcMain.handle("workspaces:menu-rows", localWorkspaceOnly("workspaces:menu-rows", async (_event, from) => {
-  const template = await workspaceMenuRows(from === "howto" ? "howto" : undefined, (kind) => kind);
-  pageMenuPicks = new Map(template.filter((row) => row.id && row.click).map((row) => [row.id, row.click]));
-  return template.map(({ id, type, label, sublabel, checked, enabled, icon }) => ({ id, type, label, sublabel, checked, enabled, kind: icon }));
-}));
-ipcMain.handle("workspaces:menu-pick", localWorkspaceOnly("workspaces:menu-pick", (_event, id) => {
-  const pick = typeof id === "string" ? pageMenuPicks.get(id) : undefined;
-  pageMenuPicks = new Map();
-  pick?.();
-}));
+registerWorkspacePageMenu(ipcMain, localWorkspaceOnly, (from) => workspaceMenuRows(from, (kind) => kind));
 
 ipcMain.handle("desktop:capabilities", async (event) =>
   desktopCapabilities({
