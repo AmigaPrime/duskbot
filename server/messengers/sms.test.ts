@@ -258,4 +258,29 @@ describe("SMS chat channel", () => {
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(f.fake.messages().length).toBe(SMS_SENDS_PER_HOUR);
   });
+
+  it("connects from the keys the person pasted, rejects a token in the tool's arguments, and texts only the owner", async () => {
+    const f = await fixture();
+    const call = async (body: unknown) => {
+      let answer: { status: number; body: Record<string, unknown> } | null = null;
+      await f.host.internal({ method: "POST", path: "/api/internal/messengers", res: {} as never, botId: "bot-nova", threadId: "app-thread",
+        json: ((_res: unknown, status: number, value: Record<string, unknown>) => { answer = { status, body: value }; }) as never, readBody: async () => body });
+      return answer!;
+    };
+    f.threads.set("app-thread", []);
+    expect((await call({ action: "connect", platform: "sms" })).status).toBe(400);
+    expect((await call({ action: "connect", platform: "sms", authToken: AUTH_TOKEN })).status).toBe(400);
+    f.threads.set("app-thread", [{ id: "u1", role: "user", kind: "text", text: `SID ${ACCOUNT_SID}\nAuth Token ${AUTH_TOKEN}` } as unknown as Message]);
+    const connected = await call({ action: "connect", platform: "sms" });
+    expect(connected.status).toBe(200);
+    expect(String(connected.body.text)).toMatch(/texts this code to \+15550001111: [A-Z0-9]{8}/);
+    expect(JSON.stringify(connected.body)).not.toContain(AUTH_TOKEN);
+    expect(JSON.stringify(f.host.status("bot-nova"))).not.toContain(AUTH_TOKEN);
+    expect(f.host.scrub(`token ${AUTH_TOKEN}`)).not.toContain(AUTH_TOKEN);
+    expect((await call({ action: "send", platform: "sms", text: "Early" })).status).toBe(409);
+    const code = f.host.status("bot-nova").platforms.find((one) => one.platform === "sms")!.pairCode!;
+    await postSms(f.host, { botId: "bot-nova", from: OWNER_PHONE, body: code });
+    expect((await call({ action: "send", platform: "sms", text: "Your build finished" })).status).toBe(200);
+    expect(f.fake.messages().filter((one) => one.body === "Your build finished").map((one) => one.to)).toEqual([OWNER_PHONE]);
+  });
 });
