@@ -670,6 +670,9 @@ export function readPendingWorkspaceRestoreMetadata(dataDir: string): (Workspace
 function readJournal(path: string): RestoreJournal {
   const raw = privateJson(path);
   if (!record(raw) || typeof raw.id !== "string" || !ID.test(raw.id) || !["applying", "committed", "rolled-back"].includes(String(raw.phase))) throw new Error("Invalid restore recovery journal. Original data was preserved; recovery needs attention.");
+  // only an unfinished restore moves these names back; a finished one is history, checked against the exclusions in force
+  // when it ran, and a later release that excludes more (models, 0.2.32) must not refuse every start over it
+  if (raw.phase !== "applying") return raw as unknown as RestoreJournal;
   for (const key of ["existing", "incoming"] as const) {
     if (!Array.isArray(raw[key]) || !raw[key].every((name) => typeof name === "string" && validRelative(name) && !name.includes("/") && !preserved(name)) || new Set(raw[key]).size !== raw[key].length) throw new Error("Invalid restore recovery paths.");
   }

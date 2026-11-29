@@ -575,6 +575,20 @@ describe("encrypted full workspace backups", () => {
     expect(readFileSync(join(target, "Sessions.json"), "utf8")).toBe("destination-session");
   });
 
+  it("starts over a finished restore's journal that names a folder a later release excludes", async () => {
+    const source = directory();
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    commitPendingWorkspaceRestore(target, staged.id);
+    applyPendingWorkspaceRestore(target);
+    // written by a release before "models" was excluded from backups
+    json(join(target, ".backups", "restore-journal.json"), { id: staged.id, phase: "committed", existing: ["bots.json", "models"], incoming: ["bots.json", "models"] });
+    expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });
+    json(join(target, ".backups", "restore-journal.json"), { id: staged.id, phase: "applying", existing: ["models"], incoming: [] });
+    expect(() => applyPendingWorkspaceRestore(target)).toThrow(/recovery paths/);
+  });
+
   it("fails explicitly on noncanonical source auth paths rather than silently skipping them", async () => {
     const source = directory();
     mkdirSync(join(source, "vm-home", ".Browser-Profiles"), { recursive: true });
