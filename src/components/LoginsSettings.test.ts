@@ -242,14 +242,13 @@ describe("Settings → Logins with My Cloud", () => {
 describe("Settings → Vault place", () => {
   afterEach(() => { delete (window as { duskDesktop?: unknown }).duskDesktop; });
 
-  it("shows this computer and the per-place notice even when the vault is empty", async () => {
+  it("shows this computer even when the vault is empty", async () => {
     (window as { duskDesktop?: unknown }).duskDesktop = { workspaces: { state: vi.fn().mockResolvedValue({ local: true, name: "This computer" }) } };
     fixture.api.mockResolvedValueOnce({ logins: [], onePassword: OFF });
     await render();
     const banner = document.body.querySelector("[data-vault-place]")!;
     expect(banner).not.toBeNull();
-    expect(banner.textContent).toContain("This computer");
-    expect(banner.textContent).toContain("Items stay here and aren't copied between places.");
+    expect(banner.textContent).toBe("This computer");
   });
 
   it("shows the paired remote server name when open on a remote place", async () => {
@@ -258,7 +257,6 @@ describe("Settings → Vault place", () => {
     await render();
     const banner = document.body.querySelector("[data-vault-place]")!;
     expect(banner.textContent).toContain("Ubuntu VPS");
-    expect(banner.textContent).toContain("Items stay here and aren't copied between places.");
   });
 
   it("shows My cloud on a cloud home", async () => {
@@ -282,7 +280,6 @@ describe("Settings → Vault place", () => {
     await render();
     const banner = document.body.querySelector("[data-vault-place]")!;
     expect(banner.textContent).toContain("My cloud");
-    expect(banner.textContent).toContain("Items stay here and aren't copied between places.");
   });
 
   it("hides the place line when neither desktop workspaces nor cloud config identifies the place", async () => {

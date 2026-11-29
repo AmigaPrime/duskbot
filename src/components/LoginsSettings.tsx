@@ -247,13 +247,9 @@ export function LoginsSettings() {
     <>
       <section data-settings-block="logins" aria-label={t("settings.section.logins")} className="flex scroll-mt-4 flex-col gap-4">
         {vaultPlace && (
-          <p data-vault-place="" className="flex items-start gap-1.5 px-2.5 text-[12px] leading-4 text-ink-secondary">
+          <p data-vault-place="" className="flex min-w-0 items-center gap-1.5 px-2.5 text-[12px] leading-4 font-medium text-ink-secondary">
             <PlaceMark place={vaultPlace} size={16} />
-            <span className="min-w-0">
-              <span className="font-medium text-ink" dir="auto">{vaultPlace.name}</span>
-              {" · "}
-              {t("settings.vault.placeOnly")}
-            </span>
+            <span className="min-w-0 truncate" dir="auto">{vaultPlace.name}</span>
           </p>
         )}
         <div className="flex flex-wrap items-center justify-between gap-2">
