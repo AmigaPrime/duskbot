@@ -91,7 +91,7 @@ export function ToolCallRow({ view, source, clipped, place, liveTail, onCancel }
       </button>
       {onCancel && view.state === "running" && (
         <button type="button" className="adv-cancel" aria-label={t("toolDetail.stopTool")} title={t("toolDetail.stopTool")} data-testid="tool-cancel" onClick={onCancel}>
-          <Square size={9} aria-hidden="true" className="fill-current" />
+          <Square size={10} fill="currentColor" aria-hidden="true" />
         </button>
       )}
       <Collapse open={open} id={id}>
