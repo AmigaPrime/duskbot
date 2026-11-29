@@ -190,6 +190,22 @@ describe("DuskModelCatalog", () => {
     expect(calls).toBe(2);
   });
 
+  it("offline, logs the failed refresh once until one works again", async () => {
+    fresh();
+    const lines: string[] = [];
+    let offline = true;
+    const a = new DuskModelCatalog({ dataDir: dir, bundled: doc("2026-11-01T00:00:00Z"), env: {}, log: (line) => lines.push(line),
+      fetch: (async () => { if (offline) throw new TypeError("fetch failed"); return respond(doc("2026-11-18T00:00:00Z")); }) as typeof fetch });
+    for (let i = 0; i < 5; i += 1) expect(await a.refresh({ force: true })).toBe("failed");
+    expect(lines).toEqual(["[dusk-models] could not refresh the model list from dusk.bot (fetch failed); keeping the current one"]);
+    offline = false;
+    await a.refresh({ force: true });
+    expect(lines.at(-1)).toBe("[dusk-models] refreshed the model list from dusk.bot again");
+    offline = true;
+    await a.refresh({ force: true });
+    expect(lines).toHaveLength(3);
+  });
+
   it("keeps the current list when the fetch fails, is malformed, too large, or turned off", async () => {
     fresh();
     for (const fetchImpl of [

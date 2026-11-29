@@ -153,6 +153,7 @@ export class DuskModelCatalog {
   private readonly curatedMemo = new WeakMap<ModelCatalog, { doc: DuskModelsDocument; key: string; refused: string; out: ModelCatalog }>();
   private inflight: Promise<DuskModelsRefresh> | undefined;
   private timer: ReturnType<typeof setInterval> | undefined;
+  private failingWith: string | null = null;
 
   constructor(options: DuskModelCatalogOptions) {
     this.options = options;
@@ -259,9 +260,13 @@ export class DuskModelCatalog {
       mkdirSync(dirname(this.cachePath), { recursive: true });
       writeFileAtomic(this.cachePath, JSON.stringify({ fetchedAt: this.now, doc } satisfies CacheFile), { durable: false });
       this.memo = undefined;
+      if (this.failingWith !== null) this.log("refreshed the model list from dusk.bot again");
+      this.failingWith = null;
       return JSON.stringify(this.get()) === JSON.stringify(before) ? "unchanged" : "updated";
     } catch (error) {
-      this.log(`could not refresh the model list from dusk.bot (${error instanceof Error ? error.message : String(error)}); keeping the current one`);
+      const why = error instanceof Error ? error.message : String(error);
+      if (why !== this.failingWith) this.log(`could not refresh the model list from dusk.bot (${why}); keeping the current one`);
+      this.failingWith = why;
       return "failed";
     }
   }
