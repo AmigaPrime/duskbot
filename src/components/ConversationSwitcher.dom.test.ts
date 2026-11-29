@@ -38,6 +38,11 @@ afterEach(() => {
   flushSync(() => root.unmount());
   host.remove();
 });
+const many = [...one, ...["Lisbon trip", "Heater email", "Ramen spots", "Cover letter", "Movie picks"].map((title, index) => task(`side${index}`, title, 10 + index, { side: true }))];
+const type = (input: HTMLInputElement, value: string) => flushSync(() => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+});
 const show = (node: ReturnType<typeof createElement>) => flushSync(() => root.render(node));
 const pill = (of: Bot) => createElement(ChatHeadPill, { bot: of, avatar: { state: "idle", motion: "none", motionKey: 0, animated: false } as never, onToggle: vi.fn() });
 const click = (element: Element | null) => flushSync(() => (element as HTMLElement).dispatchEvent(new MouseEvent("click", { bubbles: true })));
@@ -95,6 +100,18 @@ describe("a bot's conversations", () => {
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "updateBot", botId: "pepper", patch: { mainThreadChoice: "older" } });
   });
 
+  it("offers no search for a few conversations, and a title search once there are many", () => {
+    show(pill(bot("main", two)));
+    click(host.querySelector("[data-chathead-crumb]"));
+    expect(host.querySelector("[data-conversation-search]")).toBeNull();
+    show(pill(bot("main", many)));
+    const search = host.querySelector<HTMLInputElement>("[data-conversation-search]")!;
+    type(search, "heater");
+    expect([...host.querySelectorAll("[data-conversation-switcher] [data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toEqual(["side1"]);
+    type(search, "nothing like it");
+    expect(host.querySelector("[data-conversation-switcher]")!.textContent).toContain("Nothing matches");
+  });
+
   it("closes on Escape", () => {
     show(pill(bot("main", two)));
     click(host.querySelector("[data-chathead-crumb]"));
@@ -115,5 +132,11 @@ describe("the bot panel's conversations", () => {
     expect([...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toEqual(["main", "fresh", "older"]);
     click(host.querySelector("[data-conversation=fresh] [data-conversation-open]"));
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "pepper", threadId: "fresh" });
+  });
+
+  it("searches a long list by title", () => {
+    show(createElement(ConversationsCard, { bot: bot("main", many) }));
+    type(host.querySelector<HTMLInputElement>("[data-conversations-query]")!, "ramen");
+    expect([...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toEqual(["side2"]);
   });
 });

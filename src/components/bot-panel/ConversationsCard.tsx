@@ -1,12 +1,12 @@
 import { useState } from "react";
 
-import { botConversations, setMainConversation } from "@/lib/bot-conversations";
+import { botConversations, CONVERSATION_SEARCH_FROM, filterConversations, setMainConversation } from "@/lib/bot-conversations";
 import { t } from "@/lib/i18n";
 import { usePhoneLayout } from "@/lib/use-media-query";
 import { useStore, type Bot } from "@/state/store";
 import { openBotThread } from "@/state/thread-navigation";
 import { ConversationRows } from "../ConversationRows";
-import { Card, LabelAction } from "./rows";
+import { Card, fieldCls, LabelAction } from "./rows";
 
 const SHOWN = 5;
 
@@ -16,10 +16,14 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
   const { dispatch } = useStore();
   const phone = usePhoneLayout();
   const [expanded, setExpanded] = useState(false);
+  const [query, setQuery] = useState("");
   const conversations = botConversations(bot);
   if (conversations.length < 2) return null;
-  const hidden = Math.max(0, conversations.length - SHOWN);
-  const listed = expanded || !hidden ? conversations : conversations.filter((entry, index) => index < SHOWN || entry.current);
+  const searchable = conversations.length >= CONVERSATION_SEARCH_FROM;
+  const needle = searchable ? query.trim() : "";
+  const hidden = needle ? 0 : Math.max(0, conversations.length - SHOWN);
+  const listed = needle ? filterConversations(conversations, needle)
+    : expanded || !hidden ? conversations : conversations.filter((entry, index) => index < SHOWN || entry.current);
   const more = conversations.length - listed.length;
   return (
     <Card
@@ -31,6 +35,24 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
         </LabelAction>
       ) : undefined}
     >
+      {searchable && (
+        <input
+          type="search"
+          data-conversations-query=""
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !query) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery("");
+          }}
+          placeholder={t("botPanel.conversations.search")}
+          aria-label={t("botPanel.conversations.searchPlaceholder", { name: bot.name })}
+          className={`${fieldCls} mb-1.5 w-full [&::-webkit-search-cancel-button]:appearance-none`}
+        />
+      )}
+      {needle && listed.length === 0 && <p className="px-2 py-2 text-[13px] text-ink-secondary">{t("botPanel.ui.taskNoMatch", { query: needle })}</p>}
       <div role="list" aria-label={t("botPanel.conversations.title")} className="flex flex-col gap-0.5">
         <ConversationRows
           kind="list"
