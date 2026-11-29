@@ -588,7 +588,7 @@ describe("encrypted full workspace backups", () => {
     // written by a release before "models" was excluded from backups
     json(join(target, ".backups", "restore-journal.json"), { id: staged.id, phase: "committed", existing: ["bots.json", "models"], incoming: ["bots.json", "models"] });
     expect(applyPendingWorkspaceRestore(target)).toEqual({ restored: false });
-    json(join(target, ".backups", "restore-journal.json"), { id: staged.id, phase: "applying", existing: ["models"], incoming: [] });
+    json(join(target, ".backups", "restore-journal.json"), { id: staged.id, phase: "applying", existing: ["tools"], incoming: [] });
     expect(() => applyPendingWorkspaceRestore(target)).toThrow(/recovery paths/);
   });
 
