@@ -72,6 +72,7 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(QrScannerPlugin())
         bridge?.registerPluginInstance(AppleSignInPlugin())
         bridge?.registerPluginInstance(SpeechRecognizerPlugin())
+        bridge?.registerPluginInstance(DeviceVoicePlugin())
         bridge?.registerPluginInstance(GlassChromePlugin())
         bridge?.registerPluginInstance(NativeMenuPlugin())
         bridge?.registerPluginInstance(OrientationPlugin())

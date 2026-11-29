@@ -20,6 +20,7 @@
 		D05C00032F00000100B07D05 /* QrScannerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C00042F00000100B07D05 /* QrScannerPlugin.swift */; };
 		D05C00092F00000100B07D05 /* AppleSignInPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C000A2F00000100B07D05 /* AppleSignInPlugin.swift */; };
 		D05C000B2F00000100B07D05 /* SpeechRecognizerPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C000C2F00000100B07D05 /* SpeechRecognizerPlugin.swift */; };
+		7A11DE01C0DE4A0B00D05C01 /* DeviceVoicePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A11DE02C0DE4A0B00D05C01 /* DeviceVoicePlugin.swift */; };
 		D05EF2BD1D3767199A4C8171 /* ControlsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05DF2BD1D3767199A4C8171 /* ControlsPlugin.swift */; };
 		D05E4C346D67B1393C017725 /* PulldownMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05D4C346D67B1393C017725 /* PulldownMenuPlugin.swift */; };
 		D05E9240CB6504DB8342267F /* Chrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05D9240CB6504DB8342267F /* Chrome.swift */; };
@@ -116,6 +117,7 @@
 		D05C00042F00000100B07D05 /* QrScannerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QrScannerPlugin.swift; sourceTree = "<group>"; };
 		D05C000A2F00000100B07D05 /* AppleSignInPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInPlugin.swift; sourceTree = "<group>"; };
 		D05C000C2F00000100B07D05 /* SpeechRecognizerPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpeechRecognizerPlugin.swift; sourceTree = "<group>"; };
+		7A11DE02C0DE4A0B00D05C01 /* DeviceVoicePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeviceVoicePlugin.swift; sourceTree = "<group>"; };
 		D05DF2BD1D3767199A4C8171 /* ControlsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ControlsPlugin.swift; sourceTree = "<group>"; };
 		D05D4C346D67B1393C017725 /* PulldownMenuPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PulldownMenuPlugin.swift; sourceTree = "<group>"; };
 		D05D9240CB6504DB8342267F /* Chrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Chrome.swift; sourceTree = "<group>"; };
@@ -243,6 +245,7 @@
 				D05C00042F00000100B07D05 /* QrScannerPlugin.swift */,
 				D05C000A2F00000100B07D05 /* AppleSignInPlugin.swift */,
 				D05C000C2F00000100B07D05 /* SpeechRecognizerPlugin.swift */,
+				7A11DE02C0DE4A0B00D05C01 /* DeviceVoicePlugin.swift */,
 				D05DF2BD1D3767199A4C8171 /* ControlsPlugin.swift */,
 				D05D4C346D67B1393C017725 /* PulldownMenuPlugin.swift */,
 				D05D9240CB6504DB8342267F /* Chrome.swift */,
@@ -498,6 +501,7 @@
 				D05C00032F00000100B07D05 /* QrScannerPlugin.swift in Sources */,
 				D05C00092F00000100B07D05 /* AppleSignInPlugin.swift in Sources */,
 				D05C000B2F00000100B07D05 /* SpeechRecognizerPlugin.swift in Sources */,
+				7A11DE01C0DE4A0B00D05C01 /* DeviceVoicePlugin.swift in Sources */,
 				D05EF2BD1D3767199A4C8171 /* ControlsPlugin.swift in Sources */,
 				D05E4C346D67B1393C017725 /* PulldownMenuPlugin.swift in Sources */,
 				D05E9240CB6504DB8342267F /* Chrome.swift in Sources */,

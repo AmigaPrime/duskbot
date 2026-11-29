@@ -37,6 +37,7 @@ import type { HomeGlassState } from "@/mobile/native-home-glass";
 import type { SlidePath } from "@/mobile/NavStack";
 import type { MenuBridge, NativeMenuArm, NativeMenuContent, NativeMenuEvent } from "@/mobile/native-menu";
 import { createVoiceEvents, type VoiceBridge, type VoiceEnd } from "@/lib/voice-input/bridge";
+import type { DeviceSpeaker } from "@/lib/device-voice";
 import { registerPhoneVoice } from "@/lib/voice-input/device";
 import { attachToComposer, PickProblem, setNativeAttach } from "@/lib/native-attach";
 import { FILE_MAX_BYTES } from "../../../shared/upload-limits";
@@ -226,6 +227,15 @@ export interface SpeechPlugin {
   addListener(event: "end", listener: (event: { code?: number; reason?: string; session?: number }) => void): Promise<PluginListenerHandle>;
 }
 const DuskSpeech = registerPlugin<SpeechPlugin>("DuskSpeech");
+
+/** The phone's own voice (ios/App/App/DeviceVoicePlugin.swift: AVSpeechSynthesizer, android .../DeviceVoicePlugin.java:
+ * TextToSpeech). `speak` settles when the words are done, stopped or failed. */
+export interface VoicePlugin {
+  speak(options: { text: string; id: number; language?: string; rate?: number }): Promise<{ status?: string }>;
+  stop(): Promise<void>;
+  addListener(event: "start", listener: (event: { id?: number }) => void): Promise<PluginListenerHandle>;
+}
+const DuskVoice = registerPlugin<VoicePlugin>("DuskVoice");
 
 interface GlassCapabilities {
   acks?: boolean;
@@ -689,6 +699,36 @@ const speechAllowed = (state: SpeechPermissions) => state.microphone === "grante
 /** The VoiceBridge over the native recognizer. Permissions are asked on the first start; a refusal ends the session.
  * The recognizers only end a session when asked, so a call's `endpointMs` is kept here: that long with no new words
  * finishes the turn. */
+export function phoneVoiceOut(plugin: VoicePlugin): DeviceSpeaker {
+  let next = 0;
+  const starts = new Map<number, () => void>();
+  let listening: Promise<unknown> | undefined;
+  const listen = () => listening ??= plugin.addListener("start", (event) => {
+    const started = typeof event.id === "number" ? starts.get(event.id) : undefined;
+    if (event.id !== undefined) starts.delete(event.id);
+    started?.();
+  }).catch(() => { listening = undefined; });
+  return {
+    async speak(text, { language, rate, onStart } = {}) {
+      const id = (next += 1);
+      if (onStart) starts.set(id, onStart);
+      try {
+        await listen();
+        const { status } = await plugin.speak({ text, id, ...(language ? { language } : {}), ...(rate ? { rate } : {}) });
+        return status === "done" || status === "stopped" ? status : "failed";
+      } catch {
+        return "failed";
+      } finally {
+        starts.delete(id);
+      }
+    },
+    stop() {
+      starts.clear();
+      void plugin.stop().catch(() => {});
+    },
+  };
+}
+
 export function phoneSpeech(plugin: SpeechPlugin): VoiceBridge {
   const events = createVoiceEvents();
   let session = 0;
@@ -1004,6 +1044,7 @@ export async function nativePlatform(): Promise<MobilePlatform> {
     remove: async (key) => { await keystore.internalRemoveItem({ prefixedKey: LEGACY_SECRET_PREFIX + key, sync: false }); },
   };
   const speech = Capacitor.isPluginAvailable("DuskSpeech");
+  const voice = Capacitor.isPluginAvailable("DuskVoice");
   const turnActivityOn = kind === "ios" && Capacitor.isPluginAvailable("DuskTurnActivity");
   const notificationsOn = Capacitor.isPluginAvailable("DuskNotifications");
   const taps = createNotificationTaps();
@@ -1053,6 +1094,7 @@ export async function nativePlatform(): Promise<MobilePlatform> {
   registerPhoneVoice({
     os: kind,
     speech: speech ? phoneSpeech(DuskSpeech) : undefined,
+    voice: voice ? phoneVoiceOut(DuskVoice) : undefined,
     secrets,
     openSettings: speech ? () => DuskSpeech.openSettings() : undefined,
   });
