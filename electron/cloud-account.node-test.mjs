@@ -1005,3 +1005,15 @@ test("the plan's renewal comes from the session's own primary Cloud, for display
   assert.equal(f.client.state().renewal, undefined);
 });
 
+
+test("Sign in again over a browser sign-in that lapsed unseen starts a new one, never a button that does nothing (2026-11-29)", async t => {
+  const f = await fixture(t);
+  await f.client.begin();
+  assert.equal(f.client.state().status, "connecting"); assert.equal(f.browsers.length, 1);
+  await f.client.reopen(); assert.equal(f.browsers.length, 2, "still open: the same page again");
+  f.now += f.expiresIn * 1000 + 1;
+  await f.client.reopen();
+  assert.equal(f.browsers.length, 3, "lapsed: a new browser sign-in opened");
+  assert.equal(f.requests.filter(row => row.route.endsWith("/authorize")).length, 2);
+  assert.equal(f.client.state().status, "connecting");
+});
