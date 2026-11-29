@@ -10,6 +10,7 @@
 // started, succeeded (with counts) and failed (with its reason code, once per code per move).
 
 import { awayIn, parseJournal } from "./one-home.mjs";
+import { createOutageLog, errorText } from "./outage-log.mjs";
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const moment = (value) => (Number.isSafeInteger(value) && value > 0 ? value : null);
@@ -86,6 +87,7 @@ export function offerStage({ cloud, journal, keep = false, own = false, local, s
  * (a yes, or a computer found to have nothing to carry). `track()`: a product event from main.
  */
 export function createCloudMoveOffer({ store, cloud, journal, keep, own = () => false, summary, kick, onChange = () => {}, track = () => {}, now = Date.now, log = () => {} }) {
+  const unread = createOutageLog(log);
   let local = null, lookedAt = -Infinity, looking = null, said = "";
   const current = () => { const mine = cloud(); return mine?.origin ? mine : null; };
   const saved = (mine = current()) => {
@@ -130,8 +132,8 @@ export function createCloudMoveOffer({ store, cloud, journal, keep, own = () => 
     if (looking) return looking;
     looking = (async () => {
       const wasEmpty = empty();
-      try { local = movable(await summary()); lookedAt = now(); }
-      catch (error) { log(`move offer: this computer's summary waits (${error?.message ?? error})`); }
+      try { local = movable(await summary()); lookedAt = now(); unread.ok(null); }
+      catch (error) { unread.failed(errorText(error), `move offer: this computer's summary waits (${errorText(error)})`); }
       finally { looking = null; }
       publish();
       if (empty() && !wasEmpty) kick();
