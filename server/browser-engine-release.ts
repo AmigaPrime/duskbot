@@ -43,7 +43,7 @@ const RELEASES = new Map<string, AgentBrowserReleaseAsset>([
     "win32-x64",
     {
       // Upstream 0.37.0 still lacks vercel-labs/agent-browser#1781's Windows cold-start fix; omb.3 adds vercel-labs/agent-browser#2141 so
-      // AGENT_BROWSER_ARGS can carry Chrome's --user-agent.
+      // agent-browser's launch args can carry Chrome's --user-agent.
       target: "win32-x64", version: "0.36.0-omb.3",
       asset: "agent-browser-win32-x64-0.36.0-omb.3.exe",
       url: "https://github.com/DuskBotAI/duskbot/releases/download/browser-engine-v0.36.0-omb.3/agent-browser-win32-x64-0.36.0-omb.3.exe",
@@ -70,7 +70,7 @@ export function resolveAgentBrowserReleaseAsset(
   return RELEASES.get(key) ?? null;
 }
 
-/** agent-browser splits AGENT_BROWSER_ARGS at every comma before 0.39.2 (vercel-labs/agent-browser#2141), which cuts a
+/** agent-browser splits its launch args at every comma before 0.39.2 (vercel-labs/agent-browser#2141), which cuts a
  * user agent at "(KHTML,"; dusk bot's Windows build 0.36.0-omb.3 carries the fix. An unknown version counts as old. */
 export function keepsLaunchArgCommas(version: string | null | undefined): boolean {
   const match = /^(\d+)\.(\d+)\.(\d+)(?:-omb\.(\d+))?/u.exec(version ?? "");
