@@ -738,7 +738,7 @@ a.ca-pill { color: inherit; text-decoration: none; }
 .ca-connect-status > svg { flex: 0 0 auto; }
 .ca-connect-status[data-tone="alert"] { color: var(--color-danger); }
 .ca-connect-status[data-tone="done"] > svg { color: var(--color-success); }
-.ca-connect-alt { font-size: 12px; line-height: 16px; }
+.ca-connect-alt { display: inline-flex; align-items: center; min-height: 24px; font-size: 12px; line-height: 16px; }
 .ca-connect .ca-guide { align-self: stretch; }
 /* on an app's page every way to connect is a step of its own, on the same surface as the cards below it: its title
    over its reason, then its actions. A step's second ways (an API key, Advanced) are quiet words, not underlined links. */
