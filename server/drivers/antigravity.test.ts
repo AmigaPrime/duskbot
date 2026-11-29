@@ -355,6 +355,31 @@ ${ending === "provider failure" ? "setTimeout(() => process.exit(1), 100);" : "s
   });
 });
 
+describe("starting Google sign-in again", () => {
+  it("hands back the same link while it is live, so a code from the first page still completes", async () => {
+    const fake = fakeRuntime();
+    const runtime = await resolveAntigravityRuntime(fake.executable);
+    const profile = await prepareAntigravityProfile({
+      instanceId: "auth-again", runtime, baseDir: fake.directory,
+      baseEnv: { PATH: process.env.PATH, FAKE_ACP_LOGIN_STATE: "login-state-again" },
+    });
+    const signedIn = vi.fn();
+    const controller = new AntigravityAuthController(signedIn);
+    try {
+      const first = await controller.start(runtime, profile);
+      const again = await controller.start(runtime, profile);
+      expect(again).toEqual(first);
+      await controller.complete(first.flowId!, "4/0A-first-page-code");
+      expect(signedIn).toHaveBeenCalledTimes(1);
+      expect(await antigravityProfileAuthenticated(profile)).toBe(true);
+      const fresh = await controller.start(runtime, profile);
+      expect(fresh.flowId, "a finished sign-in starts over").not.toBe(first.flowId);
+    } finally {
+      await controller.cancelAndWait();
+    }
+  });
+});
+
 describe("stopping the runtime before touching its files", () => {
   it.skipIf(process.platform === "win32")("waits through forced shutdown when the verified runtime ignores EOF and TERM", async () => {
     const fake = fakeRuntime();
