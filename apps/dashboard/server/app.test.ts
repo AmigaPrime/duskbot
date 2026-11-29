@@ -600,6 +600,15 @@ describe("hosted dashboard service", () => {
       request.end();
     });
     expect(traversal).toBe(404);
+    // scanners send request targets that a url parser reads as another host
+    const raw = (path: string) => new Promise<number>(resolve => {
+      const request = httpRequest(`${url}/`, { path }, response => { response.resume(); resolve(response.statusCode!); });
+      request.end();
+    });
+    for (const path of ["//%5C/oast.me", "//https:oast.me", "//[x/y", "//%zz/x"]) expect(await raw(path)).toBeLessThan(500);
+    expect((await page("/v1/workspaces")).status).toBe(401);
+    expect(await raw("//elsewhere.test/v1/workspaces")).not.toBe(401);
+    expect(await raw("http://elsewhere.test/v1/workspaces")).toBe(400);
     app.close();
     app = createDashboardApp({ dataDir, publicUrl: origin, mailer, staticDir: null });
     server.removeAllListeners("request");

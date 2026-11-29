@@ -122,6 +122,12 @@ class RequestError extends Error {
   code: string;
   constructor(status: number, code: string, message: string) { super(message); this.status = status; this.code = code; }
 }
+/** a request target is a path on this origin: "//host/x" or "/\\host" is not a protocol-relative url to another host */
+export function requestUrl(target: string | undefined, origin: string): URL {
+  const raw = target || "/";
+  if (!raw.startsWith("/")) throw new RequestError(400, "invalid_request", "Invalid request.");
+  try { return new URL(`${origin}${raw}`); } catch { throw new RequestError(400, "invalid_request", "Invalid request."); }
+}
 const hash = (value: string | Buffer) => createHash("sha256").update(value).digest("hex");
 const random = (bytes: number) => randomBytes(bytes).toString("base64url");
 const hourMs = 60 * 60_000;
@@ -699,7 +705,7 @@ export function createDashboardApp(options: DashboardAppOptions) {
     cleanup();
     aliasLegacyHeaders(req.headers); aliasLegacyCookies(req.headers);
     const method = req.method ?? "GET";
-    const url = new URL(req.url ?? "/", publicUrl);
+    const url = requestUrl(req.url, publicUrl);
     if (await pagesRoutes.handle(req, res, url)) return;
     if (await xIndexRoutes.handle(req, res, url)) return;
     const path = url.pathname;
