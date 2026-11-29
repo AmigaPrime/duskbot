@@ -8699,7 +8699,7 @@ async function beginTurn(
     const titleWriter = titled && snippet && !titled.openedBy?.botId && llmThreadTitlesEnabled(cfg) && instance.generateText ? sideJobs.text("thread-title", bot.id, { instance }) : null; if (titleWriter) {
       void generateThreadTitle(titleWriter, resolvedImages.text)
         .then((title) => {
-          if (title) store.retitleTask(bot.id, threadId, snippet, title);
+          if (title && snippet) store.retitleTask(bot.id, threadId, snippet, title);
         })
         .catch(() => undefined);
     }
@@ -12074,7 +12074,7 @@ function startGroupTurn(
     const titleWriter = titled && snippet && titleText.trim() && llmThreadTitlesEnabled(cfg) && titleInstance?.generateText && !policyModelRefusal(titleInstance) ? sideJobs.text("thread-title", titleBot.id, { instance: titleInstance }) : null; if (titleWriter) {
       void generateThreadTitle(titleWriter, titleText)
         .then((title) => {
-          if (title) store.retitleGroupTask(group.id, threadId, snippet, title);
+          if (title && snippet) store.retitleGroupTask(group.id, threadId, snippet, title);
         })
         .catch(() => undefined);
     }

@@ -13,7 +13,7 @@ function fixture(options: { fallback?: { instanceId: string; model: string }[]; 
       appendMessage: (_thread: string, row: unknown) => { rows.push(row); return row; },
     } as never,
     registry: { get: (id: string) => id === "claude" ? claude : undefined, instances: () => [claude], access: () => undefined, knownSnapshot: () => ({ state: "available", authenticated: true }) } as never,
-    selectable: (list) => list, context: {}, recovery: () => undefined, held: () => false, settling: () => options.settling === true,
+    selectable: (list) => [...list], context: {}, recovery: () => undefined, held: () => false, settling: () => options.settling === true,
     withEffort: (pick) => pick, modelName: (selection) => `Claude · ${selection.model}`,
   });
   return { gone, rows, moved, followed };
