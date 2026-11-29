@@ -481,7 +481,10 @@ export class AppTriggerManager {
         try {
           this.handle(event);
         } catch (error) {
-          if (error instanceof RunStoreFailure) throw error.original;
+          if (error instanceof RunStoreFailure) {
+            this.log(`event ${event.id} waits: its run could not be saved: ${error.message}`);
+            throw error.original;
+          }
           const tries = (this.failures.get(event.id) ?? 0) + 1;
           this.failures.set(event.id, tries);
           if (tries < POISON_TRIES) throw error;
