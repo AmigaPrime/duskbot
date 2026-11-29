@@ -46,8 +46,8 @@
 //   FAKE_CLAUDE_TOOL_RESULTS  JSON-lines file every scripted MCP call's full, uncut result is appended to
 //   FAKE_CLAUDE_TOOL_CALLS_BY_TURN  JSON array, one FAKE_CLAUDE_TOOL_CALLS list per reply of FAKE_CLAUDE_REPLIES (by its REPLY_STATE)
 //   FAKE_CLAUDE_SCRIPT  JSON array of steps each happy turn plays in order instead of its replies and tool calls:
-//     {"text": "..."} is an assistant message of its own, {"tool": {name, input?, ok?, output?}} a tool_use answered by its
-//     tool_result (output default "ok"), {"waitMs": n} a pause; e.g. an ack, set_status with a search, a plan, a wait, a result;
+//     {"text": "..."} is an assistant message of its own, {"tool": {name, input?, ok?, output?, ms?}} a tool_use answered by its
+//     tool_result (output default "ok") ms later, {"waitMs": n} a pause; e.g. an ack, set_status with a search, a plan, a wait, a result;
 //     {"ifSteered": "..."} reads the messages steered in so far and says its text, only when there were any
 //   FAKE_CLAUDE_STREAM_CADENCE  "chars:ms" (happy mode): stream each scripted reply as
 //     text_delta chunks of `chars` chars every `ms` ms before its assistant message, after FAKE_CLAUDE_TOOL_CALLS_FILE's calls
@@ -165,7 +165,7 @@ const scriptedReplies = (() => {
   }
 })();
 type ScriptedHold = true | "busy" | "idle" | "network";
-type ScriptedToolCall = { name: string; id?: string; input: Record<string, unknown>; ok: boolean; output?: unknown; server?: string; hold?: ScriptedHold };
+type ScriptedToolCall = { name: string; id?: string; input: Record<string, unknown>; ok: boolean; output?: unknown; server?: string; hold?: ScriptedHold; ms?: number };
 const HOLDS = new Set<unknown>([true, "busy", "idle", "network"]);
 const parseToolCalls = (raw: string | undefined): ScriptedToolCall[] | null => {
   if (raw === undefined) return null;
@@ -173,7 +173,7 @@ const parseToolCalls = (raw: string | undefined): ScriptedToolCall[] | null => {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
     return parsed
-      .filter((call): call is { name: string; id?: unknown; input?: unknown; ok?: unknown; output?: unknown; server?: unknown; hold?: unknown } => typeof call?.name === "string")
+      .filter((call): call is { name: string; id?: unknown; input?: unknown; ok?: unknown; output?: unknown; server?: unknown; hold?: unknown; ms?: unknown } => typeof call?.name === "string")
       .map((call) => ({
         name: call.name,
         ...(typeof call.id === "string" ? { id: call.id } : {}),
@@ -182,6 +182,7 @@ const parseToolCalls = (raw: string | undefined): ScriptedToolCall[] | null => {
         output: call.output,
         ...(typeof call.server === "string" ? { server: call.server } : {}),
         ...(HOLDS.has(call.hold) ? { hold: call.hold as ScriptedHold } : {}),
+        ...(Number.isSafeInteger(call.ms) && (call.ms as number) > 0 ? { ms: call.ms as number } : {}),
       }));
   } catch {
     return null;
@@ -895,10 +896,14 @@ const playScript = (steps: ScriptStep[], usage: object, done: () => void) => {
     const id = call.id ?? `tu-${process.pid}-${++toolUseCount}`;
     out({ type: "assistant", message: { id: `msg-${id}`, content: [{ type: "tool_use", id, name: call.name, input: call.input }], usage } });
     const output = call.output ?? "ok";
-    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !call.ok, content: output }] } });
-    runHooks(call.ok ? "PostToolUse" : "PostToolUseFailure", { tool_name: call.name, tool_input: call.input, tool_use_id: id,
-      ...(call.ok ? { tool_response: output } : { error: output }) });
-    next(index + 1);
+    const answer = () => {
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !call.ok, content: output }] } });
+      runHooks(call.ok ? "PostToolUse" : "PostToolUseFailure", { tool_name: call.name, tool_input: call.input, tool_use_id: id,
+        ...(call.ok ? { tool_response: output } : { error: output }) });
+      next(index + 1);
+    };
+    if (call.ms) setTimeout(answer, call.ms);
+    else answer();
   };
   next(0);
 };

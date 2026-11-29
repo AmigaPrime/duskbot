@@ -16,6 +16,7 @@ import { fixtureApi, mountPreview, REPO_ROOT, type MountedPreview } from "./prev
 import { ADVANCED_SCENARIOS } from "./chat-gallery/advanced-fixtures.ts";
 import { connect } from "./chat-gallery/cdp.ts";
 import { NOTICES } from "../../src/lib/notices.ts";
+import { analyzeTrace, RECORDER, unpinned, type TraceFrame } from "./advanced-mode/frame-trace.ts";
 
 const enabled = process.env.DUSK_UI_E2E === "1";
 if (!enabled) console.log("skipping advanced mode: set DUSK_UI_E2E=1 for isolated browser qualification");
@@ -134,8 +135,8 @@ const OPEN_DETAILS = `(async () => {
       }
     }
 
-    // the motion, as real frames: a turn playing in (each step lands running, then finishes; the turn folds at the
-    // reply), then a row and the turn opened and closed again
+    // the motion, as real frames: a turn playing in (each step lands running, then finishes; the turn stays open at
+    // the reply), then a row and the turn closed and opened again
     if (process.env.DUSK_ADVANCED_RECORD !== "0") {
       if (VIEWPORTS[1].touch) await request("Emulation.setTouchEmulationEnabled", { enabled: false });
       await api("PATCH", "/api/config", { features: { advancedMode: true } });
@@ -152,13 +153,23 @@ const OPEN_DETAILS = `(async () => {
       });
       await request("Emulation.setDeviceMetricsOverride", { width: 900, height: 760, deviceScaleFactor: 2, mobile: false });
       await request("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1800, maxHeight: 1520, everyNthFrame: 1 });
+      await request("Page.addScriptToEvaluateOnNewDocument", { source: `addEventListener("DOMContentLoaded", () => { ${RECORDER} })` });
       await request("Page.navigate", { url: `${preview.previewUrl}?scenario=advanced-stream&skin=${SKINS[0]}&arriveMs=1100` });
       await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-gallery-ready="advanced-stream"] [data-simple-rows]'))`), { timeout: 60_000, interval: 200 }).toBe(true);
       await evaluate(`new Promise((done) => setTimeout(done, 1200))`);
+      const trace = await evaluate(`window.__advTraceStop()`) as TraceFrame[];
+      writeFileSync(join(evidence, "trace.json"), JSON.stringify(trace));
+      const flicker = [...analyzeTrace(trace), ...unpinned(trace)];
+      writeFileSync(join(evidence, "flicker.json"), JSON.stringify(flicker, null, 2));
+      expect(flicker).toEqual([]);
+      expect(await evaluate(`document.querySelector('.adv-turn-head').getAttribute('aria-expanded')`)).toBe("true");
       const opening = await evaluate(`(async () => {
         const region = document.querySelector('.adv-turn .adv-collapse');
+        const head = document.querySelector('.adv-turn-head');
+        // a turn that ran on screen is still open after its reply: close it first
+        if (head.getAttribute('aria-expanded') === 'true') { head.click(); await new Promise((done) => setTimeout(done, 500)); }
         const seen = [];
-        document.querySelector('.adv-turn-head').click();
+        head.click();
         const start = performance.now();
         while (performance.now() - start < 320) {
           await new Promise((done) => requestAnimationFrame(done));
