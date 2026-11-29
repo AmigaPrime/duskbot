@@ -37,7 +37,7 @@ import { adaptToolWire, answeredWithoutTools, messagesOnWire, refusedToolName, r
 import { classifyContinuable, writeTurnHandoff } from "../turn-continuation.ts";
 import { repairToolArguments } from "../tool-argument-repair.ts"; import { TurnGates } from "../turn-stop-gates.ts"; import { outboundSendKey } from "../../shared/declined-sends.ts";
 import { KEY_REJECTED_REASON, keyRejected, noteKeyAccepted, noteKeyRejected, rejectsKey } from "../key-rejections.ts";
-import { cancelChatTool, interruptChatTurn, isPersonCancelledTool, TOOL_CANCELLED, TOOL_INTERRUPTED, type ActiveChatTurn } from "./openai-chat-tool-cancel.ts";
+import { cancelChatTool, interruptChatTurn, TOOL_CANCELLED, TOOL_INTERRUPTED, type ActiveChatTurn } from "./openai-chat-tool-cancel.ts";
 import type { Agent } from "undici";
 
 export interface OpenAIChatMessage {
@@ -858,19 +858,19 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
                 ? TOOL_CANCELLED
                 : safeText(asError(error).message).slice(0, 2_000) };
             } finally {
-              turnEntry.toolAborts.delete(call.id);
+              if (turnEntry.toolAborts.get(call.id) === callAbort) turnEntry.toolAborts.delete(call.id);
             }
             if (!started) emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id, title: call.function.name });
             const text = safeText(result.text);
             const output = preview({ ok: result.ok, result: text });
             emit({ ...base(turn.threadId, turnId), type: "item.completed", itemType: "tool", itemId: call.id, ok: result.ok, output });
-            return { call, result, text, title, fatal, skipRepeatCount };
+            return { call, result, text, title, fatal, skipRepeatCount, cancelled: !abort.signal.aborted && callAbort.signal.aborted && result.text === TOOL_CANCELLED };
           };
           for await (const results of chatToolBatches(completion.toolCalls, { session, signal: abort.signal,
             full: () => (turn.approvalModeNow?.() ?? turn.approvalMode) === "full", covered: approval.covered, execute: executeCall })) {
-            for (const { call, result, text, title, skipRepeatCount } of results) {
+            for (const { call, result, text, title, skipRepeatCount, cancelled } of results) {
               const repeatNote = skipRepeatCount ? undefined : repeats.noteAfter(call.function.name, call.function.arguments, result), shown = skipRepeatCount ? text : repeats.shown({ id: call.id, name: call.function.name, args: call.function.arguments }, result, text, messages);
-              toolsRan += 1; if (!result.ok && toolErrorClass(text) !== "exit_code" && !isPersonCancelledTool(text)) { toolFailed = true; toolFailedEver = true; failedCalls.push(title); failedChange ||= call.function.name === ASK_USER_TOOL || effectfulCall(call.function.name, call.function.arguments); } else { okCalls += 1; if (result.ok && effectfulCall(call.function.name, call.function.arguments)) effectful += 1; } gates.ran(call.function.name, call.function.arguments, result.ok, text, title);
+              toolsRan += 1; if (!result.ok && toolErrorClass(text) !== "exit_code" && !cancelled) { toolFailed = true; toolFailedEver = true; failedCalls.push(title); failedChange ||= call.function.name === ASK_USER_TOOL || effectfulCall(call.function.name, call.function.arguments); } else { okCalls += 1; if (result.ok && effectfulCall(call.function.name, call.function.arguments)) effectful += 1; } gates.ran(call.function.name, call.function.arguments, result.ok, text, title);
               messages.push({ role: "tool", tool_call_id: call.id, content: repeats.record(call.id, JSON.stringify({ ok: result.ok, result: repeatNote ? `${shown}\n\n${repeatNote}` : shown })) });
               screenshotParts.push(...chatToolImages(call.id, result.images));
             }
@@ -964,7 +964,7 @@ export function createOpenAIChatRuntime<Config>(options: RuntimeOptions<Config>)
         return complete(messages, model, true, signal, onDelta, tools, undefined, effort, toolChoice);
       },
       interruptTurn: (threadId, turnId) => interruptChatTurn(active, threadId, turnId),
-      cancelTool: (threadId, itemId, turnId) => cancelChatTool(active, threadId, itemId, turnId),
+      cancelTool: async (threadId, itemId, turnId) => cancelChatTool(active, threadId, itemId, turnId),
       respondToRequest: async (threadId, requestId, decision) =>
         active.get(threadId)?.approval.answer(requestId, decision.behavior, decision.message, decision.always) ?? "unavailable",
       steer: async (threadId, text) => {

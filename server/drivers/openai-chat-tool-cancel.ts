@@ -1,16 +1,13 @@
-/** Result text when the person cancels one tool; the model must see it and the turn must continue. */
-export const TOOL_CANCELLED = "Tool cancelled; an operation already dispatched may have taken effect. Verify its state before retrying or try another approach.";
+export { TOOL_CANCELLED } from "../../shared/tool-cancel.ts";
 export const TOOL_INTERRUPTED = "Tool interrupted; an operation already dispatched may have taken effect. Verify its state before retrying.";
-
-export function isPersonCancelledTool(text: string): boolean {
-  return text.startsWith("Tool cancelled");
-}
 
 export type ActiveChatTurn = {
   abort: AbortController;
   turnId: string;
   done: Promise<void>;
+  /** Set once the turn stops taking rounds: a later steer goes to the next turn instead. */
   ending: boolean;
+  /** The calls of the turn's current batch, by provider call id, each with its own abort. */
   toolAborts: Map<string, AbortController>;
 };
 
@@ -21,11 +18,11 @@ export async function interruptChatTurn(active: Map<string, ActiveChatTurn>, thr
   await turn.done;
 }
 
-export async function cancelChatTool(active: Map<string, ActiveChatTurn>, threadId: string, itemId: string, turnId?: string): Promise<"cancelled" | "not-running"> {
+export function cancelChatTool(active: Map<string, ActiveChatTurn>, threadId: string, itemId: string, turnId?: string): "cancelled" | "not-running" {
   const turn = active.get(threadId);
-  if (!turn || turn.ending || (turnId && turn.turnId !== turnId)) return "not-running";
+  if (!turn || turn.ending || turn.abort.signal.aborted || (turnId && turn.turnId !== turnId)) return "not-running";
   const call = turn.toolAborts.get(itemId);
-  if (!call) return "not-running";
+  if (!call || call.signal.aborted) return "not-running";
   call.abort();
   return "cancelled";
 }

@@ -254,7 +254,6 @@ export class ChatMcpClient extends McpPeer {
   }
 
   async call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal = false): Promise<unknown> {
-    // A cancelled call must leave the session up: cancel-one-tool aborts this signal without ending the turn.
     if (signal.aborted) throw aborted();
     if (this.closed) throw new Error("MCP session closed");
     const id = this.nextId++;
@@ -793,7 +792,6 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       return { text: await savedOrBounded(parts.join("\n") || (images.length ? "Screenshot captured." : "(empty result)"), chatToolName(tool.server, tool.name), resultFolder, scrub), ok: result.isError !== true && unsupported === 0,
         ...(images.length ? { images } : {}) };
     } catch (error) {
-      // One cancelled call must not tear down the session: the turn keeps running for the model.
       if (callSignal.aborted && !signal.aborted && !closed) throw aborted();
       if (signal.aborted || closed) {
         await close();
