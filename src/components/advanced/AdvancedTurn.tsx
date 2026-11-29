@@ -27,7 +27,7 @@ function useElapsed(since: number, on: boolean): number {
 
 /** A turn's tool calls behind one line: "Working for 42s" and what it is doing while it runs, "Worked for 2m 13s" and
  * what it came to once it ends. Open while it runs, folded once it ends unless the person opened it. */
-export function AdvancedTurn({ turnId, messages, label, startedAt, unended = false, threadId, forceOpen = false, trace, cancelTool }: {
+export function AdvancedTurn({ turnId, messages, label, startedAt, unended = false, threadId, forceOpen = false, trace, cancelTool, showContext = true }: {
   turnId: string;
   messages: Message[];
   label: string;
@@ -39,6 +39,8 @@ export function AdvancedTurn({ turnId, messages, label, startedAt, unended = fal
   trace?: { id: string; at: number };
   /** Stops one running call by its item id; absent when the engine cannot. */
   cancelTool?: (itemId: string) => void;
+  /** The context size on the line while it runs. */
+  showContext?: boolean;
 }) {
   const liveIds = use(LiveToolsContext);
   const busy = use(ChatBusyContext);
@@ -56,7 +58,7 @@ export function AdvancedTurn({ turnId, messages, label, startedAt, unended = fal
   const tally = useMemo(() => tallyCalls(messages, liveIds), [messages, liveIds]);
   const elapsed = useElapsed(startedAt, live);
   const status = useTurnLive(live ? threadId : null);
-  const context = useThreadContext(live ? threadId : null);
+  const context = useThreadContext(live && showContext ? threadId : null);
   const title = live ? t("advanced.workingFor", { elapsed: formatElapsed(elapsed) }) : label;
   const now = live ? status.label : undefined;
   const tail = status.status?.activity === "command" && "tail" in status.status ? status.status.tail : undefined;

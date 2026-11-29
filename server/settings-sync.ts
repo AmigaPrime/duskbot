@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { CONFIG_SECRET_PATHS } from "../shared/saved-secrets.ts";
 import { SYNCED_UI_PREFS } from "../shared/synced-prefs.ts";
+import { ADVANCED_FEATURE_KEYS } from "../shared/advanced-features.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { addressHere } from "./cloud-connections.ts";
 import type { AppConfig } from "./config.ts";
@@ -34,7 +35,7 @@ const WHOLE = ["language", "talkingStyle", "defaultModelSelection", "automaticRe
  * goes before its voice, which a change of provider clears. */
 const FIELDS = [
   "profile.name", "profile.aboutMe", "profile.avatarUrl",
-  ...["skillAuthoring", "skillReview", "skillReviewSteps", "showToolCalls", "advancedMode", "advancedStopInComposer", "browser", "llmThreadTitles", "quickUpdates", "smartSetupChoices", "autoRecall",
+  ...["skillAuthoring", "skillReview", "skillReviewSteps", "showToolCalls", "advancedMode", ...ADVANCED_FEATURE_KEYS, "browser", "llmThreadTitles", "quickUpdates", "smartSetupChoices", "autoRecall",
     "skillsLibrary", "shareLearnedSkills", "roomMemoryCapture", "parallelRoomJobs", "acpPlanLines", "agentsToolBridge", "suggestions", "suggestionsPerDay"].map((name) => `features.${name}`),
   "onboarding.hintsSeen", "onboarding.reelSeen",
   "anthropic.everyClaudeBot",

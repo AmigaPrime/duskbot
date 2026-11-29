@@ -60,7 +60,7 @@ import { workingMood } from "@/lib/working-mood";
 import { WorkingMascot } from "./WorkingMascot";
 import { BrowserPartLine } from "./BrowserPartLine";
 import { browserPartFor } from "@/lib/browser-part";
-import { liveCallEnabled, voiceCallsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
+import { advancedFeature, liveCallEnabled, voiceCallsEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
 import { normalizeState } from "@/lib/mascot";
 import { peerLine, peerRequest, type PeerLine } from "@/lib/peer-message";
 import { replyHidesLine, showWorkingDots } from "@/lib/turn-tail";
@@ -180,8 +180,18 @@ interface ChatRows {
   dispatch: Dispatch<Action>;
   conversational: boolean; simple?: boolean; canReact: boolean;
   openedAt: number;
-  /** Stops one running call of this chat's turn; absent when its engine cannot. */
+  /** Stops one running call of this chat's turn; absent when its engine cannot or Settings > Advanced has it off. */
   cancelTool?: (itemId: string) => void;
+  /** Settings > Advanced's pieces this chat draws. */
+  shows: ChatShows;
+}
+
+type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean };
+
+function useChatShows(config: ConfigStatus | null | undefined): ChatShows {
+  const context = advancedFeature(config, "advancedContext"), compactions = advancedFeature(config, "advancedCompactions");
+  const sources = advancedFeature(config, "replySources"), trace = advancedFeature(config, "advancedTrace");
+  return useMemo(() => ({ context, compactions, sources, trace }), [context, compactions, sources, trace]);
 }
 
 const ChatRowsContext = createContext<ChatRows | null>(null);
@@ -751,14 +761,14 @@ const transcriptRows = (item: TranscriptItem): readonly Message[] => item.kind =
 const noneTransparent = () => false;
 const hiddenSteps = (item: TranscriptItem) => item.kind !== "message";
 
-function hiddenChatRow(message: Message, botId: string, showToolCalls: boolean): boolean {
+function hiddenChatRow(message: Message, botId: string, showToolCalls: boolean, compactions: boolean): boolean {
   if (message.reaction || message.quietRun || isAutoSummaryRow(message) || isCancelledTranscriptRow(message) || message.tool?.newSession) return true;
   if (message.role === "bot" && message.kind === "text" && !message.attachments?.length && SILENT_LINE.test(message.text ?? "")) return true;
   switch (richRowKind(message)) {
     case "activity":
       return Boolean(message.peerResume) || (!message.dataResult && !isStatusActivity(message) && quietRow(message, showToolCalls));
     case "compaction":
-      return !showToolCalls && !compactionShown(message);
+      return !compactions && !compactionShown(message);
     case "digest":
       return true;
     case "screen":
@@ -826,7 +836,7 @@ const MessagesList = memo(function MessagesList({
   /** The bubble the working line hangs under: its bottom corner pinches as if another bubble followed, as grok's does. */
   seamId?: string | null;
 }) {
-  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle, cancelTool } = useChatRows(), busy = use(ChatBusyContext);
+  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle, cancelTool, shows } = useChatRows(), busy = use(ChatBusyContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages, { advanced: showToolCalls }), [messages, locale, showToolCalls]);
   const { traces, sources } = useMemo(() => turnExtras(messages), [messages]);
@@ -886,7 +896,7 @@ const MessagesList = memo(function MessagesList({
               {dividerRow}
               {stamp}
               {item.kind === "turn"
-                ? <AdvancedTurn turnId={item.turnId} messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={traces.get(item.turnId)} cancelTool={cancelTool} />
+                ? <AdvancedTurn turnId={item.turnId} messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={shows.trace ? traces.get(item.turnId) : undefined} cancelTool={cancelTool} showContext={shows.context} />
                 : <ActivityRun messages={item.messages} forceOpen={forceOpen}>{steps}</ActivityRun>}
             </div>
           );
@@ -894,7 +904,7 @@ const MessagesList = memo(function MessagesList({
         const m = item.message;
         const row = (() => {
           // the chat talks in bubbles: stops, finished steps and settled cards leave no technical rows behind
-          if (hiddenChatRow(m, botId, showToolCalls)) return null;
+          if (hiddenChatRow(m, botId, showToolCalls, shows.compactions)) return null;
           switch (richRowKind(m)) {
             case "secret":
               return m.secret ? <SecretRequestCard botId={botId} color={botColor} threadId={threadId} message={m} /> : null;
@@ -931,7 +941,7 @@ const MessagesList = memo(function MessagesList({
               return <ActivityChip message={m} place={place} />;
             }
             case "compaction":
-              return showToolCalls ? <AdvancedCompaction message={m} /> : <CompactionNote message={m} />;
+              return shows.compactions ? <AdvancedCompaction message={m} /> : <CompactionNote message={m} />;
             case "screen":
               return <ScreenFrame threadId={threadId} message={m} />;
             default: {
@@ -968,7 +978,7 @@ const MessagesList = memo(function MessagesList({
             {dividerRow}
             {stamp}
             {m.inbox && <InboxCaption message={m} />}
-            {row}{sources.has(m.id) && <ReplySources sources={sources.get(m.id)!} />}{m.inbox?.answers && <InboxAnswers message={m} />}{m.inbox && <InboxCardSlot threadId={threadId} messageId={m.id} />}{m.setupOffer && <SetupOffer botId={botId} threadId={threadId} message={m} transcript={transcript} />}
+            {row}{shows.sources && sources.has(m.id) && <ReplySources sources={sources.get(m.id)!} />}{m.inbox?.answers && <InboxAnswers message={m} />}{m.inbox && <InboxCardSlot threadId={threadId} messageId={m.id} />}{m.setupOffer && <SetupOffer botId={botId} threadId={threadId} message={m} transcript={transcript} />}
           </div>
         );
       })}
@@ -1027,7 +1037,8 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const lookups = useMemo(() => transcriptLookups(allMessages, messages), [allMessages, messages]);
   const liveTools = useLiveToolIds(messages, bot);
   const showToolCalls = showToolCallsEnabled(state.config);
-  const isVisibleRow = useCallback((message: Message) => !hiddenChatRow(message, bot.id, showToolCalls), [bot.id, showToolCalls]);
+  const shows = useChatShows(state.config);
+  const isVisibleRow = useCallback((message: Message) => !hiddenChatRow(message, bot.id, showToolCalls, shows.compactions), [bot.id, showToolCalls, shows.compactions]);
   const latestVisibleIndex = useMemo(() => messages.findLastIndex(isVisibleRow), [messages, isVisibleRow]);
   const focus = state.focusMessage?.threadId === bot.threadId ? state.focusMessage : null;
 
@@ -1092,12 +1103,13 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const reactor = useReactor();
   const speakerViewer = state.config?.team && reactor !== "user" ? reactor : null;
   const cancels = state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId)?.capabilities?.cancelActiveTool === true;
-  const cancelTool = useMemo(() => cancels && canWrite !== false
+  const stopStep = advancedFeature(state.config, "advancedStopStep");
+  const cancelTool = useMemo(() => cancels && canWrite !== false && stopStep
     ? (itemId: string) => sendCancelTool(api, { botId: bot.id, threadId: bot.threadId, itemId }, (error) => dispatch({ type: "error", message: friendlyError(error) }))
-    : undefined, [cancels, canWrite, bot.id, bot.threadId, dispatch]);
+    : undefined, [cancels, canWrite, stopStep, bot.id, bot.threadId, dispatch]);
   const rows = useMemo<ChatRows>(
-    () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, voiceId: bot.voice, tts, localVoice, hasMore, bots, mentionPeers, mentionPerson: { profileName: state.config?.profile?.name }, focus, showToolCalls, locale, dispatch, bubbleStyle, conversational: isConversational(bot.replyStyle), canReact: canWrite !== false, openedAt, speakerViewer, cancelTool }),
-    [bot.id, bot.threadId, bot.name, bot.color, bot.voice, tts, localVoice, hasMore, bots, mentionPeers, state.config?.profile?.name, focus, showToolCalls, locale, dispatch, bubbleStyle, bot.replyStyle, canWrite, openedAt, speakerViewer, cancelTool],
+    () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, voiceId: bot.voice, tts, localVoice, hasMore, bots, mentionPeers, mentionPerson: { profileName: state.config?.profile?.name }, focus, showToolCalls, locale, dispatch, bubbleStyle, conversational: isConversational(bot.replyStyle), canReact: canWrite !== false, openedAt, speakerViewer, cancelTool, shows }),
+    [bot.id, bot.threadId, bot.name, bot.color, bot.voice, tts, localVoice, hasMore, bots, mentionPeers, state.config?.profile?.name, focus, showToolCalls, locale, dispatch, bubbleStyle, bot.replyStyle, canWrite, openedAt, speakerViewer, cancelTool, shows],
   );
   const currentTask = bot.tasks?.find((task) => task.threadId === bot.threadId), place = effectivePlace(bot, currentTask), team = state.config?.team, privateChat = Boolean(team) && currentTask?.private === true, ownHelper = Boolean(team) && !privateChat && Boolean(bot.defaultBot?.person), sharedChat = Boolean(team) && !privateChat && !ownHelper;
 
