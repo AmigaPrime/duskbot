@@ -45,6 +45,11 @@ const RESUME_JUMP_MS = 15_000;
 /** "unknown workspace" can be a dashboard mid-restart; only after this long is it checked by enrolling again */
 const GONE_GRACE_MS = 2 * 60_000;
 class GoneError extends Error {}
+const reason = (error: unknown) => {
+  const code = (error as { cause?: { code?: unknown } } | null)?.cause?.code;
+  const message = error instanceof Error && error.message ? error.message : String(error);
+  return typeof code === "string" ? `${message}: ${code}` : message;
+};
 
 /** the account service said no for a reason the person can act on (owned by another account, a limit): its words are kept */
 export class EnrollRefusedError extends Error {}
@@ -61,6 +66,8 @@ export function createDashboardReporter(deps: DashboardReporterDeps) {
   // a command changes devices or routines: the next report carries them at once
   let changed = false, appsWatchUntil = 0;
   const requests = new Set<AbortController>(), sleepers = new Set<() => void>();
+  // the loops that last failed; one line when the first fails and one when the last answers again, not one per retry
+  const failing = new Set<string>();
   const results = new Map<string, CommandResult>(), executed = new Set<string>();
   let commands = Promise.resolve();
   try {
@@ -83,6 +90,7 @@ export function createDashboardReporter(deps: DashboardReporterDeps) {
   function stop() {
     running = false;
     generation++;
+    failing.clear();
     clearInterval(clock); clock = undefined;
     for (const request of requests) request.abort();
     for (const finish of Array.from(sleepers)) finish();
@@ -172,9 +180,13 @@ export function createDashboardReporter(deps: DashboardReporterDeps) {
     })().finally(() => { goneCheck = null; });
     return goneCheck;
   }
-  function failure(loop: string) {
+  function failure(loop: string, error: unknown) {
     if (!removed) lastError = "Could not reach the dashboard. Retrying shortly.";
-    deps.log?.(`Dashboard ${loop} failed; retrying.`);
+    if (!failing.size) deps.log?.(`Dashboard ${loop} failed (${reason(error)}); retrying quietly until it answers.`);
+    failing.add(loop);
+  }
+  function answered(loop: string) {
+    if (failing.delete(loop) && !failing.size) deps.log?.("Dashboard answers again.");
   }
   async function reports(run: number) {
     let backoff = 5000;
@@ -214,7 +226,7 @@ export function createDashboardReporter(deps: DashboardReporterDeps) {
         if (plansDue) { plansAt = at; lastPlans = plans; }
         if (report.apps) appsAt = at;
         if (pulse.length) pulseSent = pulse.at(-1)!.t;
-        lastReportAt = now(); lastError = null; backoff = 5000;
+        lastReportAt = now(); lastError = null; backoff = 5000; answered("report");
         if (optOut !== null || notes !== null) deps.choice?.pushed(optOut ?? false, notes);
         if (usage) deps.shared?.sent(usage);
         if (forget) deps.shared?.forgotten(forget);
@@ -225,7 +237,7 @@ export function createDashboardReporter(deps: DashboardReporterDeps) {
         if (!running || generation !== run) return;
         if (seen !== resumes) { seen = resumes; continue; }
         if (error instanceof GoneError) { await gone(run); if (!running || generation !== run) return; }
-        failure("report"); await pause(backoff); backoff = Math.min(60_000, backoff * 2);
+        failure("report", error); await pause(backoff); backoff = Math.min(60_000, backoff * 2);
       }
     }
   }
@@ -235,13 +247,13 @@ export function createDashboardReporter(deps: DashboardReporterDeps) {
       try {
         const answer = await request("GET", "/v1/wait?wait=25");
         if (!running || generation !== run) return;
-        accept(answer, run); backoff = 5000;
+        accept(answer, run); backoff = 5000; answered("wait");
         await pause(100);
       } catch (error) {
         if (!running || generation !== run) return;
         if (seen !== resumes) { seen = resumes; await pause(100); continue; }
         if (error instanceof GoneError) { await gone(run); if (!running || generation !== run) return; }
-        failure("wait"); await pause(backoff); backoff = Math.min(60_000, backoff * 2);
+        failure("wait", error); await pause(backoff); backoff = Math.min(60_000, backoff * 2);
       }
     }
   }
