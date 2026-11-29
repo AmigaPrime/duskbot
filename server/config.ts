@@ -225,8 +225,7 @@ const featureConfigSchema = z.object({
   skillReviewSteps: z.number().int().min(3).max(100).optional(),
   /** Ignored: chat shows no tool steps outside advanced mode. */
   showToolCalls: z.boolean().optional(),
-  /** Advanced mode: every tool call, its input and output, the turn's running summary and each context summary in the
-   * chat. Off unless true. */
+  /** Advanced mode: every tool call with its input and output, the running turn's summary and context summaries. Off unless true. */
   advancedMode: z.boolean().optional(),
   /** Built-in browser. On unless false; each bot also has its own switch. */
   browser: z.boolean().optional(),
@@ -667,15 +666,9 @@ export function quickUpdatesEnabled(cfg: Pick<AppConfig, "features">): boolean {
   return cfg.features?.quickUpdates !== false;
 }
 
-/** chat is chat only: tool steps, "Worked for" folds and run receipts show only in advanced mode, whatever the old
- * showToolCalls flag says */
-export function showToolCallsEnabled(cfg: Pick<AppConfig, "features">): boolean {
-  return advancedModeEnabled(cfg);
-}
-
-export function advancedModeEnabled(cfg: Pick<AppConfig, "features">): boolean {
-  return cfg.features?.advancedMode === true;
-}
+/** chat is chat only: tool steps, "Worked for" folds and run receipts show only in advanced mode, whatever showToolCalls says */
+export const showToolCallsEnabled = (cfg: Pick<AppConfig, "features">): boolean => advancedModeEnabled(cfg);
+export const advancedModeEnabled = (cfg: Pick<AppConfig, "features">): boolean => cfg.features?.advancedMode === true;
 
 export function builtInBrowserEnabled(cfg: AppConfig, _env: NodeJS.ProcessEnv = process.env): boolean {
   return cfg.features?.browser !== false;
