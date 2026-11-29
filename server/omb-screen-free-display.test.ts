@@ -3,7 +3,10 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect, it as vitestIt } from "vitest";
+
+// omb-screen runs inside the linux bot computer; its display and socket calls are not windows ones
+const it = process.platform === "win32" ? vitestIt.skip : vitestIt;
 
 const source = readFileSync(join(import.meta.dirname, "..", "deploy/bot-desktop/rootfs/usr/local/bin/omb-screen"), "utf8");
 // the script's definitions, without its signal handler and main()
