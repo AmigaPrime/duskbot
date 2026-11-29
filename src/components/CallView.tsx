@@ -34,7 +34,7 @@ import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
 
 type Phase = "listening" | "sending" | "working" | "speaking";
-const CALL_ENDPOINT_MS = 850;
+const CALL_ENDPOINT_MS = 1_200;
 
 /** `panel`: the small round button beside the bot in its panel, with no chevron. */
 export type CallButtonPlacement = "header" | "composer" | "panel";

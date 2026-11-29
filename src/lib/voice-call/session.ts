@@ -5,7 +5,7 @@ import type { SpeechStream } from "../tts";
 import { MicError } from "../voice-input/mic-capture";
 import { CAPTURE_RATE, FRAME_MS, FrameRing, joinFrames, openCallMic, wavBytes, type CallMic } from "./capture";
 import { playChime, type ChimeKind } from "./chime";
-import { SystemListener, systemListenerAvailable, systemSpeak, systemVoiceAvailable } from "./fallback";
+import { SYSTEM_ENDPOINT_MS, SystemListener, systemListenerAvailable, systemSpeak, systemVoiceAvailable } from "./fallback";
 import { builtInVoiceKnows } from "./language";
 import { CallPlayer, type PlayerEvents, type Prepare, type Render, type SystemVoice } from "./player";
 import { crestOf, levelDb, soundsUnfinished, Vad } from "./vad";
@@ -76,7 +76,10 @@ type ModelPhase = { phase: "missing" | "ready" | "downloading" | "failed"; hear?
 const PRE_ROLL_FRAMES = 10;
 const PARTIAL_EVERY_MS = 700;
 const BARGE_CONFIRM_MS = 160;
-const UNFINISHED_HOLD_MS = 900;
+/** Quiet this long after the last word sends a turn; a short pause for breath mid-sentence never does. */
+const TURN_QUIET_MS = 1_200;
+/** A turn that stops on "and" or "um" waits longer for the rest. */
+const UNFINISHED_QUIET_MS = 2_200;
 const STEP_GAP_MS = 6_000;
 const REPLY_WAIT_MS = 15_000;
 
@@ -112,6 +115,8 @@ export class VoiceCallSession {
   private bargeVoicedMs = 0;
   private barging = false;
   private holdTimer: ReturnType<typeof setTimeout> | null = null;
+  /** When the words held in heardPrefix were said, for the turn's timings. */
+  private heldAt: { stoppedAt: number; endpointAt: number; transcribedAt: number } | null = null;
   private turn = 0;
   private awaitingSince: number | null = null;
   private sawBusy = false;
@@ -235,8 +240,33 @@ export class VoiceCallSession {
     this.utterance = null;
     this.vad.reset();
     const now = this.io.now();
-    this.set({ heard: text });
-    this.submit(text, { stoppedAt: now, endpointAt: now, transcribedAt: now });
+    const stoppedAt = Math.max(this.vad.lastVoiceAt, now - SYSTEM_ENDPOINT_MS);
+    this.hold([this.heardPrefix, text].filter(Boolean).join(" ").trim(), { stoppedAt, endpointAt: now, transcribedAt: now });
+  }
+
+  /** Keeps what was heard until the person has been quiet for a real pause; words they add before then join it. */
+  private hold(said: string, at: { stoppedAt: number; endpointAt: number; transcribedAt: number }): void {
+    this.heardPrefix = said;
+    this.heldAt = at;
+    this.set({ heard: said });
+    this.armHold();
+  }
+
+  private armHold(): void {
+    if (this.holdTimer) clearTimeout(this.holdTimer);
+    this.holdTimer = null;
+    if (!this.heardPrefix || !this.heldAt || this.utterance || this.closed) return;
+    const quiet = soundsUnfinished(this.heardPrefix) ? UNFINISHED_QUIET_MS : TURN_QUIET_MS;
+    const lastWord = Math.max(this.vad.lastVoiceAt, this.heldAt.stoppedAt);
+    this.holdTimer = setTimeout(() => {
+      this.holdTimer = null;
+      if (this.utterance || this.closed || !this.heldAt) return;
+      const said = this.heardPrefix;
+      const at = this.heldAt;
+      this.heardPrefix = "";
+      this.heldAt = null;
+      this.submit(said, at);
+    }, Math.max(0, lastWord + quiet - this.io.now()));
   }
 
   /** Resolves once the named half has arrived. */
@@ -456,7 +486,10 @@ export class VoiceCallSession {
     this.refresh();
     if (!this.pageHears()) {
       // The computer's recognizer has this turn; with none, the words wait for the built-in one.
-      if (this.hearing === "system" || (this.listener && !this.listener.failed)) return;
+      if (this.hearing === "system" || (this.listener && !this.listener.failed)) {
+        this.armHold();
+        return;
+      }
       await this.whenReady("hear");
       if (this.closed || turn !== this.turn) return;
     }
@@ -470,25 +503,14 @@ export class VoiceCallSession {
     }
     if (this.closed || turn !== this.turn) return;
     const transcribedAt = this.io.now();
-    const said = [this.heardPrefix, text].filter(Boolean).join(" ").trim();
     if (!text) {
       this.set({ heard: this.heardPrefix });
-      if (!this.heardPrefix) this.refresh();
+      if (this.heardPrefix) this.armHold();
+      else this.refresh();
       return;
     }
-    this.set({ heard: said });
-    if (soundsUnfinished(said)) {
-      this.heardPrefix = said;
-      this.holdTimer = setTimeout(() => {
-        this.holdTimer = null;
-        if (this.utterance || this.closed) return;
-        this.heardPrefix = "";
-        this.submit(said, { stoppedAt, endpointAt: endedAt, transcribedAt });
-      }, UNFINISHED_HOLD_MS);
-      return;
-    }
-    this.heardPrefix = "";
-    this.submit(said, { stoppedAt, endpointAt: endedAt, transcribedAt });
+    const said = [this.heardPrefix, text].filter(Boolean).join(" ").trim();
+    this.hold(said, { stoppedAt, endpointAt: endedAt, transcribedAt });
   }
 
   private submit(said: string, at: { stoppedAt: number; endpointAt: number; transcribedAt: number }): void {

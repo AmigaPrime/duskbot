@@ -33,6 +33,9 @@ export function systemListenerAvailable(): boolean {
   return typeof speechBridge()?.speechStart === "function";
 }
 
+/** The computer's recognizer ends its own turn after this much quiet. */
+export const SYSTEM_ENDPOINT_MS = 800;
+
 /** The computer's recognizer, one turn at a time: it ends a turn after its own pause and hands over the words. */
 export class SystemListener {
   private running = false;
@@ -70,7 +73,7 @@ export class SystemListener {
         else this.failed = true;
       }),
     ];
-    void bridge.speechStart({ endpointMs: 700, ...(this.language ? { locale: this.language } : {}) }).catch(() => {
+    void bridge.speechStart({ endpointMs: SYSTEM_ENDPOINT_MS, ...(this.language ? { locale: this.language } : {}) }).catch(() => {
       this.running = false;
       this.failed = true;
       this.release();
