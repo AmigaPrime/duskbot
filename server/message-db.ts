@@ -621,9 +621,7 @@ export function requestSenders(keys: ReadonlyArray<{ threadId: string; id: strin
   return out;
 }
 
-export function storedLeaf(threadId: string): string | null {
-  return (prepared(ACTIVE_LEAF).get(threadId) as { active_leaf_id: string | null } | undefined)?.active_leaf_id ?? null;
-}
+export const storedLeaf = (threadId: string): string | null => (prepared(ACTIVE_LEAF).get(threadId) as { active_leaf_id: string | null } | undefined)?.active_leaf_id ?? null;
 
 export function setActiveLeaf(threadId: string, leafId: string | null): void {
   prepared("INSERT INTO thread_state (thread_id, active_leaf_id) VALUES (?, ?) ON CONFLICT(thread_id) DO UPDATE SET active_leaf_id = excluded.active_leaf_id").run(threadId, leafId);
