@@ -20,7 +20,7 @@ const ROWS: Record<AdvancedFeatureKey, { icon: SettingGlyphName; title: LocaleKe
   advancedCompactions: { icon: "stack", title: "settings.advancedTab.compactions", hint: "settings.advancedTab.compactions.hint" },
   replySources: { icon: "globe", title: "settings.advancedTab.sources", hint: "settings.advancedTab.sources.hint" },
   advancedStopStep: { icon: "bolt", title: "settings.advancedTab.stopStep", hint: "settings.advancedTab.stopStep.hint" },
-  advancedStopButton: { icon: "phone", title: "settings.advancedTab.stopButton", hint: "settings.advancedTab.stopButton.hint" },
+  advancedStopInComposer: { icon: "phone", title: "settings.advancedTab.stopButton", hint: "settings.advancedTab.stopButton.hint" },
   advancedTrace: { icon: "server", title: "settings.advancedTab.trace", hint: "settings.advancedTab.trace.hint" },
   acpPlanLines: { icon: "clock", title: "settings.advancedTab.plans", hint: "settings.advancedTab.plans.hint" },
 };

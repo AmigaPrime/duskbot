@@ -19,7 +19,7 @@ const STATES: Record<string, Record<string, boolean>> = {
   normal: NORMAL,
   master: { ...advancedModePatch(true) },
   see: { ...NORMAL, advancedSteps: true, advancedContext: true, advancedCompactions: true },
-  controls: { ...NORMAL, advancedStopStep: true, advancedStopButton: true },
+  controls: { ...NORMAL, advancedStopStep: true, advancedStopInComposer: true },
   developer: { ...NORMAL, advancedTrace: true, acpPlanLines: true },
 };
 

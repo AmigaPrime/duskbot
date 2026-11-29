@@ -50,3 +50,11 @@ export function advancedModePatch(on: boolean): Record<string, boolean> {
   for (const feature of ADVANCED_FEATURES) if (feature.inSet) patch[feature.key] = on || feature.normal;
   return patch;
 }
+
+/** The server's status of these: each piece set on its own, the top switch, and the two it resolves for older clients
+ * (`showToolCalls` is Every step, `advancedStopInComposer` is Stop while working). */
+export function advancedStatus(config: { features?: Features }): Record<string, boolean> {
+  const features = config.features;
+  const own = Object.fromEntries(ADVANCED_FEATURES.flatMap(({ key }) => typeof features?.[key] === "boolean" ? [[key, features[key]]] : []));
+  return { ...own, showToolCalls: advancedFeatureOn(features, "advancedSteps"), advancedMode: features?.advancedMode === true, advancedStopInComposer: advancedFeatureOn(features, "advancedStopInComposer") };
+}

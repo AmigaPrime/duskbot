@@ -28,7 +28,6 @@ import { STATUS_REPLY_TIMEOUT_MS } from "./runtime/status-reply.ts"; import { cr
 import { queuedBehindPersonText, turnWaitedOnPerson, UnansweredApprovals } from "./waiting-on-person.ts";
 import { createPersonWaits } from "./host/person-waits.ts"; import { askToolName, createAskCards } from "./host/ask-cards.ts"; import { createQuestionRouting } from "./host/question-routing.ts"; import { workThreadFor } from "./host/work-thread.ts"; import { anyCardLive, closedByStop, resumableCards as cardsWaitedOn } from "./host/resumable-cards.ts"; import { createMcpChat } from "./host/mcp-chat.ts"; import { isCardOwnerLive, isMcpSignInCard } from "./host/mcp-sign-in-cards.ts";
 import { assertRequestTarget, guardedRequestPath, requestConflict, requestNeedsInput } from "./guarded-requests.ts";
-import { ADVANCED_FEATURE_KEYS } from "../shared/advanced-features.ts";
 import { botAvatarUrlFromStoredPath } from "../shared/bot-avatar.ts";
 import { BOT_PROFILE_LIMITS } from "../shared/bot-profile.ts";
 import { ERROR_DUMP_REFUSAL, sendsErrorDump, withoutEchoedPrompt } from "../shared/failed-turn.ts"; import { failedTurnRow } from "./failed-turn-row.ts"; import { hasHiddenCharacters } from "../shared/hidden-characters.ts";
@@ -176,7 +175,7 @@ import {
   threadEventLogMaxBytes,
   threadEventLogRetentionDays,
   saveConfig,
-  showToolCallsEnabled, advancedModeEnabled, advancedStopInComposerEnabled, quickUpdatesEnabled,
+  advancedStatus, quickUpdatesEnabled,
   claudeUserMcpEnabled,
   skillAuthoringEnabled,
   skillReviewEnabled,
@@ -12950,8 +12949,7 @@ function configStatus() {
       skillReviewSteps: skillReviewSteps(cfg),
       skillsLibrary: skillsLibraryEnabled(cfg),
       shareLearnedSkills: skillsHost.mode(),
-      showToolCalls: showToolCallsEnabled(cfg), advancedMode: advancedModeEnabled(cfg), advancedStopInComposer: advancedStopInComposerEnabled(cfg),
-      ...Object.fromEntries([...ADVANCED_FEATURE_KEYS, "acpPlanLines" as const].flatMap((key) => typeof cfg.features?.[key] === "boolean" ? [[key, cfg.features[key]]] : [])),
+      ...advancedStatus(cfg),
       browser: builtInBrowserEnabled(cfg),
       claudeUserMcp: claudeUserMcpEnabled(cfg),
       claudeUserSkills: claudeUserSkillsEnabled(cfg),

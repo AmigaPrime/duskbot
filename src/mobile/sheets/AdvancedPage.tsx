@@ -8,7 +8,7 @@ import { SettingsSection, SettingsSwitch } from "./SettingsRow";
 
 const ICONS: Record<AdvancedFeatureKey, ReactNode> = {
   advancedSteps: <Layers />, advancedContext: <Gauge />, advancedCompactions: <FileText />, replySources: <Globe />,
-  advancedStopStep: <Square />, advancedStopButton: <Hourglass />, advancedTrace: <Bug />, acpPlanLines: <ListChecks />,
+  advancedStopStep: <Square />, advancedStopInComposer: <Hourglass />, advancedTrace: <Bug />, acpPlanLines: <ListChecks />,
 };
 
 /** The phone's Settings > Advanced: the desktop tab's switches, which follow the person to every place of theirs. */
