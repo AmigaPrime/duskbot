@@ -1,0 +1,84 @@
+import { useState } from "react";
+import { api, useStore, type ConfigStatus } from "@/state/store";
+import { advancedFeature, advancedModeEnabled } from "@/lib/feature-flags";
+import { t } from "@/lib/i18n";
+import { friendlyError } from "@/lib/plain-error";
+import type { LocaleKey } from "@/locales";
+import { ADVANCED_FEATURES, advancedModePatch, type AdvancedFeatureKey, type AdvancedGroup } from "../../shared/advanced-features";
+import { SettingRow, SettingsGroup, SettingsRows, Switch } from "./SettingsPrimitives";
+import type { SettingGlyphName } from "./ui/SettingGlyph";
+
+const GROUPS: ReadonlyArray<{ id: AdvancedGroup; label: LocaleKey }> = [
+  { id: "see", label: "settings.advancedTab.group.see" },
+  { id: "controls", label: "settings.advancedTab.group.controls" },
+  { id: "developer", label: "settings.advancedTab.group.developer" },
+];
+
+const ROWS: Record<AdvancedFeatureKey, { icon: SettingGlyphName; title: LocaleKey; hint: LocaleKey }> = {
+  advancedSteps: { icon: "laptop", title: "settings.advancedTab.steps", hint: "settings.advancedTab.steps.hint" },
+  advancedContext: { icon: "chart", title: "settings.advancedTab.context", hint: "settings.advancedTab.context.hint" },
+  advancedCompactions: { icon: "stack", title: "settings.advancedTab.compactions", hint: "settings.advancedTab.compactions.hint" },
+  replySources: { icon: "globe", title: "settings.advancedTab.sources", hint: "settings.advancedTab.sources.hint" },
+  advancedStopStep: { icon: "bolt", title: "settings.advancedTab.stopStep", hint: "settings.advancedTab.stopStep.hint" },
+  advancedStopButton: { icon: "phone", title: "settings.advancedTab.stopButton", hint: "settings.advancedTab.stopButton.hint" },
+  advancedTrace: { icon: "server", title: "settings.advancedTab.trace", hint: "settings.advancedTab.trace.hint" },
+  acpPlanLines: { icon: "clock", title: "settings.advancedTab.plans", hint: "settings.advancedTab.plans.hint" },
+};
+
+/** The Advanced switches' state and saving, shared by the desktop's tab and the phone's page. */
+export function useAdvancedSwitches() {
+  const { state, dispatch } = useStore();
+  const [error, setError] = useState("");
+  const config = state.config;
+  const save = async (features: Record<string, boolean>) => {
+    setError("");
+    try {
+      const next: ConfigStatus = await api("/api/config", { method: "PATCH", body: JSON.stringify({ features }) });
+      dispatch({ type: "configStatus", config: next });
+    } catch (cause) {
+      setError(friendlyError(cause, t("settings.advancedTab.error")));
+    }
+  };
+  const master = advancedModeEnabled(config);
+  const groups = GROUPS.map((group) => ({
+    id: group.id,
+    label: t(group.label),
+    rows: ADVANCED_FEATURES.filter((feature) => feature.group === group.id).map((feature) => {
+      const on = advancedFeature(config, feature.key);
+      return {
+        key: feature.key, title: t(ROWS[feature.key].title), hint: t(ROWS[feature.key].hint), on,
+        waits: feature.needs !== undefined && !advancedFeature(config, feature.needs),
+        toggle: () => void save({ [feature.key]: !on }),
+      };
+    }),
+  }));
+  return { error, master, toggleMaster: () => void save(advancedModePatch(!master)), groups };
+}
+
+/** Settings > Advanced: the top switch that turns on the usual set, then each piece on its own. Off is normal mode. */
+export function AdvancedSwitches() {
+  const { error, master, toggleMaster, groups } = useAdvancedSwitches();
+  const alert = error ? <p role="alert" className="text-danger">{error}</p> : null;
+  return (
+    <>
+      <SettingsGroup block="advanced">
+        <SettingsRows>
+          <SettingRow icon="sliders" title={t("settings.advancedMode.title")} subtitle={t("settings.advancedMode.subtitle")} message={alert}>
+            <Switch checked={master} aria-label={t("settings.advancedMode.title")} data-advanced-switch="advancedMode" onClick={toggleMaster} />
+          </SettingRow>
+        </SettingsRows>
+      </SettingsGroup>
+      {groups.map((group) => (
+        <SettingsGroup key={group.id} label={group.label} block={`advanced-${group.id}`}>
+          <SettingsRows>
+            {group.rows.map((row) => (
+              <SettingRow key={row.key} icon={ROWS[row.key].icon} title={row.title} subtitle={row.hint}>
+                <Switch checked={row.on} aria-label={row.title} disabled={row.waits} data-advanced-switch={row.key} onClick={row.toggle} />
+              </SettingRow>
+            ))}
+          </SettingsRows>
+        </SettingsGroup>
+      ))}
+    </>
+  );
+}

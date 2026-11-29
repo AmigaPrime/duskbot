@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, useStore, type ConfigStatus } from "@/state/store";
-import { advancedModeEnabled, quickUpdatesEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
+import { quickUpdatesEnabled, skillAuthoringEnabled } from "@/lib/feature-flags";
 import { localeChoices } from "@/locales";
 import { activeLocale, t, tOptional, tPreferred } from "@/lib/i18n";
 import { SIMPLE_CARD, SettingRow, Switch } from "./SettingsPrimitives";
@@ -137,34 +137,6 @@ export function QuickUpdatesRow() {
         disabled={saving}
         onClick={() => void save(!enabled)}
       />
-    </SettingRow>
-  );
-}
-
-/** Advanced mode: the chat also shows every tool call with its input and output, what the bot is doing while it works and
- * each context summary. Off unless switched on here; normal chat is unchanged. */
-export function AdvancedModeRow() {
-  const { state, dispatch } = useStore();
-  const enabled = advancedModeEnabled(state.config);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const save = async (next: boolean) => {
-    if (saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      const config: ConfigStatus = await api("/api/config", { method: "PATCH", body: JSON.stringify({ features: { advancedMode: next } }) });
-      dispatch({ type: "configStatus", config });
-    } catch (cause) {
-      setError(friendlyError(cause, t("settings.advancedMode.error")));
-    } finally {
-      setSaving(false);
-    }
-  };
-  return (
-    <SettingRow icon="sliders" title={t("settings.advancedMode.title")} subtitle={t("settings.advancedMode.subtitle")}
-      message={error ? <p role="alert" className="text-danger">{error}</p> : null}>
-      <Switch checked={enabled} aria-label={t("settings.advancedMode.title")} disabled={saving} onClick={() => void save(!enabled)} />
     </SettingRow>
   );
 }

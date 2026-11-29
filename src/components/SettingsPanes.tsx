@@ -25,6 +25,7 @@ import { AdminOnly } from "./AdminOnly";
 import { AmbientRows } from "./AmbientSettingsRows";
 import { BotDefaultsRows } from "./SettingsBots";
 import { ActivitySection } from "./ActivitySection";
+import { AdvancedSwitches } from "./AdvancedSettings";
 import { ArchivedBotsPanel } from "./ArchivedBotsPanel";
 import { AttachmentStorageSettings } from "./AttachmentStorageSettings";
 import { AccessOverview } from "./bot-access/AccessOverview";
@@ -73,7 +74,7 @@ import { ModelDirectory } from "./models/ModelDirectory";
 import { AiCards } from "./onboarding/AiCards";
 import { reportsUsage, useEngineLimits } from "@/lib/limit-resets";
 import {
-  AdvancedModeRow, BotOrderRow, ExperimentalFeaturesRow, FollowUpRow, LanguageRow, PeerRepliesRow, QuickUpdatesRow, SendKeyRow, SidebarFeedbackRow, SuggestionsRow, TalkingStyleRow,
+  BotOrderRow, ExperimentalFeaturesRow, FollowUpRow, LanguageRow, PeerRepliesRow, QuickUpdatesRow, SendKeyRow, SidebarFeedbackRow, SuggestionsRow, TalkingStyleRow,
 } from "./AppSettingsRows";
 
 export type Has = (id: AppSettingsSection) => boolean;
@@ -245,7 +246,7 @@ export function GeneralPane({ has, remoteActive }: { has: Has; remoteActive: boo
       )}
       {!lead && bring}
       <SettingsGroup label={t("settings.rows.more")} block="more">
-        <SettingsRows><AdvancedModeRow /><SidebarFeedbackRow /></SettingsRows>
+        <SettingsRows><SidebarFeedbackRow /></SettingsRows>
       </SettingsGroup>
     </>
   );
@@ -435,13 +436,15 @@ const ADVANCED_HINTS: Record<AdvancedPage, LocaleKey> = {
   data: "settings.hint.data",
 };
 
-/** The first screen of Advanced: the rarer pages, and the archived bots while there are any. */
+/** The first screen of Advanced: its switches (off is normal mode), then the rarer pages and the archived bots while
+ * there are any. */
 export function AdvancedIndex({ pages, remoteActive, onOpen }: { pages: readonly AdvancedPage[]; remoteActive: boolean; onOpen: (page: AdvancedPage) => void }) {
   const { state } = useStore();
   const [archivedOpen, setArchivedOpen] = useState(false);
   const archived = remoteActive ? [] : state.bots.filter((bot) => bot.hidden && !bot.movedTo);
   return (
     <>
+      {!remoteActive && <AdvancedSwitches />}
       <RowsCard label={t("settings.docs.everythingElse")} data-settings-block="advanced-pages">
         {ADVANCED_PAGES.filter((page) => pages.includes(page.id)).map((page) => (
           <NavRow key={page.id} data-settings-advanced={page.id} title={advancedTitle(page.id)} hint={t(ADVANCED_HINTS[page.id])} onClick={() => onOpen(page.id)} />

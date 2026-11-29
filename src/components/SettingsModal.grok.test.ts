@@ -111,7 +111,7 @@ describe("Settings, drawn as Grok Bot's", () => {
     expect(html).toContain("Play sound for notifications");
     expect(html).toContain('aria-label="Notification sound"');
     expect(html).toContain("Chime B");
-    expect(html).toContain('aria-label="Advanced mode"');
+    expect(html, "advanced mode lives on its own tab").not.toContain('aria-label="Advanced mode"');
   });
 
   it("hides the ping picker while notification sounds are off", () => {
@@ -119,10 +119,14 @@ describe("Settings, drawn as Grok Bot's", () => {
     expect(open("general")).not.toContain('aria-label="Notification sound"');
   });
 
-  it("opens Advanced features on one titled group of its rarer pages, with no shortcuts to places the sidebar already has", () => {
+  it("opens Advanced on its switches, all off in normal mode, then one titled group of its rarer pages, with no shortcuts to places the sidebar already has", () => {
     const html = open("advanced");
-    expect(title(html)).toBe("Advanced features");
-    expect(groups(html), "the phone app's developer switch is only for a build that hides it").toEqual(["Everything else"]);
+    expect(title(html)).toBe("Advanced");
+    expect(groups(html), "the phone app's developer switch is only for a build that hides it").toEqual(["What you see", "Controls", "Developer", "Everything else"]);
+    const switches = [...html.matchAll(/aria-checked="(true|false)"[^>]*data-advanced-switch="([^"]+)"|data-advanced-switch="([^"]+)"[^>]*aria-checked="(true|false)"/g)]
+      .map((match) => `${match[2] ?? match[3]}:${match[1] ?? match[4]}`);
+    expect(switches).toEqual(["advancedMode:false", "advancedSteps:false", "advancedContext:false", "advancedCompactions:false", "replySources:true",
+      "advancedStopStep:false", "advancedStopButton:false", "advancedTrace:false", "acpPlanLines:false"]);
     expect([...html.matchAll(/data-settings-open="([^"]+)"/g)].map((match) => match[1])).toEqual([]);
     expect([...html.matchAll(/data-settings-advanced="([^"]+)"/g)].map((match) => match[1]))
       .toEqual(["apps", "team", "data"]);
@@ -130,11 +134,11 @@ describe("Settings, drawn as Grok Bot's", () => {
     expect(html).not.toContain("data-settings-back");
   });
 
-  it("opens an Advanced features page under it, with a way back", () => {
+  it("opens an Advanced page under it, with a way back", () => {
     const html = open("apps");
     expect(current(html)).toBe("advanced");
     expect(title(html)).toBe("Apps and tools");
-    expect(html).toContain('aria-label="Back to advanced features"');
+    expect(html).toContain('aria-label="Back to advanced"');
   });
 
   it("gives providers and keys their own Models pane, with Jev set up in the group chat instead", () => {

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { motion, useReducedMotion } from "motion/react";
-import { Bell, CalendarClock, MessageSquareText, Check, FileText, Globe, KeyRound, LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, Mic, MonitorX, MoreHorizontal, Palette, Pencil, Plug, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Hand, Server, Sparkles, X, ZoomIn } from "../../icons";
+import { Bell, CalendarClock, MessageSquareText, Check, FileText, Globe, KeyRound, LayoutDashboard, LifeBuoy, Lock, LogOut, Mail, Mic, MonitorX, MoreHorizontal, Palette, Pencil, Plug, Plus, RefreshCw, ShieldCheck, Trash2, UserPlus, UserRound, Hand, Server, SlidersHorizontal, Sparkles, X, ZoomIn } from "../../icons";
 import { accountDashboardUrl } from "@/lib/account-dashboard";
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "@/components/MenuMotion";
@@ -48,6 +48,7 @@ import { removePlace } from "../account/sign-out";
 import { phoneIdentity, type PhoneIdentity } from "../account/identity";
 import { SettingsRow, SettingsSection, SettingsSwitch } from "./SettingsRow";
 import { UpdatesPage, WhatsNewPage } from "./UpdatesPage";
+import { AdvancedPage } from "./AdvancedPage";
 import { PixelArt } from "../Illustration";
 import type { SheetPageProps } from "./registry";
 import type { MobileConnectionRecord } from "../../../shared/mobile-link";
@@ -119,7 +120,7 @@ export function PaymentLine({ payment, onUpdate }: { payment: { name: string; fi
 }
 
 type SettingsPage =
-  | "avatar" | "language" | "textSize" | "voice" | "notifications" | "routines" | "connectors" | "vault" | "delete" | "signOut" | "removeComputer" | "updates" | "whatsNew" | "feedback"
+  | "avatar" | "language" | "textSize" | "voice" | "notifications" | "routines" | "connectors" | "vault" | "delete" | "signOut" | "removeComputer" | "updates" | "whatsNew" | "feedback" | "advanced"
   | { kind: "renamePlace"; place: Place }
   | { kind: "removePlace"; place: Place };
 
@@ -142,7 +143,7 @@ export function shownComputer(connections: readonly MobileConnectionRecord[], ac
   const shown = connections.find((connection) => connection.id === activeId);
   return shown && placeKind(shown) === "computer" ? shown : null;
 }
-const SETTINGS_PAGES: readonly string[] = ["avatar", "language", "textSize", "voice", "notifications", "routines", "connectors", "vault", "updates", "whatsNew", "feedback"];
+const SETTINGS_PAGES: readonly string[] = ["avatar", "language", "textSize", "voice", "notifications", "routines", "connectors", "vault", "updates", "whatsNew", "feedback", "advanced"];
 
 /** Settings is a stack inside one sheet, as iOS Settings: the grouped list, and each page pushed over it with the
  * system's slide and edge swipe back. Notifications, routines, apps and the vault are the same pages the rest of the
@@ -204,6 +205,7 @@ export const SettingsSheet: ComponentType<SheetPageProps<"settings">> = ({ sheet
         return true;
       }} onCancel={pop} />
     : shownPage === "updates" ? <UpdatesPage onClose={pop} />
+    : shownPage === "advanced" ? <AdvancedPage onClose={pop} />
     : shownPage === "whatsNew" ? <WhatsNewPage onClose={pop} />
     : shownPage === "feedback" ? <FeedbackPage from={{ origin: account?.origin, email: account?.account?.email, platform: feedbackPlatform(platform.kind) }} onDone={pop} />
     : shownPage === "voice" ? <Sheet open onClose={pop} title={t("settings.voice.title")}><div data-settings-look="simple" className={`flex flex-col gap-6 px-4 pt-2 ${SIMPLE_BUTTONS}`}><VoiceInputSettings /></div></Sheet>
@@ -473,6 +475,7 @@ function SettingsList({ onClose, push, placesState }: { onClose: () => void; pus
         <SettingsRow icon={<CalendarClock />} label={t("mobile.settings.routines")} onClick={() => push("routines")} />
         <SettingsRow icon={<Plug />} label={t("mobile.settings.connectors")} onClick={() => push("connectors")} />
         <SettingsRow icon={<KeyRound />} label={t("mobile.settings.vault")} onClick={() => push("vault")} />
+        <SettingsRow icon={<SlidersHorizontal />} label={t("settings.pane.advanced")} onClick={() => push("advanced")} />
       </SettingsSection>
 
       {consent && (
