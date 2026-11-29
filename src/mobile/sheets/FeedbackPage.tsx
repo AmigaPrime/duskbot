@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { WorkingDots } from "@/components/WorkingIndicator";
 import { friendlyError } from "@/lib/plain-error";
 import { FEEDBACK_IMAGE_ACCEPT, FEEDBACK_MAX_IMAGES, feedbackImage, sendFeedback, type FeedbackFrom, type FeedbackImage } from "@/lib/feedback-sheet";
@@ -16,21 +16,23 @@ const PLATFORM_NAMES = { ios: "iOS", android: "Android", web: "phone web" } as c
 
 export const feedbackPlatform = (kind: keyof typeof PLATFORM_NAMES) => PLATFORM_NAMES[kind];
 
+// what was typed survives Back for the rest of the session; a send that went clears it
+const draft: { text: string; images: FeedbackImage[] } = { text: "", images: [] };
+
 /** Settings' Give feedback: the desktop's feedback sheet as a pushed page, sent the same way (the connected server's
  * route, else straight to the team on the phone's own account service). */
 export function FeedbackPage({ from, onDone, send = sendFeedback }: { from: FeedbackFrom; onDone: () => void; send?: typeof sendFeedback }) {
-  const [text, setText] = useState("");
-  const [images, setImages] = useState<FeedbackImage[]>([]);
+  const [text, setTextNow] = useState(draft.text);
+  const [images, setImagesNow] = useState<FeedbackImage[]>(draft.images);
+  const setText = (next: string) => { draft.text = next; setTextNow(next); };
+  const setImages = (next: (now: FeedbackImage[]) => FeedbackImage[]) => setImagesNow((now) => (draft.images = next(now)));
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
-  const kept = useRef(images);
-  kept.current = images;
   const labelId = useId();
   const errorId = useId();
-  useEffect(() => () => { for (const image of kept.current) URL.revokeObjectURL(image.url); }, []);
 
   const add = async (files: FileList | null) => {
     const chosen = [...(files ?? [])];
@@ -46,7 +48,7 @@ export function FeedbackPage({ from, onDone, send = sendFeedback }: { from: Feed
   const remove = (index: number) => {
     const image = images[index];
     if (image) URL.revokeObjectURL(image.url);
-    setImages(images.filter((_, i) => i !== index));
+    setImages((now) => now.filter((_, i) => i !== index));
     setError(null);
   };
   const submit = async () => {
@@ -57,6 +59,8 @@ export function FeedbackPage({ from, onDone, send = sendFeedback }: { from: Feed
     try {
       await send(text.trim(), images, from);
       haptic("success");
+      for (const image of draft.images) URL.revokeObjectURL(image.url);
+      draft.text = ""; draft.images = [];
       setSent(true);
     } catch (failed) {
       haptic("error");

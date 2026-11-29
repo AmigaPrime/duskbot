@@ -42,4 +42,17 @@ describe("the phone's Give feedback page", () => {
     expect(q('[role="alert"]')?.textContent).toContain("too old to take feedback");
     expect(q<HTMLTextAreaElement>("[data-feedback-text]")!.value).toBe("Broken");
   });
+
+  it("keeps what was typed when Back closes it, and brings it back on reopening", async () => {
+    const onDone = vi.fn();
+    act(() => root.render(createElement(FeedbackPage, { from, onDone, send: vi.fn(async () => ({ id: "dr-abcdefghjk" })) })));
+    type("Half a thought");
+    act(() => root.render(createElement("div")));
+    act(() => root.render(createElement(FeedbackPage, { from, onDone, send: vi.fn(async () => ({ id: "dr-abcdefghjk" })) })));
+    expect(q<HTMLTextAreaElement>("[data-feedback-text]")!.value).toBe("Half a thought");
+    await act(async () => { q<HTMLButtonElement>("[data-feedback-send]")!.click(); });
+    act(() => root.render(createElement("div")));
+    act(() => root.render(createElement(FeedbackPage, { from, onDone, send: vi.fn(async () => ({ id: "dr-abcdefghjk" })) })));
+    expect(q<HTMLTextAreaElement>("[data-feedback-text]")!.value).toBe("");
+  });
 });
