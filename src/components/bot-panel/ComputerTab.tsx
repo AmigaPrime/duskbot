@@ -250,7 +250,7 @@ export function CloudCtaCard({ bot, group, stage, cloudDesktop }: { bot: Bot; gr
   const signedOut = cloudDesktop?.account ? cloudPlanView(cloudDesktop.account).kind === "signed-out" : false;
   const act = () => {
     if (step === "get") dispatch({ type: "openCloudAdd", source: "app_bot_panel", ...(signedOut ? { signIn: true as const } : {}) });
-    else if (step === "switch" && cloudDesktop?.openHome) void cloudDesktop.openHome();
+    else if (step === "switch" && cloudDesktop?.openHome) void cloudDesktop.openHome().catch(() => {});
     else openCloudMove("cloud");
   };
   const label = t(step === "get" ? "runsOn.getCloud" : step === "switch" ? "runsOn.switchCloud" : step === "moving" ? "runsOn.movingCloud" : "runsOn.moveDuskCloud");
