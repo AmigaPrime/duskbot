@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { AGENT_MAX_SKILLS } from "../shared/package-format.ts";
 import { SKILL_FILE_MAX_BYTES } from "../shared/skill-md.ts";
 
 const MAX_FILES = 30;
@@ -145,7 +144,7 @@ async function listDir(target: Target, path: string, fetcher: typeof fetch): Pro
   return fetchListing(url, fetcher);
 }
 
-export const MAX_SKILLS_PER_IMPORT = AGENT_MAX_SKILLS;
+export const MAX_SKILLS_PER_IMPORT = 30;
 const MAX_FOLDERS_WALKED = 24;
 const MAX_CHILDREN_PER_FOLDER = 60;
 
