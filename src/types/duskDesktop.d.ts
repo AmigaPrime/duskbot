@@ -203,15 +203,20 @@ const __APP_VERSION__: string;
       cloudMac?: CloudMacBridge;
       /** A VPS's own page: its bots straight to dusk cloud. Absent on an older app. */
       vpsCloudMove?: import("../lib/vps-cloud-move").VpsCloudMoveBridge;
-      /** Settings → Vault: copy chosen items to another of the person's own places. Absent on older builds. */
+      /** Settings > Vault: copy chosen items to another of the person's own places. Absent on older builds. */
       vaultCopy?: {
-        places(): Promise<{ here: string; places: Array<{ key: string; kind: string; label: string }> }>;
+        /** This page's place and the person's other places; `here` is null on any page that is not one of their own. */
+        places(): Promise<{ here: string | null; places: Array<{ key: string; kind: string; label: string }> }>;
+        /** A place's bots, who a copy may be for there. */
+        bots(dest: string): Promise<Array<{ id: string; name: string }>>;
+        /** Each copied item keeps those of its bots that are at `dest`, plus `bots` there. Values never reach the page. */
         run(items: {
           dest: string;
           logins?: string[];
           secrets?: string[];
           secretLabels?: string[];
           onePassword?: boolean;
+          bots?: "all" | string[];
         }): Promise<{ kept: Array<{ kind: string; label: string }>; failed: Array<{ kind: string; label: string; error: string }> }>;
       };
       /** This computer's page only: Add your VPS, its install, sign-in, move, and the Transfer pane (electron/vps-link.mjs). */

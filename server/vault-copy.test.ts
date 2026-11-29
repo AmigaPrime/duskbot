@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { LoginStore } from "./login-store.ts";
 import { fileSavedSecretsKey, SavedSecretStore } from "./saved-secrets.ts";
-import { botsForDestination, exportVaultCopy } from "./vault-copy.ts";
+import { exportVaultCopy } from "./vault-copy.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -15,16 +15,6 @@ function scratch() {
   dirs.push(dir);
   return dir;
 }
-
-describe("botsForDestination", () => {
-  it("keeps matching bots, else every bot on the destination", () => {
-    const dest = new Set(["quill", "pepper"]);
-    expect(botsForDestination("all", dest)).toBe("all");
-    expect(botsForDestination(["pepper", "ember"], dest)).toEqual(["pepper"]);
-    expect([...(botsForDestination(["ember"], dest) as string[])].sort()).toEqual(["pepper", "quill"]);
-    expect(botsForDestination(["ember"], new Set())).toEqual([]);
-  });
-});
 
 describe("exportVaultCopy", () => {
   it("hands chosen logins and secrets with their values, and 1Password when asked", () => {

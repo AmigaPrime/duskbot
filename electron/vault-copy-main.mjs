@@ -1,109 +1,72 @@
-// Main's side of deliberate Vault copy between the person's own places (vault-copy.mjs): lists destinations and runs a
-// copy the Settings page asks for. Values never enter the page.
+// Main's side of Settings > Vault's Copy to (vault-copy.mjs). Security: it answers only this computer's page and the
+// page of one of the person's own places open as this window's server, and copies only between those places, each
+// reached over this window's own sign-in there. Values never enter a page.
 import { ownRemotePlaces } from "./connector-sync-main.mjs";
-import { copyVaultItems } from "./vault-copy.mjs";
+import { copyVaultItems, listBots } from "./vault-copy.mjs";
 
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
-const sentence = (value) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 300) : null);
 const ID = /^[\w-]{1,128}$/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
+const MAX_ITEMS = 200;
+const LABEL_MAX = 80;
 
-async function answer(response) {
-  const text = await response.text().catch(() => "");
-  try { return { ok: response.ok, status: response.status, body: text ? JSON.parse(text) : null }; }
-  catch { return { ok: response.ok, status: response.status, body: null }; }
-}
+const ids = (value, pattern) => (Array.isArray(value) ? [...new Set(value.filter((id) => typeof id === "string" && pattern.test(id)))].slice(0, MAX_ITEMS) : []);
 
 /**
  * @param {{
  *   ipcMain: { handle(channel: string, handler: (...args: any[]) => unknown): void },
- *   accept(event: unknown): boolean,
+ *   isLocal(event: unknown): boolean,
+ *   pageOrigin(event: unknown): string | null,
  *   localRequest(route: string, init?: RequestInit): Promise<Response>,
  *   handoff(what: object): Promise<any>,
  *   fetch: typeof fetch,
  *   environments(): any[],
  *   cloud(): { origin: string | null, asleep: boolean, sleeps?: boolean },
  *   ownHome: { owns(place: any): boolean },
- *   pageOrigin(event: unknown): string | null,
- *   localOrigin(): string,
  *   log?(line: string): void,
  * }} deps
  */
-export function installVaultCopyMain({
-  ipcMain, accept, localRequest, handoff, fetch: fetchImpl, environments, cloud, ownHome, pageOrigin, localOrigin, log = () => {},
-}) {
-  const guard = (handler) => (event, ...args) => {
-    if (!accept(event)) throw new Error("Vault copy is only available in this app's window.");
-    return handler(event, ...args);
-  };
-  const places = () => {
-    const local = { key: "local", kind: "local", label: "This computer" };
-    const remote = ownRemotePlaces({ fetch: fetchImpl, environments, cloud, ownHome }).map(({ call, ...place }) => ({ ...place, call }));
-    return [local, ...remote];
-  };
-
-  const currentKey = (event) => {
+export function installVaultCopyMain({ ipcMain, isLocal, pageOrigin, localRequest, handoff, fetch: fetchImpl, environments, cloud, ownHome, log = () => {} }) {
+  const places = () => [
+    { key: "local", kind: "local", label: "This computer" },
+    ...ownRemotePlaces({ fetch: fetchImpl, environments, cloud, ownHome }).map((place) => ({ ...place, kind: "remote", shown: place.kind })),
+  ];
+  /** The place whose page asks, or null for any page that is not one of the person's own. */
+  const asking = (event, all) => {
+    if (isLocal(event)) return all.find((place) => place.key === "local");
     const origin = pageOrigin(event);
-    if (!origin || origin === localOrigin()) return "local";
-    const mine = cloud();
-    if (mine.origin && origin === mine.origin) return `cloud:${mine.origin}`;
-    const server = environments().find((entry) => entry?.origin === origin);
-    return server?.origin ? `server:${server.origin}` : "local";
+    if (!origin) return null;
+    return all.find((place) => place.kind === "remote" && place.key.slice(place.key.indexOf(":") + 1) === origin) ?? null;
   };
 
-  const placeOf = (key) => places().find((place) => place.key === key) ?? null;
+  ipcMain.handle("vault-copy:places", (event) => {
+    const all = places();
+    const here = asking(event, all);
+    if (!here) return { here: null, places: [] };
+    return { here: here.key, places: all.filter((place) => place.key !== here.key).map((place) => ({ key: place.key, kind: place.shown ?? place.kind, label: place.label })) };
+  });
 
-  ipcMain.handle("vault-copy:places", guard(async (event) => {
-    const here = currentKey(event);
-    const source = placeOf(here);
-    // Only the person's own places: a team Cloud has no Vault copy.
-    if (!source) return { here, places: [] };
-    return {
-      here,
-      places: places().filter((place) => place.key !== here).map(({ key, kind, label }) => ({ key, kind, label })),
-    };
-  }));
+  ipcMain.handle("vault-copy:bots", async (event, key) => {
+    const all = places();
+    const here = asking(event, all);
+    const dest = all.find((place) => place.key === key);
+    if (!here || !dest || dest.key === here.key) return [];
+    return listBots(dest, localRequest);
+  });
 
-  ipcMain.handle("vault-copy:run", guard(async (event, raw) => {
+  ipcMain.handle("vault-copy:run", async (event, raw) => {
+    const all = places();
+    const source = asking(event, all);
+    if (!source) throw new Error("Vault items can only be copied from a place of your own.");
     if (!record(raw) || typeof raw.dest !== "string") throw new Error("Choose a place to copy to.");
-    const destPlace = placeOf(raw.dest);
-    if (!destPlace) throw new Error("That place is not available right now.");
-    const here = currentKey(event);
-    const sourcePlace = placeOf(here);
-    if (!sourcePlace) throw new Error("Vault items can only be copied from a place of your own.");
-    if (sourcePlace.key === destPlace.key) throw new Error("Pick a different place to copy to.");
-
-    const logins = Array.isArray(raw.logins) ? raw.logins.filter((id) => typeof id === "string" && ID.test(id)).slice(0, 200) : [];
-    const secrets = Array.isArray(raw.secrets) ? raw.secrets.filter((id) => typeof id === "string" && UUID.test(id)).slice(0, 200) : [];
+    const dest = all.find((place) => place.key === raw.dest);
+    if (!dest) throw new Error("That place isn't available right now. Open it in this app, then try again.");
+    if (dest.key === source.key) throw new Error("Pick a different place to copy to.");
     const secretLabels = Array.isArray(raw.secretLabels)
-      ? raw.secretLabels.filter((label) => typeof label === "string" && label.trim()).map((label) => label.trim()).slice(0, 200)
+      ? [...new Set(raw.secretLabels.filter((label) => typeof label === "string" && label.trim() && label.length <= LABEL_MAX).map((label) => label.trim()))].slice(0, MAX_ITEMS)
       : [];
-    const onePassword = raw.onePassword === true;
-    if (!logins.length && !secrets.length && !onePassword) throw new Error("Choose at least one Vault item to copy.");
-
-    const source = sourcePlace.kind === "local"
-      ? { key: sourcePlace.key, kind: "local", label: sourcePlace.label }
-      : { key: sourcePlace.key, kind: "remote", label: sourcePlace.label, call: sourcePlace.call };
-    const dest = destPlace.kind === "local"
-      ? { key: destPlace.key, kind: "local", label: destPlace.label }
-      : { key: destPlace.key, kind: "remote", label: destPlace.label, call: destPlace.call };
-
-    try {
-      return await copyVaultItems({
-        source, dest,
-        items: { logins, secrets, secretLabels, onePassword },
-        localRequest, handoff, log,
-      });
-    } catch (error) {
-      throw new Error(sentence(error?.message) ?? "The Vault items could not be copied.");
-    }
-  }));
-}
-
-/** Local loopback as a place `call`, for tests. */
-export function localCall(localRequest) {
-  return async (method, route, body) => answer(await localRequest(route, {
-    method, signal: AbortSignal.timeout(30_000),
-    ...(body === undefined ? {} : { headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
-  }));
+    const items = { logins: ids(raw.logins, ID), secrets: ids(raw.secrets, UUID), secretLabels, onePassword: raw.onePassword === true,
+      bots: raw.bots === "all" ? "all" : ids(raw.bots, ID) };
+    return copyVaultItems({ source, dest, items, localRequest, handoff, log });
+  });
 }

@@ -76,12 +76,13 @@ function railKeepsItsSize() {
 if (typeof window !== "undefined") {
   for (const type of ["resize", "DOMContentLoaded"]) window.addEventListener(type, railKeepsItsSize);
 }
-const REMOTE_SAFE = new Set(["platform", "cloudMac", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "windowControls", "onOpenAppSettings", "windowFrame", "sealTrust", "linkDirect", "onSlackOAuth", "ambient", "desktopBots", "requireUserPresence", "vpsCloudMove", "trail", "vaultCopy"]);
+const REMOTE_SAFE = new Set(["platform", "cloudMac", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "windowControls", "onOpenAppSettings", "windowFrame", "sealTrust", "linkDirect", "onSlackOAuth", "ambient", "desktopBots", "requireUserPresence", "vpsCloudMove", "trail"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
 const HOME_PAGE = ["home", "appUpdate", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "productEvents"];
 /** Any place the person chose, open as this window's server (home too): its calls listen through this computer's speech
- * and speech services, and its Settings shows this app's own update beside the server's. */
-const PLACE_PAGE = ["appUpdate", "callActive", "speechStart", "speechStop", "speechFinish", "onSpeechTranscript", "onSpeechEnd", "onSpeechLevel", "voiceInput"];
+ * and speech services, its Settings shows this app's own update beside the server's, and its Vault copies items to the
+ * person's other places. */
+const PLACE_PAGE = ["appUpdate", "vaultCopy", "callActive", "speechStart", "speechStop", "speechFinish", "onSpeechTranscript", "onSpeechEnd", "onSpeechLevel", "voiceInput"];
 function homePage() {
   try { return ipcRenderer.sendSync("home:page") === true; } catch { return false; }
 }
@@ -682,9 +683,11 @@ const bridge = {
       return () => ipcRenderer.removeListener("vps-cloud-move:changed", handler);
     },
   },
-  // Settings → Vault: copy chosen items to another of the person's own places without moving bots. Values stay in main.
+  // Settings > Vault: this computer's page and a place's own page copy chosen items to another of the person's own places.
+  // Values stay in main; main answers only those pages.
   vaultCopy: {
     places: () => ipcRenderer.invoke("vault-copy:places"),
+    bots: (dest) => ipcRenderer.invoke("vault-copy:bots", dest),
     run: (items) => navigator.userActivation?.isActive === true
       ? ipcRenderer.invoke("vault-copy:run", items) : Promise.reject(new Error("Choose Copy to copy Vault items.")),
   },

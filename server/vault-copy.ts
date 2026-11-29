@@ -1,6 +1,6 @@
-// Copy chosen Vault items to another of the person's own places without moving bots. Values leave a place only over an
-// owner session (or this computer's private handoff), and arrive sealed for the destination (or plain on this computer's
-// loopback). Automatic two-way sync is out of scope; each copy is deliberate.
+// Deliberate Vault copy between the person's own places. Security: values leave a place only to its owner's own app
+// signed in there by cookie (never a paired phone's or a bot's bearer, never loopback), and a copied secret arrives only
+// sealed for this server, or plain from this computer's own app over its loopback.
 import { z } from "zod";
 
 import type { LoginBots } from "../shared/logins.ts";
@@ -14,7 +14,7 @@ import { VAULT_SECRET_TARGET, type HandedVaultSecret } from "./vault-move.ts";
 import { PASS, type RouteHandler } from "./routes/table.ts";
 
 const ID = /^[\w-]{1,128}$/u;
-const BOT_ID = /^[\w-]{1,128}$/u;
+const EXPORTS = { max: 30, windowMs: 10 * 60_000 };
 const exportSchema = z.object({
   logins: z.array(z.string().regex(ID)).max(200).optional(),
   secrets: z.array(z.string().uuid()).max(200).optional(),
@@ -26,15 +26,6 @@ export type VaultCopyExport = {
   secrets: HandedVaultSecret[];
   onePassword: { token: string; grants: Record<string, LoginBots> } | null;
 };
-
-/** Bots a copied item may use on the destination: keep those that exist there; when none do, every bot there (so the
- * item is usable without moving bots). Empty when the destination has no bots. */
-export function botsForDestination(source: LoginBots | readonly string[], destBotIds: ReadonlySet<string>): LoginBots | string[] {
-  if (source === "all") return "all";
-  const listed = Array.isArray(source) ? source.filter((id) => destBotIds.has(id)) : [];
-  if (listed.length) return listed;
-  return destBotIds.size ? [...destBotIds] : [];
-}
 
 export function exportVaultCopy(deps: {
   logins: Pick<LoginStore, "get" | "onePasswordToken" | "onePasswordGrants">;
@@ -80,30 +71,35 @@ export function exportVaultCopy(deps: {
 }
 
 /**
- * Deliberate Vault copy between the person's own places:
- *   POST /api/vault-copy/export  { logins?, secrets?, onePassword? }  — owner session only (not loopback)
- *   POST /api/saved-secrets      { label, bots, sealed }              — adopt one (plain on loopback)
- * A Team Cloud has none of these.
+ *   POST /api/vault-copy/export  { logins?, secrets?, onePassword? }  the chosen items with their values
+ *   POST /api/saved-secrets      { label, bots, sealed }              keep one copied secret
+ * A Team Cloud has neither.
  */
 export function createVaultCopyRoutes(deps: {
   logins: Pick<LoginStore, "get" | "onePasswordToken" | "onePasswordGrants">;
   secrets: Pick<SavedSecretStore, "list" | "movable" | "adopt">;
   sealer: CardSealer;
   botExists(id: string): boolean;
+  /** The person's own place, answering the person: a Cloud home, or a server of one person's own from their session. */
   owners(auth: RequestAuth): boolean;
   team?: boolean;
+  now?(): number;
 }): RouteHandler {
+  const now = deps.now ?? Date.now;
+  let exports: number[] = [];
   return async ({ req, res, path, method, auth, json, readBody }) => {
     if (path === "/api/saved-secrets" && method === "POST") {
       res.setHeader("cache-control", "no-store");
       if (deps.team) { req.resume(); return json(res, 404, { error: "not found" }); }
+      const ownApp = auth.kind === "loopback" && auth.scopes.includes("admin") && auth.trust !== "service";
+      if (!ownApp && !deps.owners(auth)) { req.resume(); return json(res, 403, { error: "Only your own app can add to this place's Vault." }); }
       const raw = await readBody(req, 64 * 1024);
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return json(res, 400, { error: "send { label, bots, sealed }" });
       const label = typeof raw.label === "string" ? raw.label.trim() : "";
       if (!label || label.length > 80) return json(res, 400, { error: "send a label of at most 80 characters" });
       const botsRaw = raw.bots;
       if (!Array.isArray(botsRaw) || !botsRaw.length || botsRaw.length > 200
-        || !botsRaw.every((id) => typeof id === "string" && BOT_ID.test(id) && deps.botExists(id))) {
+        || !botsRaw.every((id) => typeof id === "string" && ID.test(id) && deps.botExists(id))) {
         return json(res, 400, { error: "Choose bots that exist on this place." });
       }
       const bots = [...new Set(botsRaw as string[])];
@@ -125,7 +121,14 @@ export function createVaultCopyRoutes(deps: {
     res.setHeader("cache-control", "no-store");
     if (deps.team) { req.resume(); return json(res, 404, { error: "not found" }); }
     if (method !== "POST") { req.resume(); return json(res, 405, { error: "method not allowed" }); }
-    if (auth.kind === "loopback" || !deps.owners(auth)) { req.resume(); return json(res, 403, { error: "Only your own app can copy Vault items from this place." }); }
+    if (auth.kind !== "session" || auth.via !== "cookie" || !deps.owners(auth)) {
+      req.resume();
+      return json(res, 403, { error: "Only your own app, signed in here, can copy Vault items from this place." });
+    }
+    const at = now();
+    exports = exports.filter((when) => at - when < EXPORTS.windowMs);
+    if (exports.length >= EXPORTS.max) { req.resume(); return json(res, 429, { error: "Too many copies at once. Try again in a few minutes." }); }
+    exports.push(at);
     const raw = await readBody(req, 64 * 1024);
     const body = exportSchema.safeParse(raw);
     if (!body.success) return json(res, 400, { error: "send { logins?, secrets?, onePassword? }" });

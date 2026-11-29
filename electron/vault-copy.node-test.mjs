@@ -1,83 +1,100 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { botsForDestination, copyVaultItems } from "./vault-copy.mjs";
+import { installVaultCopyMain } from "./vault-copy-main.mjs";
+import { copyVaultItems } from "./vault-copy.mjs";
 
-test("bots for the destination keep matching ids, else every bot there", () => {
-  const dest = new Set(["quill", "pepper"]);
-  assert.equal(botsForDestination("all", dest), "all");
-  assert.deepEqual(botsForDestination(["pepper", "ember"], dest), ["pepper"]);
-  assert.deepEqual(botsForDestination(["ember"], dest), ["quill", "pepper"]);
-  assert.deepEqual(botsForDestination(["ember"], new Set()), []);
-});
+const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
-test("copies a login and a secret from this computer to another place", async () => {
+test("a copy keeps only the bots the destination has, adds those the person chose there, and holds back a secret no bot there may use", async () => {
   const handoff = async (what) => {
     if (what.kind === "login" && what.id === "login-1") {
-      return { ok: true, login: { site: "accounts.example.test", exactHost: false, username: "alice", password: "fake-pass", totp: null, bots: ["ember"] } };
+      return { ok: true, login: { site: "accounts.example.test", exactHost: false, username: "alice", password: "fake-pass", totp: null, bots: ["ember", "quill"] } };
     }
-    if (what.kind === "vault") {
-      return { ok: true, vault: { secrets: [{ label: "Notion key", bots: ["ember"], value: "fake-notion" }], files: [] } };
+    if (what.kind === "login" && what.id === "login-2") {
+      return { ok: true, login: { site: "other.example.test", exactHost: false, username: "bob", password: "fake-pass-2", totp: null, bots: "all" } };
     }
+    if (what.kind === "vault") return { ok: true, vault: { secrets: [{ label: "Notion key", bots: ["ember"], value: "fake-notion" }], files: [] } };
     throw new Error(`unexpected handoff ${JSON.stringify(what)}`);
   };
-  const localPosts = [];
+  const posts = [];
   const localRequest = async (route, init = {}) => {
-    if (route === "/api/bots?messages=0") return new Response(JSON.stringify({ bots: [{ id: "quill" }] }), { status: 200 });
-    localPosts.push({ route, method: init.method, body: init.body ? JSON.parse(init.body) : null });
-    return new Response(JSON.stringify({ ok: true }), { status: init.method === "POST" && route === "/api/logins" ? 201 : 200 });
+    if (route === "/api/bots?messages=0") return reply({ bots: [{ id: "quill" }, { id: "moss" }] });
+    posts.push({ route, body: JSON.parse(init.body) });
+    return reply({ ok: true }, route === "/api/logins" ? 201 : 200);
   };
-  const result = await copyVaultItems({
-    source: { kind: "local", label: "This computer" },
-    dest: { kind: "local", label: "This computer copy" },
-    items: { logins: ["login-1"], secrets: ["ignored"], secretLabels: ["Notion key"] },
-    localRequest,
-    handoff,
+  const copy = (bots) => copyVaultItems({
+    source: { key: "local", kind: "local", label: "This computer" },
+    dest: { key: "local-2", kind: "local", label: "Another computer" },
+    items: { logins: ["login-1", "login-2"], secrets: ["00000000-0000-4000-8000-000000000000"], secretLabels: ["Notion key"], bots },
+    localRequest, handoff,
   });
-  assert.deepEqual(result.failed, []);
-  assert.equal(result.kept.length, 2);
-  assert.equal(localPosts.length, 2);
-  assert.equal(localPosts[0].route, "/api/logins");
-  assert.equal(localPosts[0].body.password, "fake-pass");
-  assert.deepEqual(localPosts[0].body.bots, ["quill"]);
-  assert.equal(localPosts[1].route, "/api/saved-secrets");
-  assert.equal(localPosts[1].body.value, "fake-notion");
-  assert.deepEqual(localPosts[1].body.bots, ["quill"]);
+  const first = await copy([]);
+  assert.equal(first.kept.length, 2);
+  assert.deepEqual(first.failed, [{ kind: "secret", label: "Notion key", error: "Choose who can use this secret on Another computer, then copy it again." }]);
+  assert.deepEqual(posts.splice(0).map((post) => [post.route, post.body.bots]), [["/api/logins", ["quill"]], ["/api/logins", "all"]]);
+  const chosen = await copy(["moss", "elsewhere"]);
+  assert.deepEqual(chosen.failed, []);
+  assert.deepEqual(posts.map((post) => [post.route, post.body.bots]), [["/api/logins", ["quill", "moss"]], ["/api/logins", "all"], ["/api/saved-secrets", ["moss"]]]);
 });
 
-test("exports from a remote source through the owner export route", async () => {
-  const localPosts = [];
-  const localRequest = async (route, init = {}) => {
-    if (route === "/api/bots?messages=0") return new Response(JSON.stringify({ bots: [{ id: "local-bot" }] }), { status: 200 });
-    localPosts.push({ route, body: JSON.parse(init.body) });
-    return new Response("{}", { status: 201 });
+test("a copy from another place asks its owner export route, and a refusal reads as a plain sentence", async () => {
+  const lines = [];
+  const asked = [];
+  const source = {
+    key: "server:https://vps.example.test", kind: "remote", label: "Ubuntu VPS",
+    call: async (method, route, body) => { asked.push([method, route, body]); return { ok: false, status: 403, body: { error: "forbidden: this session lacks the admin scope" } }; },
   };
+  await assert.rejects(copyVaultItems({
+    source, dest: { key: "local", kind: "local", label: "This computer" }, items: { logins: ["a"], onePassword: true },
+    localRequest: async () => reply({ bots: [] }), handoff: async () => { throw new Error("unused"); }, log: (line) => lines.push(line),
+  }), { message: "Open Ubuntu VPS in this app and sign in, then try again." });
+  assert.deepEqual(asked, [["POST", "/api/vault-copy/export", { logins: ["a"], onePassword: true }]]);
+  assert.match(lines.join("\n"), /403/);
+});
+
+test("a destination's refusal stays in the log; the page gets one plain sentence", async () => {
+  const lines = [];
   const result = await copyVaultItems({
-    source: {
-      kind: "remote",
-      label: "Ubuntu VPS",
-      call: async (method, route, body) => {
-        assert.equal(method, "POST");
-        assert.equal(route, "/api/vault-copy/export");
-        assert.deepEqual(body, { logins: ["a"], onePassword: true });
-        return {
-          ok: true, status: 200,
-          body: {
-            logins: [{ site: "ex.test", exactHost: false, username: "u", password: "p", totp: null, bots: "all" }],
-            secrets: [],
-            onePassword: { token: "ops_fake", grants: {} },
-          },
-        };
-      },
-    },
-    dest: { kind: "local", label: "This computer" },
-    items: { logins: ["a"], onePassword: true },
-    localRequest,
-    handoff: async () => { throw new Error("local handoff unused"); },
+    source: { key: "local", kind: "local", label: "This computer" },
+    dest: { key: "local-2", kind: "local", label: "My Cloud" },
+    items: { logins: ["login-1"] },
+    handoff: async () => ({ ok: true, login: { site: "ex.test", exactHost: false, username: "u", password: "fake-p", totp: null, bots: "all" } }),
+    localRequest: async (route) => route.startsWith("/api/bots") ? reply({ bots: [] }) : reply({ error: "send a password of at most 4096 characters" }, 400),
+    log: (line) => lines.push(line),
   });
-  assert.deepEqual(result.failed, []);
-  assert.equal(result.kept.length, 2);
-  assert.equal(localPosts[0].route, "/api/logins");
-  assert.equal(localPosts[1].route, "/api/logins/1password");
-  assert.equal(localPosts[1].body.token, "ops_fake");
+  assert.deepEqual(result.failed, [{ kind: "login", label: "ex.test", error: "My Cloud could not keep this login." }]);
+  assert.match(lines.join("\n"), /400: send a password/);
+  assert.doesNotMatch(lines.join("\n"), /fake-p/);
+});
+
+function wired({ environments = [], cloudOrigin = "https://cloud.example.test" } = {}) {
+  const handlers = new Map();
+  const copied = [];
+  installVaultCopyMain({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    isLocal: (event) => event.page === "local",
+    pageOrigin: (event) => event.origin ?? null,
+    localRequest: async (route) => { copied.push(route); return reply({ bots: [] }); },
+    handoff: async () => ({ ok: true, login: { site: "ex.test", exactHost: false, username: "u", password: "fake-p", totp: null, bots: "all" } }),
+    fetch: async (url, init) => { copied.push(`${init.method} ${url}`); return reply({ bots: [] }); },
+    environments: () => environments,
+    cloud: () => ({ origin: cloudOrigin, asleep: false }),
+    ownHome: { owns: () => false },
+  });
+  return { places: (event) => handlers.get("vault-copy:places")(event), run: (event, items) => handlers.get("vault-copy:run")(event, items), copied };
+}
+
+test("only this computer's page and the person's own place's page may copy, and only to the person's own places", async () => {
+  const main = wired();
+  assert.deepEqual(await main.places({ page: "local" }), { here: "local", places: [{ key: "cloud:https://cloud.example.test", kind: "cloud", label: "My Cloud" }] });
+  assert.deepEqual(await main.places({ origin: "https://cloud.example.test" }), { here: "cloud:https://cloud.example.test", places: [{ key: "local", kind: "local", label: "This computer" }] });
+  // a team's Cloud or anyone else's server open in this window is no place of the person's own
+  assert.deepEqual(await main.places({ origin: "https://team.example.test" }), { here: null, places: [] });
+  assert.deepEqual(await main.places({}), { here: null, places: [] });
+  await assert.rejects(main.run({ origin: "https://team.example.test" }, { dest: "cloud:https://cloud.example.test", logins: ["l1"] }), /place of your own/);
+  await assert.rejects(main.run({ page: "local" }, { dest: "server:https://attacker.example.test", logins: ["l1"] }), /isn't available/);
+  await assert.rejects(main.run({ page: "local" }, { dest: "local", logins: ["l1"] }), /different place/);
+  await assert.rejects(main.run({ page: "local" }, { dest: "cloud:https://cloud.example.test", logins: ["../x"] }), /at least one/);
+  assert.equal(main.copied.some((line) => line.includes("attacker")), false);
 });
