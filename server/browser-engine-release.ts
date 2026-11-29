@@ -42,7 +42,7 @@ const RELEASES = new Map<string, AgentBrowserReleaseAsset>([
   [
     "win32-x64",
     {
-      // Upstream 0.37.0 still lacks vercel-labs/agent-browser#1781's Windows cold-start fix; omb.3 adds #2141 so
+      // Upstream 0.37.0 still lacks vercel-labs/agent-browser#1781's Windows cold-start fix; omb.3 adds vercel-labs/agent-browser#2141 so
       // AGENT_BROWSER_ARGS can carry Chrome's --user-agent.
       target: "win32-x64", version: "0.36.0-omb.3",
       asset: "agent-browser-win32-x64-0.36.0-omb.3.exe",

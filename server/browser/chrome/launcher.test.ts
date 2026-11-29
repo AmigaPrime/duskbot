@@ -263,15 +263,16 @@ describe("the Chrome launcher", () => {
     const chrome = launcher(machine, { platform: "win32", arch: "x64", host, env: { DUSK_CHROME_PATH: chromeExe }, engineVersion: async (binary) => versions[binary] ?? null, checkLauncher: async () => {} });
     const ua = identity("155").userAgent;
     const flags = ["--disable-blink-features=AutomationControlled", "--screen-info={1440x900}"];
-    const early = { command: "/engine/new/agent-browser.exe", env: { ...chrome.env(), AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_ARGS: "--user-agent=stale" } };
+    type Spec = { command: string; env: Record<string, string> };
+    const early: Spec = { command: "/engine/new/agent-browser.exe", env: { ...chrome.env(), AGENT_BROWSER_HEADLESS: "1", AGENT_BROWSER_ARGS: "--user-agent=stale" } };
     await chrome.ready(early);
     expect(early.env.AGENT_BROWSER_ARGS.split("\n")).toEqual([...flags, `--user-agent=${ua}`]);
     expect(early.env.AGENT_BROWSER_USER_AGENT, "the per-page override stays").toBe(ua);
-    const later = { command: "/engine/new/agent-browser.exe", env: { ...chrome.env(), AGENT_BROWSER_HEADLESS: "1" } };
+    const later: Spec = { command: "/engine/new/agent-browser.exe", env: { ...chrome.env(), AGENT_BROWSER_HEADLESS: "1" } };
     await chrome.ready(later);
     expect(later.env.AGENT_BROWSER_ARGS.split("\n")).toEqual([...flags, `--user-agent=${ua}`]);
     for (const command of ["/engine/old/agent-browser.exe", "/engine/odd/agent-browser.exe"]) {
-      const spec = { command, env: { ...chrome.env(), AGENT_BROWSER_HEADLESS: "1" } };
+      const spec: Spec = { command, env: { ...chrome.env(), AGENT_BROWSER_HEADLESS: "1" } };
       await chrome.ready(spec);
       expect(spec.env.AGENT_BROWSER_ARGS, `${command} cuts the user agent at its comma`).toBe(flags.join("\n"));
     }
