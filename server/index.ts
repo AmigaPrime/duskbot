@@ -13594,7 +13594,7 @@ async function saveConfigAsApp(patch: Record<string, unknown>): Promise<{ ok: tr
   return { ok: false, status: done.status, error: typeof error === "string" ? error.slice(0, 300) : "could not save" };
 }
 let settingsChangedSoon: NodeJS.Timeout | null = null;
-const settingsSync = createSettingsSync({ dataDir: DATA_DIR, config: () => cfg, saveConfig: saveConfigAsApp,
+const settingsSync = createSettingsSync({ dataDir: DATA_DIR, config: () => cfg, saveConfig: saveConfigAsApp, frozen: () => moveFreeze.frozen(),
   usageSignals: { get: () => usageSignals.setting(), set: (enabled) => { usageSignals.set({ enabled }); dashboardReporterRef?.syncChoice(); } },
   appAccounts: { defaults: () => readAccountChoices(DATA_DIR).defaults, set: (slug, accountId) => { setAccountChoice({ slug, accountId }, DATA_DIR); } },
   place: { id: ENVIRONMENT_ID, label: (process.env.DUSK_ENVIRONMENT_LABEL?.trim() || hostname()).slice(0, 120).trim() || "dusk bot" },
