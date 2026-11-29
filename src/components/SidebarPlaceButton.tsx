@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cloudAsleep, cloudPaused, onCloudPower } from "@/lib/cloud-power";
 import { cn } from "@/lib/cn";
@@ -84,7 +84,7 @@ export function SidebarPlaceButton() {
   if (place.bridge.menuRows && place.bridge.menuPick) {
     return <div data-sidebar-place data-place-kind={kind} data-place-status={status} className="relative flex">
       <PlaceMenu rows={place.bridge.menuRows} pick={place.bridge.menuPick} label={t("sidebar.switchServer", { name: said })} title={title}
-        onOpen={() => { if (!seen) { markPlaceDotSeen(); setSeen(true); } }} face={face} />
+        howTo={state.cloudHowTo} onOpen={() => { if (!seen) { markPlaceDotSeen(); setSeen(true); } }} onClosed={() => { if (state.cloudHowTo) endCloudHowTo(dispatch); }} face={face} />
     </div>;
   }
   const button = <div data-sidebar-place className="relative flex">
@@ -131,18 +131,23 @@ export function placeMenuItems(rows: WorkspaceMenuRow[], pick: (id: string) => P
 
 /** The list of places as this app's own menu, in the look of the sidebar's other menus. Main serves the rows' words and
  * kinds and runs the row picked; a page that is not this app's own never gets `menuRows` and keeps the native menu. */
-function PlaceMenu({ rows, pick, label, title, onOpen, face }: {
-  rows: () => Promise<WorkspaceMenuRow[]>;
+function PlaceMenu({ rows, pick, label, title, howTo = false, onOpen, onClosed, face }: {
+  rows: (options?: { from?: "howto" }) => Promise<WorkspaceMenuRow[]>;
   pick: (id: string) => Promise<void>;
   label: string;
   title: string;
+  /** Show me how pointed at this button: the rows carry its source, and closing the menu ends the tip */
+  howTo?: boolean;
   onOpen: () => void;
+  onClosed: () => void;
   face: React.ReactNode;
 }) {
   const [served, setServed] = useState<WorkspaceMenuRow[]>([]);
-  const load = useCallback(() => { void rows().then(setServed).catch(() => {}); }, [rows]);
+  const load = useCallback(() => { void rows(howTo ? { from: "howto" } : undefined).then(setServed).catch(() => {}); }, [rows, howTo]);
   useEffect(load, [load]);
+  // the menu reports itself closed on mount too; only a close after an open ends the tip
+  const opened = useRef(false);
   return <SidebarPopoverMenu grok items={placeMenuItems(served, pick)} ariaLabel={label} triggerLabel={label} triggerTitle={title}
     triggerTour="server-switcher" triggerClassName={cn(SIMPLE_TOP_BUTTON, "relative")}
-    onOpenChange={(open) => { if (open) { onOpen(); load(); } }} renderTrigger={() => face} />;
+    onOpenChange={(open) => { if (open) { opened.current = true; onOpen(); load(); } else if (opened.current) { opened.current = false; onClosed(); } }} renderTrigger={() => face} />;
 }
