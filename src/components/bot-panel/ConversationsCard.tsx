@@ -54,7 +54,7 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
           }}
           placeholder={t("botPanel.conversations.search")}
           aria-label={t("botPanel.conversations.searchPlaceholder", { name: bot.name })}
-          className="mb-1.5 h-8 w-full shrink-0 rounded-[10px] bg-ink/[0.05] px-2.5 text-[13px] leading-[18px] text-ink placeholder:text-ink-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus touch:h-10 [&::-webkit-search-cancel-button]:appearance-none"
+          className="mb-1.5 h-8 w-full shrink-0 appearance-none rounded-[10px] bg-ink/[0.05] px-2 text-[13px] leading-[18px] text-ink placeholder:text-ink-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus touch:h-10 [&::-webkit-search-cancel-button]:appearance-none"
         />
       )}
       {needle && listed.length === 0 && <p className="px-2 py-2 text-[13px] text-ink-secondary">{t("botPanel.ui.taskNoMatch", { query: needle })}</p>}
