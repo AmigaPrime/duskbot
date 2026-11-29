@@ -1965,7 +1965,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     await recorder.until((event) => event.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
-    expect(seen.argv.join(" ")).toContain("mcp_servers.computer.command");
+    expect(seen.argv.join(" ")).toContain("mcp_servers.duskbot_computer.command");
+    expect(seen.argv.join(" "), "OpenAI reserves the computer namespace").not.toContain("mcp_servers.computer.");
     expect(seen.argv.join(" ")).toContain("/tmp/container-mcp.js");
     expect(seen.argv.join(" ")).toContain("DUSK_VM_TOKEN");
     expect(seen.argv.join(" ")).not.toContain("vm-secret");
