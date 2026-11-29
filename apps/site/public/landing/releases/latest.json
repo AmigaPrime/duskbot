@@ -1,18 +1,18 @@
 {
   "v": 1,
-  "version": "0.2.33",
-  "sha256sums": "da40d8d611312d6838bb5f10a8ad0c467d80392c85a5c6a954074559db0fa196",
-  "signature": "r1.rel-2026-11.eyJ2IjoxLCJraW5kIjoiZGVza3RvcCIsIm5hbWUiOiJkdXNrIGJvdCIsInZlcnNpb24iOiIwLjIuMzMiLCJzaGEyNTYiOiJkYTQwZDhkNjExMzEyZDY4MzhiYjVmMTBhOGFkMGM0NjdkODAzOTJjODVhNWM2YTk1NDA3NDU1OWRiMGZhMTk2Iiwic2lnbmVkQXQiOjE3OTU3OTQ1OTcwODZ9.4vytTCgbLtDcM79SuZsvha0dP2ttdBSssDM62XKKmAxnPWtR63Ch4VH_wJPYQ1pFT7QF739i9tO9u9R2v3hmBA",
-  "docker": "ghcr.io/duskbotai/duskbot:v0.2.33",
+  "version": "0.2.34",
+  "sha256sums": "ff24d39f83fa8076ba6764094a93968fd91e4b851407fc3b7a51af8eccad9602",
+  "signature": "r1.rel-2026-11.eyJ2IjoxLCJraW5kIjoiZGVza3RvcCIsIm5hbWUiOiJkdXNrIGJvdCIsInZlcnNpb24iOiIwLjIuMzQiLCJzaGEyNTYiOiJmZjI0ZDM5ZjgzZmE4MDc2YmE2NzY0MDk0YTkzOTY4ZmQ5MWU0Yjg1MTQwN2ZjM2I3YTUxYWY4ZWNjYWQ5NjAyIiwic2lnbmVkQXQiOjE3OTU5MTkxMzUzMjh9.OP_bfsPkyyaHqceaYh6OJZDbs0qQ0ea3-2DhFv7q_mLsseCjLy9JQBuqEp2Dyu9EF4caZqXzR3p6k_TFdiBNCw",
+  "docker": "ghcr.io/duskbotai/duskbot:v0.2.34",
   "android": {
     "version": "1.2.14",
     "code": 15,
-    "url": "https://github.com/DuskBotAI/duskbot-releases/releases/download/v0.2.33/DuskBot.apk",
+    "url": "https://github.com/DuskBotAI/duskbot-releases/releases/download/v0.2.34/DuskBot.apk",
     "sha256": "cc7f0e95eee86de8ded044be27c2aa31fde35d66eb04c6c3b1886ea585891f01"
   },
   "cli": {
-    "version": "0.2.33",
-    "url": "https://github.com/DuskBotAI/duskbot-releases/releases/download/v0.2.33/duskbot-0.2.33.tgz",
-    "sha256": "5a917bf72e09b0fb2ad7c36880555107388cda41d2438ca4bb30bf5df76807ce"
+    "version": "0.2.34",
+    "url": "https://github.com/DuskBotAI/duskbot-releases/releases/download/v0.2.34/duskbot-0.2.34.tgz",
+    "sha256": "c8f409a7dbd9d666146cb4e96953564efd5b08916fb5fec818fc6e1eb6a2836b"
   }
 }
