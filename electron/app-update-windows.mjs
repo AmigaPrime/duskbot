@@ -156,6 +156,31 @@ export async function waitForWindowsInstall({
 }
 
 /**
+ * packaged Windows startup's wait for an unfinished update, on the splash; false when this older copy should quit
+ * because a newer installer is still running (it says so in a notification).
+ */
+export async function startAfterWindowsInstall({ screen, Notification, ...options }) {
+  const result = await waitForWindowsInstall({
+    ...options,
+    onWaiting: (version) => {
+      screen?.hold(true);
+      screen?.status(version ? `Finishing update to ${version}\u2026` : "Finishing update\u2026");
+    },
+  });
+  if (result.action === "quit") {
+    if (Notification?.isSupported()) {
+      new Notification({ title: "Updating dusk bot", body: `Finishing the update to ${result.version}. dusk bot will open once it's ready.` }).show();
+    }
+    return false;
+  }
+  if (result.waited) {
+    screen?.status(null);
+    screen?.hold(false);
+  }
+  return true;
+}
+
+/**
  * `prepare(file, version)` keeps the verified installer for the quit; `install()` quits to run it and start the new
  * version; `quitting({ ending })` (from will-quit) runs it, without starting the app, also on a plain quit, but never while
  * Windows ends the session (it could be killed half way). `failed(version)`: that version's installer ran and this app is

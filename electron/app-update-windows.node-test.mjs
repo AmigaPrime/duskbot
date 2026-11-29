@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 import { createAppUpdater, DESKTOP_MANIFEST_URL, mirrorUrl, setupIn, setupSources, sumsUrl, zipUrl } from "./app-update.mjs";
-import { isPidAlive, nsisInstaller, packagedResourcesReady, setupArgs, TRIED, waitForWindowsInstall, windowsPlace } from "./app-update-windows.mjs";
+import { isPidAlive, nsisInstaller, packagedResourcesReady, setupArgs, startAfterWindowsInstall, TRIED, waitForWindowsInstall, windowsPlace } from "./app-update-windows.mjs";
 
 const { privateKey } = generateKeyPairSync("ed25519");
 const keys = [{ kid: "test-desk", x: createPublicKey(privateKey).export({ format: "jwk" }).x }];
@@ -364,5 +364,25 @@ test("a recorded installer pid closes an older copy once and holds a start once,
   assert.deepEqual(held, { action: "continue", waited: true, complete: false });
   assert.equal(polls, 3);
   assert.deepEqual(await waitForWindowsInstall({ ...base, current: "1.2.0", sleep: async () => assert.fail("waited again") }), { action: "continue", waited: false, complete: true });
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("startup shows the wait on the splash, then hands the line back; an older copy quits with a notice", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dusk-win-wait-"));
+  const res = join(dir, "resources");
+  let clock = 1_000, ready = false;
+  const calls = [];
+  const screen = { hold: (on) => calls.push(["hold", on]), status: (text) => calls.push(["status", text]) };
+  const shown = [];
+  function Notification(options) { this.show = () => shown.push(options.body); }
+  Notification.isSupported = () => true;
+  writeFileSync(join(dir, TRIED), JSON.stringify({ version: "1.1.0" }));
+  const go = await startAfterWindowsInstall({ dir, resourcesPath: res, current: "1.1.0", screen, Notification, exists: () => ready, now: () => clock, sleep: async (ms) => { clock += ms; ready = true; } });
+  assert.equal(go, true);
+  assert.deepEqual(calls, [["hold", true], ["status", "Finishing update to 1.1.0…"], ["status", null], ["hold", false]]);
+
+  writeFileSync(join(dir, TRIED), JSON.stringify({ version: "1.2.0", pid: 4242, startedAt: clock }));
+  assert.equal(await startAfterWindowsInstall({ dir, resourcesPath: res, current: "1.1.0", screen, Notification, exists: () => true, alive: () => true, now: () => clock }), false);
+  assert.match(shown[0], /1\.2\.0/);
   rmSync(dir, { recursive: true, force: true });
 });
