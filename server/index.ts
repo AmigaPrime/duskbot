@@ -3945,9 +3945,6 @@ function updateChannel(groupId: string, value: unknown, caller?: { botId: string
   }
   if (body.cwd !== undefined) {
     if (existing.dm) throw Object.assign(new Error("direct-message channels cannot have a working folder"), { status: 400 });
-    if (existing.pinnedCwd !== undefined) {
-      throw Object.assign(new Error("the room's working folder is fixed after its first turn"), { status: 409 });
-    }
     const checked = validateBotCwd(body.cwd);
     if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400 });
     patch.cwd = checked.cwd ?? undefined;

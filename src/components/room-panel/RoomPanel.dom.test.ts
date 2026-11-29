@@ -404,7 +404,7 @@ describe("Jev setup in Who responds", () => {
 });
 
 describe("working folder", () => {
-  it("offers plain choices, with the lock line only once the folder is fixed", () => {
+  it("offers plain choices that stay open after the first turn, with the note only while the open chat keeps another folder", () => {
     renderPage(createElement(RoomFolderModal, { key: "a", group: room(), onClose: vi.fn() }));
     expect(modal("folder")).not.toBeNull();
     expect([...modal("folder")!.querySelectorAll("[data-panel-choice]")].map((row) => [row.getAttribute("data-panel-choice"), row.getAttribute("aria-checked")]))
@@ -413,6 +413,12 @@ describe("working folder", () => {
     expect(modal("folder")!.querySelector(".font-mono")).toBeNull();
     renderPage(createElement(RoomFolderModal, { key: "b", group: room({ cwd: "/Users/ada/code/recruiting", pinnedCwd: "/Users/ada/code/recruiting" }), onClose: vi.fn() }));
     expect($('[data-panel-choice="pick"]')?.textContent).toContain("~/code/recruiting");
+    expect($('[data-panel-choice="pick"]')?.getAttribute("aria-checked")).toBe("true");
+    expect($<HTMLButtonElement>('[data-panel-choice="own"]')?.disabled).toBe(false);
+    expect($<HTMLButtonElement>('[data-panel-choice="pick"]')?.disabled).toBe(false);
+    expect($("[data-folder-locked]")).toBeNull();
+    renderPage(createElement(RoomFolderModal, { key: "c", group: room({ cwd: "/Users/ada/code/hiring", pinnedCwd: null }), onClose: vi.fn() }));
+    expect($('[data-panel-choice="pick"]')?.textContent).toContain("~/code/hiring");
     expect($('[data-panel-choice="pick"]')?.getAttribute("aria-checked")).toBe("true");
     expect($("[data-folder-locked]")?.textContent).toBe("Fixed for this group chat after its first turn.");
   });

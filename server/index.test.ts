@@ -2775,12 +2775,13 @@ describe("harness HTTP API", () => {
     expect((await api("DELETE", "/api/groups/test-dm")).status).toBe(200);
   });
 
-  it("rejects working-folder changes after a room has pinned its first turn", async () => {
+  it("lets a room that has run change its folder for its next chats, keeping the open chat's", async () => {
     const attempted = await api("PATCH", "/api/groups/test-pinned-room", { cwd: home });
-    expect(attempted.status).toBe(409);
-    expect(attempted.body.error).toMatch(/fixed after its first turn/i);
+    expect(attempted.status).toBe(200);
     const state = await api("GET", "/api/bots");
-    expect(state.body.groups.find((group: { id: string }) => group.id === "test-pinned-room")).not.toHaveProperty("cwd");
+    const room = state.body.groups.find((group: { id: string }) => group.id === "test-pinned-room");
+    expect(room.cwd).toBe(home);
+    expect(room.pinnedCwd).toBe(null);
     expect((await api("DELETE", "/api/groups/test-pinned-room")).status).toBe(200);
   });
 
