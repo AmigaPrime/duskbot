@@ -8264,17 +8264,8 @@ async function acceptDirectSend(
           return startOrQueueDirectMessage(botId, threadId, text, replyTo, sendId, sender, trigger, via, callId, dataContext, app, mentions, relayed);
         }
         if (personsOwn && !relayed && !chose) {
-          if (personPresent) clearUnattended(threadId);
-          const message = store.appendMessage(threadId, {
-            role: "user", kind: "text", text, replyToId: replyTo?.id, sendId, ...(dataContext ? { dataContext } : {}), steered: true, sender, ...spokenLineFields(via, callId),
-          });
-          store.setTaskAskedAt(botId, threadId, message.at);
-          askCards.movedOn(threadId);
-          if (lineSettlesSignIn(text)) signInSettle.answerInChat(botId, threadId);
-          queueSteeredMessage(current.id, threadId, text, { prompt: queuedPrompt, rowId: message.id, first: true, queuedAt: message.at, replyToId: replyTo?.id, sendId, dataContext, sender, trigger, via, callId, mentions });
-          personFirst.wait(threadId, {});
-          return { ok: true as const, steered: true as const, threadId, message };
-        }
+          if (personPresent) clearUnattended(threadId); const message = store.appendMessage(threadId, { role: "user", kind: "text", text, replyToId: replyTo?.id, sendId, ...(dataContext ? { dataContext } : {}), steered: true, sender, ...spokenLineFields(via, callId) });
+          store.setTaskAskedAt(botId, threadId, message.at); askCards.movedOn(threadId); if (lineSettlesSignIn(text)) signInSettle.answerInChat(botId, threadId); queueSteeredMessage(current.id, threadId, text, { prompt: queuedPrompt, rowId: message.id, first: true, queuedAt: message.at, replyToId: replyTo?.id, sendId, dataContext, sender, trigger, via, callId, mentions }); personFirst.wait(threadId, {}); return { ok: true as const, steered: true as const, threadId, message }; }
         const queued = queueSteeredMessage(current.id, threadId, text, {
           replyToId: replyTo?.id, ...(relayed ? { relayed: true, origin: OUTSIDE } : {}),
           sendId,
