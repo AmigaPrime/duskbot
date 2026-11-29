@@ -10366,7 +10366,7 @@
   "advanced.sources.one": "{count} source",
   "settings.vault.copyTo": "Copy to…",
   "settings.vault.copyTitle": "Copy to another place",
-  "settings.vault.copyHint": "Chosen items are copied as they are. Bots are not moved. The other place keeps its own copy.",
+  "settings.vault.copyHint": "Each item is copied as it is and stays with those of its bots that are there too. Bots stay where they are.",
   "settings.vault.copyWhere": "Copy to",
   "settings.vault.copyItems": "Items to copy",
   "settings.vault.copyAction": "Copy",
@@ -10374,9 +10374,5 @@
   "settings.vault.copyDone": "Copied {count} to {place}.",
   "settings.vault.copyPartial": "Copied {kept} to {place}. {failed} could not be copied.",
   "settings.vault.copyNone": "Nothing was copied.",
-  "settings.vault.copyNoPlaces": "Add another place of your own to copy Vault items there.",
-  "settings.vault.copySelect": "Choose at least one item.",
-  "settings.vault.copySelectPlace": "Choose a place.",
-  "settings.vault.placeOnly": "Items stay here unless you copy them to another place.",
   "settings.vault.copyOnePassword": "1Password connection"
 }
