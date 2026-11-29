@@ -43,7 +43,7 @@ export function attachmentUnsent(attachment: Attachment): boolean {
 
 /** The last attachment, for a Backspace at the very start of the message box; a held Backspace stops at the text. */
 export function attachmentBackspaced(
-  event: Pick<KeyboardEvent, "key" | "repeat" | "shiftKey" | "altKey" | "ctrlKey" | "metaKey">,
+  event: { key: string; repeat: boolean; shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean },
   field: { selectionStart: number | null; selectionEnd: number | null },
   attachments: readonly Attachment[],
 ): Attachment | undefined {
