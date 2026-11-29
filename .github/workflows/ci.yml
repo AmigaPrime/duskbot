@@ -480,7 +480,8 @@ jobs:
         env:
           DUSK_UI_E2E: "1"
           DUSK_UI_EVIDENCE_DIR: .dusk-scratch/verify-evidence
-        timeout-minutes: 30
+        # it ran past 30 minutes on a hosted runner once advanced mode added its cards and settings
+        timeout-minutes: 40
         run: pnpm exec vitest run scripts/testing/dead-clicks.e2e.test.ts
       - name: Check the phone app's layout as the browser draws it
         # its own verdict even when a step above failed
