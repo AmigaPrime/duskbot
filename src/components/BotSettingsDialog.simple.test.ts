@@ -553,9 +553,9 @@ describe("the avatar editor", () => {
 
 
 describe("the Details tab", () => {
-  it("holds routines (or what they are), then the Model card, and no Voice chat", () => {
+  it("holds routines when there are some, then the Model card, and no Voice chat", () => {
     const rendered = botTab(makeBot());
-    const order = ['data-panel-empty="routines"', 'data-panel-card="model"', 'data-panel-row="model"'].map((marker) => rendered.html.indexOf(marker));
+    const order = ['data-panel-card="model"', 'data-panel-row="model"'].map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(rendered.html).toContain('data-panel-sections=""');
@@ -566,17 +566,13 @@ describe("the Details tab", () => {
     expect(switches(rendered.html)).toBe(0);
   });
 
-  it("says what routines are while the bot has none, in Grok's words, and lists them once it has some", () => {
+  it("shows nothing for routines while the bot has none, and lists them once it has some", () => {
     const empty = botTab(makeBot());
-    expect(empty.html).toContain(">Routines are recurring tasks this bot runs on a schedule. Ask it in chat to set one up.<");
-    // just the line, no pixel art or title
-    expect(empty.html).not.toContain("data-art-state");
-    expect(empty.html).not.toContain("No routines yet");
-    // routines are set up in chat, so the panel offers no button of its own
+    expect(empty.html).not.toContain("Routines are recurring tasks");
+    expect(empty.html).not.toContain('data-panel-empty="routines');
     expect(empty.html).not.toContain('data-panel-action="new-routine"');
     fixture.storeState = { ...fixture.storeState, routines: [routine()] };
     const some = botTab(makeBot());
-    expect(some.html).not.toContain('data-panel-empty="routines"');
     expect(some.html).toContain(">Routines<");
   });
 
