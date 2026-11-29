@@ -59,7 +59,8 @@ export function createMacControlHost(deps) {
         await wait(Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** Math.min(failures, 5)), signal);
         continue;
       }
-      if (response.status === 401 && deps.reauth && !reauthed) {
+      // a cloud answers 403 (not 401) to a poll with no session cookie at all, e.g. before the window first signed in
+      if ((response.status === 401 || response.status === 403) && deps.reauth && !reauthed) {
         reauthed = true;
         if (await deps.reauth().catch(() => false)) continue;
       }
