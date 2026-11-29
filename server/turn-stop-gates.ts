@@ -6,7 +6,7 @@
 
 import { isOutboundTool } from "../shared/outbound.ts";
 import { BRIDGE_TOOL, effectfulCall } from "./drivers/openai-chat-habits.ts";
-import { callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds } from "./claim-check.ts";
+import { CARD_TOOL, callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds } from "./claim-check.ts";
 
 export type StopGate = "follow_up" | "checklist" | "unconfirmed_write" | "open_items" | "unbacked_claim";
 
@@ -61,9 +61,9 @@ export function schedulesCall(name: string, rawArgs?: string): boolean {
 }
 
 // dusk bot's own change tools: their answer is the app's record of what applied or waits on a card, so there is
-// nothing for a later call to read back; a document, page, export or attached file shows as its own card in the chat
-const SELF_CONFIRMING = /^(?:propose_(?:profile|model|skill|team|bot)\w*|memory_update|create_bot|skill_manage|create_document|update_document|create_page|publish_page|data_export|attach_file)$/;
-const selfConfirming = (tool: string) => SELF_CONFIRMING.test(tool.split("__").at(-1)!);
+// nothing for a later call to read back
+const SELF_CONFIRMING = /^(?:propose_(?:profile|model|skill|team|bot)\w*|memory_update|create_bot|skill_manage)$/;
+const selfConfirming = (tool: string) => SELF_CONFIRMING.test(tool.split("__").at(-1)!) || CARD_TOOL.test(tool);
 
 const OPEN_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\[ \]\s+(.+)$/gm;
 const DONE_ITEM = /^\s*(?:[-*+]|\d+[.)])\s+\[[xX✓]\]\s+\S/gm;

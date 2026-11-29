@@ -58,6 +58,8 @@ export function claimedDeeds(text: string): Deed[] {
   return [...found];
 }
 
+/** A tool whose result shows in the chat as its own card: a document, page, preview, export or attached file. */
+export const CARD_TOOL = /(?:^|_)(?:create_document|update_document|create_page|publish_page|data_export|attach_file|show_html)$/;
 const BROWSER = /(?:^|_)(?:browser_(?:click|fill|type|press|select|check|upload|batch|drag)|computer_\w+|click|type_text)$/;
 const SHELL = /^(?:bash|shell|exec|exec_command|run_command|run_shell|vm_exec|terminal|local_shell|apply_patch)$/;
 const SEND = /(?:send|reply|forward|post|publish|share|comment|notify|message|email|tweet|coordinate_bots|start_thread|hand_?off)/;
@@ -84,6 +86,7 @@ export function callEvidence(name: string, rawArgs?: string): Evidence[] {
   const bare = tool.split("__").at(-1)!.toLowerCase();
   if (BROWSER.test(bare)) return ["browser"];
   if (SHELL.test(bare)) return ["shell"];
+  if (CARD_TOOL.test(bare) && !/publish/.test(bare)) return ["save"];
   if (/^memory_update$/.test(bare)) return args.action === "forget" || args.action === "remove" ? ["remove"] : ["save"];
   const found = new Set<Evidence>();
   if ((isOutboundTool(tool) || SEND.test(bare)) && !/draft/.test(bare)) found.add("send");

@@ -7,7 +7,7 @@
 // stopped turn and a person's own next message all leave it alone.
 import type { RuntimeEvent } from "../contracts.ts";
 import { effectfulCall } from "../drivers/openai-chat-habits.ts";
-import { callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds, type Deed } from "../claim-check.ts";
+import { CARD_TOOL, callEvidence, claimedDeeds, unbackedClaimNote, unbackedDeeds, type Deed } from "../claim-check.ts";
 import { DELIVERABLE_TOOL, deliverableCheckNote } from "./deliverable-check.ts";
 import { claimsDone, openChecklist, promisesFollowUp, ranTool, readBackWrite, schedulesCall, schedulesWork, stopGateNote, type TurnForAsks } from "../turn-stop-gates.ts";
 
@@ -87,7 +87,7 @@ export function planSignature(plan: PlanSteps): string {
 const endsOnQuestion = (text: string) => /\?\s*[)"'”]?\s*$/.test(text.trim());
 
 /** Why a finished turn should carry on, or null. */
-export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; made?: boolean }): FinishReason | null {
+export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; card?: boolean }): FinishReason | null {
   if (!turn.text.trim()) return null;
   // a tool run after the last words (a choice card, a file, the very step it named) answers them
   const lastWords = !turn.toolsAfterText;
@@ -101,7 +101,7 @@ export function finishReason(turn: { text: string; tools: number; plan: PlanStep
   const items = turn.effectful && !turn.gated?.includes("checklist") ? openChecklist(turn.text) : null;
   if (items) return { kind: "checklist", items };
   if (turn.tools === 0 && AGREED.test(turn.text)) return { kind: "ack" };
-  const delivered = !!turn.made && lastWords && claimsDone(turn.text);
+  const delivered = !!turn.card && lastWords && claimsDone(turn.text);
   if (lastWords && !delivered && announcesStep(turn.text)) return { kind: "next" };
   if (turn.unread && !delivered && !turn.gated?.includes("unconfirmed_write") && claimsDone(turn.text)) return { kind: "unread", tool: turn.unread };
   if (turn.asks?.length && !turn.gated?.includes("open_items")) return { kind: "asks", items: [...turn.asks] };
@@ -142,7 +142,7 @@ export interface FinishGuardDeps {
   review?: (botId: string, threadId: string, turn: { said: readonly string[]; startedAt: number }) => Promise<string[] | null>;
 }
 
-interface Turn { text: string; said: string[]; tools: number; toolsAfterText: number; plan: PlanSteps | null; carriable: boolean; scheduled: boolean; handedOff: boolean; effectful: number; unread: string | null; made: boolean; startedAt: number;
+interface Turn { text: string; said: string[]; tools: number; toolsAfterText: number; plan: PlanSteps | null; carriable: boolean; scheduled: boolean; handedOff: boolean; effectful: number; unread: string | null; made: boolean; card: boolean; startedAt: number;
   calls: Map<string, { title?: string; input?: string; summary?: string }>; evidence: Set<string> }
 
 export function createFinishGuard(deps: FinishGuardDeps) {
@@ -167,7 +167,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         const state = carried.get(threadId);
         if (state?.ours) state.ours = false;
         else carried.delete(threadId);
-        turns.set(threadId, { text: "", said: [], tools: 0, toolsAfterText: 0, plan: null, carriable: deps.botOf(threadId) !== null, scheduled: false, handedOff: false, effectful: 0, unread: null, made: false, startedAt: Date.now(), calls: new Map(), evidence: new Set() });
+        turns.set(threadId, { text: "", said: [], tools: 0, toolsAfterText: 0, plan: null, carriable: deps.botOf(threadId) !== null, scheduled: false, handedOff: false, effectful: 0, unread: null, made: false, card: false, startedAt: Date.now(), calls: new Map(), evidence: new Set() });
         return;
       }
       const turn = turns.get(threadId);
@@ -180,6 +180,7 @@ export function createFinishGuard(deps: FinishGuardDeps) {
         if (event.itemId && turn.calls.size < 256 && !NATIVE_LOOKUP.test(tool.toLowerCase()) && effectfulCall(tool.toLowerCase(), "{}")) turn.calls.set(event.itemId, { title: event.title, input: event.input, summary: event.summary });
         if (HANDS_OFF.test(tool)) turn.handedOff = true;
         if (DELIVERABLE_TOOL.test(tool)) turn.made = true;
+        if (CARD_TOOL.test(tool)) turn.card = true;
         if (schedulesCall(event.title ?? "", event.input)) turn.scheduled = true;
         else if (schedulesWork(tool)) turn.unread = null;
         else if (!NATIVE_LOOKUP.test(tool.toLowerCase()) && effectfulCall(tool.toLowerCase(), "{}")) {

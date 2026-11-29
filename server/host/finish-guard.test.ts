@@ -281,9 +281,9 @@ describe("finish guard: a delivered card", () => {
   });
 
   it("does not take a delivered card's closing line for an announced step", () => {
-    expect(finishReason({ text: "Done, the guide is in the card above. Here's what it covers:", tools: 1, plan: null, made: true })).toBeNull();
+    expect(finishReason({ text: "Done, the guide is in the card above. Here's what it covers:", tools: 1, plan: null, card: true })).toBeNull();
     expect(finishReason({ text: "Here's what it covers:", tools: 1, plan: null })).toEqual({ kind: "next" });
-    expect(finishReason({ text: "Done, the row is updated.", tools: 2, plan: null, unread: "mcp__sheets__update_row", made: true, toolsAfterText: 1 })).toEqual({ kind: "unread", tool: "mcp__sheets__update_row" });
+    expect(finishReason({ text: "Done, the row is updated.", tools: 2, plan: null, unread: "mcp__sheets__update_row", card: true, toolsAfterText: 1 })).toEqual({ kind: "unread", tool: "mcp__sheets__update_row" });
   });
 
   it("still sends back an app change made next to a card", () => {
