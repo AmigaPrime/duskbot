@@ -255,6 +255,14 @@ function SystemSheet({ chrome, open, onClose, title, label, children, full = fal
     sheetsUp.count -= 1;
     sheetsUp.system = false;
     closeRef.current();
+    // the system sheet is gone either way: one whose owner keeps it open (busy, or asking first) must not leave the
+    // page under the frozen picture of itself
+    sheetStep(async () => {
+      if (up.current || sheetsUp.count > 0 || sheetsUp.opening > 0 || sheetsUp.system) return;
+      setShown(false);
+      await frames(1);
+      await chrome.thaw();
+    });
   }), [chrome]);
 
   useEffect(() => {
