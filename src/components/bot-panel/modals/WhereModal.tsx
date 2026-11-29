@@ -3,8 +3,7 @@ import { openPlaceAction, placeHasIssue } from "@/lib/place-view";
 import { useStore, type Bot } from "@/state/store";
 import { usePlaceViews } from "../../PlaceChip";
 import type { useBotSettingsDerived } from "../../bot-settings/useBotSettingsDerived";
-import { Card, CheckRow, NavRow, RowIcon, SheetPane } from "../../ListRows";
-import { placeGlyph } from "../../PlaceIcon";
+import { Card, CheckRow, NavRow, SheetPane } from "../../ListRows";
 import type { PlaceActionId } from "../../../../shared/place-view";
 import { CloudDesktopListRow } from "../CloudDesktop";
 import { usePlacePicker, type PlaceChoice } from "../ComputerTab";
@@ -45,7 +44,6 @@ export function WhereModal({ bot, derived, onClose }: {
               key={option.value}
               role="radio"
               data-panel-choice={option.value}
-              leading={<RowIcon icon={placeGlyph(option.value)} />}
               title={option.label}
               hint={option.hint ?? PLACE_LINE[option.value]?.(bot.name)}
               checked={current === option.value}

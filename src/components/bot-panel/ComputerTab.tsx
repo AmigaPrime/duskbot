@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { phoneApp, storeApp } from "@/lib/store-app";
 import { macPermissionsBridge } from "@/lib/mac-permissions";
 
@@ -15,13 +15,12 @@ import { placeHasIssue } from "@/lib/place-view";
 import { useStore, type Bot } from "@/state/store";
 import { useDesktopCapabilities } from "../DesktopCapabilities";
 import { LocalComputerAutoWarning } from "../LocalComputerAutoWarning";
-import { PLACE_DESCRIPTION, usePlaceViews } from "../PlaceChip";
-import { placeGlyph } from "../PlaceIcon";
+import { usePlaceViews } from "../PlaceChip";
 import type { BotPatch, useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import type { SimplePageId } from "./page-registry";
 import type { InlineReport } from "../ComputerPanel";
 import { deviceWord } from "../vps-link/parts";
-import { Card, NavRow, NoteRow, RadioRow, RowIcon } from "./rows";
+import { Card, NavRow, NoteRow, RadioRow } from "./rows";
 import { CloudHopScene } from "../CloudMoveScene";
 import { mdPrimaryCls } from "../ui/GrokDialog";
 import { CloudDesktopListRow, useCloudDesktop, type CloudDesktopRow } from "./CloudDesktop";
@@ -117,30 +116,23 @@ export function usePlacePicker(bot: Bot, derived: Derived) {
   return { ...choices, choosePlace, warning, cloudDesktop };
 }
 
-const placeDetail = (choice: PlaceChoice) =>
-  choice === "auto" ? t("place.autoDetail") : choice === "off" ? undefined : t(PLACE_DESCRIPTION[choice]);
-
 export function WherePage({ bot, derived }: { bot: Bot; derived: Derived }) {
   const { options, current, usingNow, choosePlace, warning, cloudDesktop } = usePlacePicker(bot, derived);
 
   return (
     <>
       <Card>
-        <div role="radiogroup" aria-label={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })} className="flex flex-col">
-          {options.map((option, index) => (
-            <Fragment key={option.value}>
-              {index > 0 && <div aria-hidden="true" className="mx-2 h-px shrink-0 bg-ink/[0.05]" />}
-              <RadioRow
-                data-panel-choice={option.value}
-                leading={<RowIcon icon={placeGlyph(option.value)} />}
-                title={option.label}
-                hint={option.hint ?? placeDetail(option.value)}
-                wrapHint
-                checked={current === option.value}
-                disabled={option.disabled}
-                onClick={() => choosePlace(option.value)}
-              />
-            </Fragment>
+        <div role="radiogroup" aria-label={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })} className="flex flex-col divide-y divide-ink/[0.05]">
+          {options.map((option) => (
+            <RadioRow
+              key={option.value}
+              data-panel-choice={option.value}
+              title={option.label}
+              hint={option.hint}
+              checked={current === option.value}
+              disabled={option.disabled}
+              onClick={() => choosePlace(option.value)}
+            />
           ))}
         </div>
       </Card>
@@ -335,7 +327,7 @@ export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
         {cloudOffer}
       </>}
       <div className="mt-3">
-        <NavRow data-panel-page="where" icon={placeGlyph(current)} title={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })}
+        <NavRow data-panel-page="where" title={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })}
           value={currentLabel ?? t("computer.simple.dest.letItChoose")} onClick={() => onOpen("where")} />
       </div>
       {cloudDesktop && stage === "manage" && <Card><CloudDesktopListRow cloudDesktop={cloudDesktop} /></Card>}
