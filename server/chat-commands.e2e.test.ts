@@ -162,7 +162,9 @@ it("New chat from /new in the app opens with the bot's greeting and keeps a chat
     await patch({ freshSession: { idleHours: 1 } });
     await f.send(thread, "And the weather?");
     expect(String(f.turns().at(-1).prompt.message.content)).not.toContain("A fresh session starts here");
-    expect((await f.messages(thread)).filter((m) => m.kind === "compaction" && m.compaction?.fresh)).toHaveLength(1);
+    // no new reset: the send before Good morning may have started one too on a slow runner (1.8 s idle)
+    const fresh = (list: any[]) => list.filter((m) => m.kind === "compaction" && m.compaction?.fresh);
+    expect(fresh(await f.messages(thread))).toHaveLength(fresh(rows).length);
 
     await patch({ freshSession: null, compactAt: null });
     const cleared = (await f.api("/api/bots?messages=0")).bots.find((b: any) => b.id === f.bot.id);
