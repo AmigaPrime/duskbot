@@ -5702,7 +5702,7 @@ bus.subscribe((event: RuntimeEvent) => {
   } catch {}
 });
 // `pin` keeps a sibling thread's snapshot in the same folder from reclaiming the commit mid-turn.
-const turnStartedAt = new Map<string, number>();
+const turnStartedAt = new Map<string, number>(), turnFirstReplyAt = new Map<string, number>();
 const turnCheckpoints = new Map<string, { botId: string; cwd: string; hash: string; pin: string }>();
 // Not every driver stamps every item with a turnId (some ACP agents), so unstamped rows go to the thread's live turn.
 const liveTurnByThread = new Map<string, string>();
@@ -5715,7 +5715,7 @@ function forgetTurnCheckpoint(threadId: string): void {
 }
 
 function clearTurnDigestState(threadId: string): void {
-  turnStartedAt.delete(threadId);
+  turnStartedAt.delete(threadId); turnFirstReplyAt.delete(threadId);
   forgetTurnCheckpoint(threadId);
   liveTurnByThread.delete(threadId);
   memoryRowsByThread.delete(threadId);
@@ -5777,11 +5777,11 @@ async function scheduleTurnDigest(input: {
   from?: Message["from"];
   isCurrent: () => boolean;
   usage?: { input: number; output: number; cachedInput?: number; costUsd?: number | null };
-  succeeded?: boolean;
+  succeeded?: boolean; model?: string;
 }): Promise<void> {
   const at = Date.now();
-  const startedAt = turnStartedAt.get(input.threadId);
-  turnStartedAt.delete(input.threadId);
+  const startedAt = turnStartedAt.get(input.threadId), firstReplyAt = turnFirstReplyAt.get(input.threadId);
+  turnStartedAt.delete(input.threadId); turnFirstReplyAt.delete(input.threadId);
   const checkpoint = turnCheckpoints.get(input.threadId);
   turnCheckpoints.delete(input.threadId);
   const memory = memoryRowsByThread.get(input.threadId) ?? [];
@@ -5794,7 +5794,7 @@ async function scheduleTurnDigest(input: {
       botId: input.botId,
       threadId: input.threadId,
       at,
-      durationMs: startedAt ? Math.max(0, at - startedAt) : 0,
+      durationMs: startedAt ? Math.max(0, at - startedAt) : 0, ...(startedAt && firstReplyAt ? { firstReplyMs: Math.max(0, firstReplyAt - startedAt) } : {}), ...(input.model ? { model: input.model } : {}),
       activities,
       memory,
       reply: input.reply,
@@ -7148,7 +7148,7 @@ bus.subscribe((event: RuntimeEvent) => {
   const privateImageEvent = event.type === "item.completed" && event.itemType === "assistant_image";
   // words the engine still had in flight when the person pressed Stop: what streamed before it stays, the rest never lands
   const replyText = (event.type === "content.delta" && event.streamKind === "assistant_text") || (event.type === "item.completed" && event.itemType === "assistant_text");
-  if (event.type === "turn.started") streamedReplies.turnStarted(event.threadId);
+  if (event.type === "turn.started") streamedReplies.turnStarted(event.threadId); else if (replyText && !turnFirstReplyAt.has(event.threadId)) turnFirstReplyAt.set(event.threadId, Date.now());
   const afterPersonStop = replyText && personStops.stopped(event.threadId, event.turnId);
   const shownEvent = streamedReplies.shown(event, afterPersonStop);
   if (!privateImageEvent && shownEvent) {
@@ -7219,7 +7219,7 @@ bus.subscribe((event: RuntimeEvent) => {
   const liveTurnId = event.turnId ?? liveTurnByThread.get(event.threadId);
   switch (event.type) {
     case "turn.started":
-      turnStartedAt.set(event.threadId, Date.now());
+      turnStartedAt.set(event.threadId, Date.now()); turnFirstReplyAt.delete(event.threadId);
       // A stop that never saw its turn.completed must not pass for this turn.
       stoppedTurns.delete(event.threadId); personStops.turnStarted(event.threadId, event.turnId);
       break;
@@ -7646,7 +7646,7 @@ bus.subscribe((event: RuntimeEvent) => {
             turnId: completedTurnId,
             succeeded: event.ok,
             driverKind: registry.get(selection.instanceId)?.driverKind,
-            instanceId: selection.instanceId,
+            instanceId: selection.instanceId, model: routedModel ?? selection.model,
             reply,
             isCurrent,
             ...(tokens ? { usage: { input: tokens.input ?? 0, output: tokens.output ?? 0, ...(typeof tokens.cachedInput === "number" ? { cachedInput: tokens.cachedInput } : {}), costUsd: event.cost ?? null } } : {}),

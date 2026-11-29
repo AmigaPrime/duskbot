@@ -6,7 +6,8 @@
 export type AdvancedGroup = "see" | "controls" | "developer";
 
 export const ADVANCED_FEATURE_KEYS = [
-  "advancedSteps", "advancedContext", "advancedCompactions", "replySources", "advancedStopStep", "advancedStopInComposer", "advancedTrace",
+  "advancedSteps", "advancedContext", "advancedCompactions", "replySources", "advancedModelName", "advancedTurnUsage", "advancedStopStep",
+  "advancedStopInComposer", "advancedTrace", "advancedTurnTiming",
 ] as const;
 
 export type AdvancedFeatureKey = (typeof ADVANCED_FEATURE_KEYS)[number] | "acpPlanLines";
@@ -18,7 +19,7 @@ export interface AdvancedFeature {
   normal: boolean;
   /** the top switch turns it on */
   inSet: boolean;
-  /** shows only alongside this piece */
+  /** shows only alongside this piece, which turning it on turns on too */
   needs?: AdvancedFeatureKey;
 }
 
@@ -27,9 +28,12 @@ export const ADVANCED_FEATURES: readonly AdvancedFeature[] = [
   { key: "advancedContext", group: "see", normal: false, inSet: true, needs: "advancedSteps" },
   { key: "advancedCompactions", group: "see", normal: false, inSet: true },
   { key: "replySources", group: "see", normal: true, inSet: true },
+  { key: "advancedModelName", group: "see", normal: false, inSet: true },
+  { key: "advancedTurnUsage", group: "see", normal: false, inSet: true },
   { key: "advancedStopStep", group: "controls", normal: false, inSet: true, needs: "advancedSteps" },
   { key: "advancedStopInComposer", group: "controls", normal: false, inSet: true },
   { key: "advancedTrace", group: "developer", normal: false, inSet: true, needs: "advancedSteps" },
+  { key: "advancedTurnTiming", group: "developer", normal: false, inSet: true },
   // the ACP plan as a step: also counts as a tool call wherever those are counted, so the top switch leaves it alone
   { key: "acpPlanLines", group: "developer", normal: false, inSet: false, needs: "advancedSteps" },
 ];

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Bug, FileText, Gauge, Globe, Hourglass, Layers, ListChecks, SlidersHorizontal, Square } from "../../icons";
+import { Bug, ChartColumn, FileText, Gauge, Globe, Hourglass, Layers, ListChecks, SlidersHorizontal, Sparkles, Square, Timer } from "../../icons";
 import { t } from "@/lib/i18n";
 import { useAdvancedSwitches } from "@/components/AdvancedSettings";
 import type { AdvancedFeatureKey } from "../../../shared/advanced-features";
@@ -7,7 +7,7 @@ import { Sheet } from "../Sheet";
 import { SettingsSection, SettingsSwitch } from "./SettingsRow";
 
 const ICONS: Record<AdvancedFeatureKey, ReactNode> = {
-  advancedSteps: <Layers />, advancedContext: <Gauge />, advancedCompactions: <FileText />, replySources: <Globe />,
+  advancedSteps: <Layers />, advancedContext: <Gauge />, advancedCompactions: <FileText />, replySources: <Globe />, advancedModelName: <Sparkles />, advancedTurnUsage: <ChartColumn />, advancedTurnTiming: <Timer />,
   advancedStopStep: <Square />, advancedStopInComposer: <Hourglass />, advancedTrace: <Bug />, acpPlanLines: <ListChecks />,
 };
 
@@ -24,7 +24,7 @@ export function AdvancedPage({ onClose }: { onClose: () => void }) {
         {groups.map((group) => (
           <SettingsSection key={group.id} card title={group.label}>
             {group.rows.map((row) => (
-              <SettingsSwitch key={row.key} icon={ICONS[row.key]} label={row.title} detail={row.hint} checked={row.on} disabled={row.waits}
+              <SettingsSwitch key={row.key} icon={ICONS[row.key]} label={row.title} detail={row.hint} checked={row.on}
                 onChange={row.toggle} data-advanced-switch={row.key} />
             ))}
           </SettingsSection>

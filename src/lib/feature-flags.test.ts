@@ -83,7 +83,8 @@ describe("experimental feature flags", () => {
   });
 
   it("starts every Advanced piece in normal mode, sources on, and lets each one differ from the top switch", () => {
-    for (const key of ["advancedSteps", "advancedContext", "advancedCompactions", "advancedStopStep", "advancedStopInComposer", "advancedTrace", "acpPlanLines"] as const) {
+    for (const key of ["advancedSteps", "advancedContext", "advancedCompactions", "advancedStopStep", "advancedStopInComposer", "advancedTrace", "acpPlanLines",
+      "advancedModelName", "advancedTurnUsage", "advancedTurnTiming"] as const) {
       expect(advancedFeature(null, key)).toBe(false);
     }
     expect(advancedFeature(null, "replySources")).toBe(true);
@@ -97,7 +98,7 @@ describe("experimental feature flags", () => {
 
   it("saves the top switch with its whole set, back to normal mode when off", () => {
     const on = advancedModePatch(true), off = advancedModePatch(false);
-    expect(on).toMatchObject({ advancedMode: true, advancedSteps: true, advancedTrace: true, replySources: true, advancedStopInComposer: true });
+    expect(on).toMatchObject({ advancedMode: true, advancedSteps: true, advancedTrace: true, replySources: true, advancedStopInComposer: true, advancedModelName: true, advancedTurnUsage: true, advancedTurnTiming: true });
     expect(off).toMatchObject({ advancedMode: false, advancedSteps: false, advancedTrace: false, replySources: true, advancedStopInComposer: false });
     expect("acpPlanLines" in on).toBe(false);
     expect(ADVANCED_FEATURE_KEYS.every((key) => key in on)).toBe(true);

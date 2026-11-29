@@ -129,7 +129,7 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { groupTranscript, isStatusActivity, statusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { ActivityRun } from "./ActivityRun";
-import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { stepsSinceAsk, turnExtras } from "@/lib/advanced-turns"; import { ReplySources } from "./advanced/Sources"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
+import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { stepsSinceAsk, turnExtras } from "@/lib/advanced-turns"; import { ReplySources } from "./advanced/Sources"; import { ReplyDetails } from "./advanced/ReplyDetails"; import { modelName } from "@/lib/model-label"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
 import { BubbleEditor } from "./BubbleEditor";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { webhookMessageView } from "@/lib/webhook-message";
@@ -186,12 +186,14 @@ interface ChatRows {
   shows: ChatShows;
 }
 
-type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean };
+type ChatShows = { context: boolean; compactions: boolean; sources: boolean; trace: boolean; model: boolean; usage: boolean; timing: boolean; modelLabel: (id: string) => string };
 
-function useChatShows(config: ConfigStatus | null | undefined): ChatShows {
+function useChatShows(config: ConfigStatus | null | undefined, instances: readonly InstanceInfo[]): ChatShows {
   const context = advancedFeature(config, "advancedContext"), compactions = advancedFeature(config, "advancedCompactions");
   const sources = advancedFeature(config, "replySources"), trace = advancedFeature(config, "advancedTrace");
-  return useMemo(() => ({ context, compactions, sources, trace }), [context, compactions, sources, trace]);
+  const model = advancedFeature(config, "advancedModelName"), usage = advancedFeature(config, "advancedTurnUsage"), timing = advancedFeature(config, "advancedTurnTiming");
+  return useMemo(() => ({ context, compactions, sources, trace, model, usage, timing, modelLabel: (id: string) => modelName(id, instances) }),
+    [context, compactions, sources, trace, model, usage, timing, instances]);
 }
 
 const ChatRowsContext = createContext<ChatRows | null>(null);
@@ -839,7 +841,7 @@ const MessagesList = memo(function MessagesList({
   const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle, cancelTool, shows } = useChatRows(), busy = use(ChatBusyContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages, { advanced: showToolCalls }), [messages, locale, showToolCalls]);
-  const { traces, sources } = useMemo(() => turnExtras(messages), [messages]);
+  const { traces, sources, details } = useMemo(() => turnExtras(messages), [messages]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -978,7 +980,7 @@ const MessagesList = memo(function MessagesList({
             {dividerRow}
             {stamp}
             {m.inbox && <InboxCaption message={m} />}
-            {row}{shows.sources && sources.has(m.id) && <ReplySources sources={sources.get(m.id)!} />}{m.inbox?.answers && <InboxAnswers message={m} />}{m.inbox && <InboxCardSlot threadId={threadId} messageId={m.id} />}{m.setupOffer && <SetupOffer botId={botId} threadId={threadId} message={m} transcript={transcript} />}
+            {row}{(shows.model || shows.usage || shows.timing) && details.has(m.id) && <ReplyDetails digest={details.get(m.id)!} model={shows.model} usage={shows.usage} timing={shows.timing} modelLabel={shows.modelLabel} />}{shows.sources && sources.has(m.id) && <ReplySources sources={sources.get(m.id)!} />}{m.inbox?.answers && <InboxAnswers message={m} />}{m.inbox && <InboxCardSlot threadId={threadId} messageId={m.id} />}{m.setupOffer && <SetupOffer botId={botId} threadId={threadId} message={m} transcript={transcript} />}
           </div>
         );
       })}
@@ -1037,7 +1039,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const lookups = useMemo(() => transcriptLookups(allMessages, messages), [allMessages, messages]);
   const liveTools = useLiveToolIds(messages, bot);
   const showToolCalls = showToolCallsEnabled(state.config);
-  const shows = useChatShows(state.config);
+  const shows = useChatShows(state.config, state.instances);
   const isVisibleRow = useCallback((message: Message) => !hiddenChatRow(message, bot.id, showToolCalls, shows.compactions), [bot.id, showToolCalls, shows.compactions]);
   const latestVisibleIndex = useMemo(() => messages.findLastIndex(isVisibleRow), [messages, isVisibleRow]);
   const focus = state.focusMessage?.threadId === bot.threadId ? state.focusMessage : null;

@@ -19,10 +19,13 @@ const ROWS: Record<AdvancedFeatureKey, { icon: SettingGlyphName; title: LocaleKe
   advancedContext: { icon: "chart", title: "settings.advancedTab.context", hint: "settings.advancedTab.context.hint" },
   advancedCompactions: { icon: "stack", title: "settings.advancedTab.compactions", hint: "settings.advancedTab.compactions.hint" },
   replySources: { icon: "globe", title: "settings.advancedTab.sources", hint: "settings.advancedTab.sources.hint" },
+  advancedModelName: { icon: "sparkle", title: "settings.advancedTab.model", hint: "settings.advancedTab.model.hint" },
+  advancedTurnUsage: { icon: "droplet", title: "settings.advancedTab.usage", hint: "settings.advancedTab.usage.hint" },
+  advancedTurnTiming: { icon: "clock", title: "settings.advancedTab.timing", hint: "settings.advancedTab.timing.hint" },
   advancedStopStep: { icon: "bolt", title: "settings.advancedTab.stopStep", hint: "settings.advancedTab.stopStep.hint" },
   advancedStopInComposer: { icon: "phone", title: "settings.advancedTab.stopButton", hint: "settings.advancedTab.stopButton.hint" },
   advancedTrace: { icon: "server", title: "settings.advancedTab.trace", hint: "settings.advancedTab.trace.hint" },
-  acpPlanLines: { icon: "clock", title: "settings.advancedTab.plans", hint: "settings.advancedTab.plans.hint" },
+  acpPlanLines: { icon: "bubble", title: "settings.advancedTab.plans", hint: "settings.advancedTab.plans.hint" },
 };
 
 /** The Advanced switches' state and saving, shared by the desktop's tab and the phone's page. */
@@ -45,10 +48,10 @@ export function useAdvancedSwitches() {
     label: t(group.label),
     rows: ADVANCED_FEATURES.filter((feature) => feature.group === group.id).map((feature) => {
       const on = advancedFeature(config, feature.key);
+      // a piece that shows alongside another turns that one on with it
       return {
         key: feature.key, title: t(ROWS[feature.key].title), hint: t(ROWS[feature.key].hint), on,
-        waits: feature.needs !== undefined && !advancedFeature(config, feature.needs),
-        toggle: () => void save({ [feature.key]: !on }),
+        toggle: () => void save(!on && feature.needs ? { [feature.key]: true, [feature.needs]: true } : { [feature.key]: !on }),
       };
     }),
   }));
@@ -73,7 +76,7 @@ export function AdvancedSwitches() {
           <SettingsRows>
             {group.rows.map((row) => (
               <SettingRow key={row.key} icon={ROWS[row.key].icon} title={row.title} subtitle={row.hint}>
-                <Switch checked={row.on} aria-label={row.title} disabled={row.waits} data-advanced-switch={row.key} onClick={row.toggle} />
+                <Switch checked={row.on} aria-label={row.title} data-advanced-switch={row.key} onClick={row.toggle} />
               </SettingRow>
             ))}
           </SettingsRows>

@@ -18,9 +18,9 @@ const NORMAL = { ...advancedModePatch(false), acpPlanLines: false };
 const STATES: Record<string, Record<string, boolean>> = {
   normal: NORMAL,
   master: { ...advancedModePatch(true) },
-  see: { ...NORMAL, advancedSteps: true, advancedContext: true, advancedCompactions: true },
-  controls: { ...NORMAL, advancedStopStep: true, advancedStopInComposer: true },
-  developer: { ...NORMAL, advancedTrace: true, acpPlanLines: true },
+  see: { ...NORMAL, advancedSteps: true, advancedContext: true, advancedCompactions: true, advancedModelName: true, advancedTurnUsage: true },
+  controls: { ...NORMAL, advancedSteps: true, advancedStopStep: true, advancedStopInComposer: true },
+  developer: { ...NORMAL, advancedSteps: true, advancedTrace: true, advancedTurnTiming: true, acpPlanLines: true },
 };
 
 const scroller = `document.querySelector("[data-settings-scroll]")`;
@@ -101,6 +101,8 @@ try {
         report[label] = JSON.parse(await page.evaluate(switches));
         await save(label);
       };
+      await press("advancedTrace", "press-0-trace-on-turns-on-steps");
+      await press("advancedSteps", "press-0b-steps-off-again");
       await press("advancedMode", "press-1-master-on");
       await press("advancedTrace", "press-2-trace-off");
       await press("advancedSteps", "press-3-steps-off");

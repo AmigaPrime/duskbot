@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, st
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ADVANCED_FEATURE_KEYS } from "../shared/advanced-features.ts";
 import { botThreadLimitText, defaultBotThreads, maxConcurrentBotThreads, maxConcurrentChildThreads } from "./bot-thread-limits.ts";
 import type { JsonValue } from "./schema.ts";
 
@@ -663,6 +664,9 @@ describe("configuration boundaries", () => {
     expect(advancedStopInComposerEnabled({ features: { advancedMode: true, advancedStopInComposer: false } })).toBe(false);
     expect(advancedStopInComposerEnabled({ features: { advancedStopInComposer: true } })).toBe(true);
     expect(parseConfigPatch({ features: { advancedMode: true } })).toEqual({ features: { advancedMode: true } });
+    // every Settings > Advanced piece is kept, not dropped as an unknown flag
+    const pieces = Object.fromEntries([...ADVANCED_FEATURE_KEYS, "acpPlanLines"].map((key) => [key, true]));
+    expect(parseConfigPatch({ features: pieces })).toEqual({ features: pieces });
     expect(() => parseConfigPatch({ features: { advancedMode: "yes" } })).toThrow("features.advancedMode");
     expect(advancedModeEnabled({ features: { advancedMode: true } })).toBe(true);
     expect(showToolCallsEnabled({ features: { advancedMode: true } })).toBe(true);
