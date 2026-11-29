@@ -2344,6 +2344,7 @@
   "chat.compacting": "Compacting this chat. This can take a minute",
   "chat.compacted.busy": "Stop the reply or let it finish, then compact again",
   "chat.compacted.busyTitle": "{name} is still replying",
+  "chat.compacted.nothing": "Nothing new to compact since the last time",
   "chat.freshStart": "New conversation started",
   "contextWarning.compacting": "Compacting…",
   "contextWarning.busy": "Stop this bot's turn first",

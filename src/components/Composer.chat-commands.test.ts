@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Group } from "@/state/store";
 import { restoreComposerDraft } from "@/lib/drafts";
-import { clearCompactRefusal, compactRefusedIn } from "@/lib/compact-busy";
+import { clearCompactRefusal, compactRefused } from "@/lib/compact-busy";
 
 const ENGINE = "claude-3f0c2b1e-9d1a-4c55-8a51-0a3a6f1e2b7c";
 const spies = vi.hoisted(() => ({ dispatch: vi.fn(), api: vi.fn(async () => ({ ok: true })) }));
@@ -128,7 +128,8 @@ describe("/new and /compact in the composer", () => {
     enter();
     expect(spies.api).not.toHaveBeenCalled();
     expect(actions().some((action) => action.type === "error")).toBe(false);
-    expect(compactRefusedIn()).toBe(bot.threadId);
+    expect(compactRefused(bot.threadId)).toBe(true);
+    expect(compactRefused("another-thread")).toBe(false);
     clearCompactRefusal();
   });
 

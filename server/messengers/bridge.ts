@@ -61,6 +61,8 @@ export interface MessengerBridgeDeps {
   compact?(botId: string, threadId: string, focus: string): Promise<"started" | "busy" | "failed">;
   /** `/new` left this conversation: what it taught is captured now, and it stays saved and searchable. */
   leftConversation?(botId: string, threadId: string): void;
+  /** The bot's own first line for the conversation /new starts, written for the person; null keeps the plain one. */
+  newChatLine?(botId: string, fromThreadId?: string): Promise<string | null>;
   /** Resolves once the message is accepted (started, steered or queued). `outside`: anyone but the owner in a direct
    * chat, so the turn runs as outside work. */
   send(input: { botId: string; threadId: string; text: string; sendId: string; person: MessengerPerson; outside: boolean; platform: MessengerPlatform }): Promise<void>;
@@ -399,7 +401,8 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
       const old = deps.state.conversation(key);
       deps.state.dropConversation(key);
       if (old && deps.threadExists(botId, old.threadId)) deps.leftConversation?.(botId, old.threadId);
-      await say(platform, botId, chatId, "Started a new conversation. Memory carries over, and I can still look up our earlier chats.");
+      const line = await deps.newChatLine?.(botId, old && deps.threadExists(botId, old.threadId) ? old.threadId : undefined).catch(() => null);
+      await say(platform, botId, chatId, line || "Started a new conversation. Memory carries over, and I can still look up our earlier chats.");
       return;
     }
     if (chatCommand?.kind === "compact") {

@@ -83,6 +83,7 @@ export function ConversationSwitcher({ bot, open, onClose, anchor }: {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
+              if (event.key === "Enter" && needle && conversations.length === 1) { event.preventDefault(); openConversation(conversations[0]!.threadId); return; }
               if (event.key !== "Escape" || !query) return;
               event.stopPropagation();
               setQuery("");

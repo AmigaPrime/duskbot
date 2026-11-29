@@ -8,7 +8,7 @@ import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
 import { normalizeReaction, reactionAnswer } from "../../shared/reactions.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
 import { parseFollowUp } from "../../shared/follow-up.ts";
-import { compactFocus, COMPACT_FOCUS_MAX, parseChatCommand } from "../../shared/chat-commands.ts";
+import { compactFocus, COMPACT_FOCUS_MAX, nothingNewToCompact, parseChatCommand } from "../../shared/chat-commands.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 import { admit } from "../admission.ts";
 import { dismissQuestionCard } from "../card-dismissal.ts";
@@ -529,6 +529,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (notYours) return json(res, 403, { error: notYours });
       const focus = compactFocus(body?.focus);
       if (focus === null) return json(res, 400, { error: `focus must be text of at most ${COMPACT_FOCUS_MAX} characters` });
+      if (nothingNewToCompact(store.activePath(bot.threadId))) return json(res, 200, { ok: true, threadId: bot.threadId, nothing: true });
       await startTurn(bot.id, "Summarize conversation context", {
         threadId: bot.threadId, compactOnly: true, cardContinuation: true, trigger: usageTriggerFor(auth), ...(focus ? { compactFocus: focus } : {}),
       });

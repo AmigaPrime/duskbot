@@ -465,7 +465,7 @@ export type ActionKind = "send" | "book" | "buy" | "file" | "download";
 export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLineField, BugReportField, ProductsField, OfferField {
   roomRequest?: { id: string; phase: "request" | "result" }; handoff?: import("./handoff-line.ts").HandoffLine;
   /** The coordinator's "resumed with X's results" row: the chat folds it into the reply line it follows. */
-  peerResume?: true;
+  peerResume?: true; /** The bot's first line in a chat the person opened (/new, New chat): never read back by a later greeting. */ newChatGreeting?: true;
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "connector" | "secret" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "call" | "widget" | "app";

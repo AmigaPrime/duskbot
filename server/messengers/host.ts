@@ -31,7 +31,7 @@ export const TELEGRAM_COMMANDS: ReadonlyArray<{ command: string; description: st
   { command: "compact", description: "Summarize this conversation. Add what to keep" },
 ];
 
-export interface MessengerHostDeps extends Pick<MessengerBridgeDeps, "createThread" | "threadExists" | "messages" | "saveAttachment" | "readAttachment" | "compact" | "leftConversation"> {
+export interface MessengerHostDeps extends Pick<MessengerBridgeDeps, "createThread" | "threadExists" | "messages" | "saveAttachment" | "readAttachment" | "compact" | "leftConversation" | "newChatLine"> {
   dataDir: string;
   key: SavedSecretsKey;
   bot(botId: string): { id: string; name: string } | null;
@@ -103,7 +103,7 @@ export function createMessengerHost(deps: MessengerHostDeps) {
   const bridge = createMessengerBridge({
     state, log, transport: (platform) => transports[platform], link, bot: deps.bot,
     createThread: deps.createThread, threadExists: deps.threadExists, send: deps.send, messages: deps.messages, answerCard: deps.answerCard,
-    ...(deps.compact ? { compact: deps.compact } : {}), ...(deps.leftConversation ? { leftConversation: deps.leftConversation } : {}),
+    ...(deps.compact ? { compact: deps.compact } : {}), ...(deps.leftConversation ? { leftConversation: deps.leftConversation } : {}), ...(deps.newChatLine ? { newChatLine: deps.newChatLine } : {}),
     onChange: deps.onStoreChange, saveAttachment: deps.saveAttachment, readAttachment: deps.readAttachment,
     ...(deps.settleMs !== undefined ? { settleMs: deps.settleMs } : {}),
     claim: (botId, platform, owner) => {

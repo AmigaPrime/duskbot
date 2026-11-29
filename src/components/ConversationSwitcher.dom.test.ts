@@ -108,7 +108,11 @@ describe("a bot's conversations", () => {
     const search = host.querySelector<HTMLInputElement>("[data-conversation-search]")!;
     type(search, "heater");
     expect([...host.querySelectorAll("[data-conversation-switcher] [data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toEqual(["side1"]);
-    type(search, "nothing like it");
+    flushSync(() => search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "pepper", threadId: "side1" });
+    show(pill(bot("main", many)));
+    click(host.querySelector("[data-chathead-crumb]"));
+    type(host.querySelector<HTMLInputElement>("[data-conversation-search]")!, "nothing like it");
     expect(host.querySelector("[data-conversation-switcher]")!.textContent).toContain("Nothing matches");
   });
 
@@ -138,5 +142,10 @@ describe("the bot panel's conversations", () => {
     show(createElement(ConversationsCard, { bot: bot("main", many) }));
     type(host.querySelector<HTMLInputElement>("[data-conversations-query]")!, "ramen");
     expect([...host.querySelectorAll("[data-conversation]")].map((row) => row.getAttribute("data-conversation"))).toEqual(["side2"]);
+    const field = host.querySelector<HTMLInputElement>("[data-conversations-query]")!;
+    expect(field.className).not.toContain("flex-1");
+    expect(field.className).toContain("w-full");
+    flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "pepper", threadId: "side2" });
   });
 });

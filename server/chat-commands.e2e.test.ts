@@ -3,6 +3,7 @@
 // left, run in seconds (DUSK_IDLE_COMPACT_HOURS 0.0005 = 1.8 s, DUSK_IDLE_SWEEP_MS, a floor the fake engine reaches).
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { launchVerificationServer, runControlDusk } from "../scripts/control-dusk.ts";
@@ -106,7 +107,9 @@ it("summarizes a chat the person left in the background, then the next message s
 }, 120_000);
 
 it("New chat from /new in the app opens with the bot's greeting and keeps a chat nothing was said in; the bot's fresh session setting starts its context over silently", async () => {
-  const f = await setup({ DUSK_IDLE_COMPACT_HOURS: "0" });
+  const textLog = join(tmpdir(), `dusk-greeting-${randomUUID()}.jsonl`), routes = join(tmpdir(), `dusk-greeting-${randomUUID()}.json`);
+  writeFileSync(routes, JSON.stringify({ "opened a fresh chat with you": "Fresh start. Shall we sort out that locker, or start something new?" }));
+  const f = await setup({ DUSK_IDLE_COMPACT_HOURS: "0", FAKE_CLAUDE_TEXT_LOG: textLog, FAKE_CLAUDE_TEXT_ROUTES: routes });
   const patch = async (body: unknown) => await request(`/api/bots/${f.bot.id}`, { method: "PATCH", body: JSON.stringify(body) }, f.session.info.url).catch((error: unknown) => error) as any;
   try {
     const thread = f.bot.activeTaskId;
@@ -114,12 +117,23 @@ it("New chat from /new in the app opens with the bot's greeting and keeps a chat
     // the app's /new: a new chat made from this one
     const made = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: thread });
     await expect.poll(async () => (await f.messages(made.task.threadId)).map((m) => [m.role, m.kind]), { timeout: 15_000 }).toEqual([["bot", "text"]]);
+    // the next greeting reads the chats, never an earlier greeting as something the bot said
+    const firstGreeting = (await f.messages(made.task.threadId))[0];
+    expect(firstGreeting).toMatchObject({ newChatGreeting: true, text: "Fresh start. Shall we sort out that locker, or start something new?" });
     // /new again from that empty chat keeps it rather than opening and archiving another
     const kept = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: made.task.threadId });
     expect(kept).toMatchObject({ kept: true, task: { threadId: made.task.threadId } });
     expect(kept.bot.threadId).toBe(made.task.threadId);
     const listed = (await f.api("/api/bots?messages=0")).bots.find((b: any) => b.id === f.bot.id).tasks;
     expect(listed.filter((task: any) => task.archivedAt === undefined)).toHaveLength(2);
+    await f.send(made.task.threadId, "Next up: the garden watering schedule");
+    const again = await f.api(`/api/bots/${f.bot.id}/tasks`, { from: made.task.threadId });
+    await expect.poll(async () => (await f.messages(again.task.threadId)).length, { timeout: 15_000 }).toBe(1);
+    const prompts = readFileSync(textLog, "utf8").trim().split("\n").map((line) => JSON.parse(line)).map((entry) => String(entry.prompt ?? entry.text ?? JSON.stringify(entry)));
+    const greetingPrompt = prompts.findLast((prompt) => prompt.includes("opened a fresh chat with you"))!;
+    expect(greetingPrompt).toContain("garden watering schedule");
+    expect(greetingPrompt).not.toContain(firstGreeting.text);
+    expect(greetingPrompt).not.toContain("Durable notes this bot keeps");
     // New chat from the switcher greets too; an API caller that does not ask gets none
     expect(await f.messages((await f.api(`/api/bots/${f.bot.id}/tasks`, { title: "From Slack" })).task.threadId)).toEqual([]);
     const plain = await f.api(`/api/bots/${f.bot.id}/tasks`, { greet: true });

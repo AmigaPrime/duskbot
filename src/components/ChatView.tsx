@@ -50,7 +50,7 @@ import { PartlyDoneRow } from "./PartlyDoneRow";
 import { botTextForDisplay, isPureLeakedBotText } from "../../shared/system-message-guard.ts";
 import { ConversationalReply, QuickModelNote, isConversational, useReplySegments, useThreadOpenedAt } from "./ConversationalReply";
 import { isProviderSafetyBlock, PROVIDER_SAFETY_GUIDANCE, PROVIDER_SAFETY_HELP_URL } from "../../shared/provider-safety";
-import { isCancelledTranscriptRow, isStoppedTurnName, PERSON_STOPPED_TURN_NAME } from "../../shared/client-cancel";
+import { isCancelledTranscriptRow, isStoppedTurnName } from "../../shared/client-cancel";
 import { isThisComputerNotGranted, isThisComputerNotReady } from "../../shared/your-computer";
 import { BotAvatar } from "./Avatar";
 import type { MarkState } from "./mascot-engine";
@@ -99,7 +99,7 @@ import { MessageBoundary } from "./MessageBoundary";
 import { RichMessageRow, UserLineNote, richRowKind } from "./RichMessageRow"; import { SetupOffer } from "./SetupOffer";
 import { Composer } from "./Composer"; import { ComposerSignInNotice } from "./ComposerSignInNotice"; import { FailedReplyCard, FoldedNoticesContext, foldedNoticeIds, useTrailingRows } from "./FailedReplyCard";
 import { CARD_ACTION, ChatErrorBanner, ChatErrorCard, ChatNotice } from "./ChatErrorBanner";
-import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst, personNoteLanded } from "./CompactionNote"; import { CompactBusyCard } from "./CompactBusyCard"; import { useGreetingPending } from "@/lib/greeting-pending"; import { isAutoSummaryRow } from "@/lib/auto-summary";
+import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst, personNoteLanded } from "./CompactionNote"; import { CompactBusyCard } from "./CompactBusyCard"; import { useGreetingPending } from "@/lib/greeting-pending"; import { stoppedTail } from "@/lib/stop-tail"; import { isAutoSummaryRow } from "@/lib/auto-summary";
 import { UsageAlert, useLimitResetContinue } from "./EngineUsage";
 import { ChatFindBar } from "./ChatFindBar";
 import { QuotedText, ReplyQuote } from "./ReplyQuote"; import { useQuotedMessage } from "@/lib/quoted-messages";
@@ -682,7 +682,7 @@ export function withoutLateRows(messages: Message[], press: StopPress | undefine
       return false;
     }
     if (isLateRow(message.id)) return true;
-    if (!press || !onScreen || onScreen.has(message.id) || message.role !== "bot") return false;
+    if (!press || !onScreen || onScreen.has(message.id) || message.role !== "bot" || message.kind === "compaction") return false;
     if (press.turnId && message.turnId && message.turnId !== press.turnId) return false;
     // the server's own stopped row is how the Stop is remembered: it stays
     if (message.kind === "activity" && isStoppedTurnName(message.tool?.name ?? "")) return false;
@@ -693,16 +693,6 @@ export function withoutLateRows(messages: Message[], press: StopPress | undefine
   if (!press?.said || settled || !onScreen) return kept;
   return [...kept, { id: `stop-said:${press.at}`, role: "bot", kind: "text", text: shownReplyText(press.said), at: press.at,
     ...(press.turnId ? { turnId: press.turnId } : {}) } as Message];
-}
-
-/** The person stopped the newest turn: the chat's last word since their message is that Stop. */
-export function personStoppedLast(messages: readonly Message[]): boolean {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const message = messages[i]!;
-    if (message.role === "user") return false;
-    if (message.kind === "activity" && message.tool?.name === PERSON_STOPPED_TURN_NAME) return true;
-  }
-  return false;
 }
 
 export function useLingering(on: boolean, ms: number): boolean {
@@ -1180,7 +1170,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const importing = useNotesWork(bot.id);
   const compactionLanded = personNoteLanded(messages[latestVisibleIndex], turnStartedAt); const greetingWritten = useGreetingPending(bot.threadId, latestVisibleIndex >= 0);
   const compacting = Boolean(bot.busy && bot.tasks?.find((task) => task.threadId === bot.threadId)?.compacting); // a summary the person waits on is the working line
-  const presenceVisible = !stopCut && !compactionLanded && (greetingWritten || hold.typing || (waiting && mountDue) || teammatesWorking || Boolean(importing) || networkWait || compacting);
+  const presenceVisible = (!stopCut || compacting) && !compactionLanded && (greetingWritten || hold.typing || (waiting && mountDue) || teammatesWorking || Boolean(importing) || networkWait || compacting);
   // while the turn runs its notices are the working row's to say, not the chat's too; once it ends, what it left is one
   // card above the composer
   const trailing = useTrailingRows(messages, !bot.busy);
@@ -1210,7 +1200,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   }, [messages, bot.busy, bot.name]);
   const writing = !stopCut && (streamingReply || live.status?.activity === "reply" || hold.typing);
   // the person's Stop, said once and quietly where the working line was, until the next turn
-  const stoppedShown = (stopCut || personStoppedLast(messages)) && !(turnBusy && !stopCut) && !presenceVisible;
+  const stopTail = stoppedTail(messages), stoppedShown = (stopCut || stopTail.stopped) && !(turnBusy && !stopCut) && !presenceVisible;
   const typingPhrases = useMemo(() => poolWords("typing"), [locale]);
   // the bot's own label stays on the line while it leaves, after the turn's end has cleared it
   const shownLabel = useRef<{ chat: string; seed: string; label?: string }>({ chat: chatKey, seed: presenceSeed });
@@ -1408,7 +1398,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           {(windowedMessages.length === 0 || (latestVisibleIndex === -1 && hiddenCount === 0 && !bot.hasMore)) && !bot.busy && !transcriptPending && !greetingWritten && <EmptyChat bot={bot} />}
           <ChatRowsContext.Provider value={rows}><LiveToolsContext value={liveTools}><ChatBusyContext value={busy}><FoldedNoticesContext value={folded}>
             <MessagesList
-              messages={paintedMessages}
+              messages={stoppedShown && !presenceShown && stopTail.note ? paintedMessages.filter((message) => message !== stopTail.note) : paintedMessages}
               transcript={messages}
               lookups={lookups}
               place={place}
@@ -1476,7 +1466,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
               {t("chat.turnStopped")}
             </div>
           )}
-          </div>
+          </div>{stoppedShown && !presenceShown && stopTail.note && <CompactionNote message={stopTail.note} />}
         </div>
         </div>
       </div>

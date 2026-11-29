@@ -38,7 +38,7 @@ export function createNewChat(deps: {
   /** The bot's other conversations with the person, the one they left first, then the most recently moved. */
   function recentChats(botId: string, threadId: string, fromThreadId?: string): TaskRecord[] {
     const tasks = deps.store().tasks(botId)
-      .filter((task) => task.threadId !== threadId && !task.routineRunId && task.archivedAt === undefined && !task.openedBy && titled(task.title))
+      .filter((task) => task.threadId !== threadId && !task.routineRunId && task.archivedAt === undefined && !task.openedBy && titled(task.title) && said(task.threadId))
       .sort((a, b) => Number(b.threadId === fromThreadId) - Number(a.threadId === fromThreadId) || (b.updatedAt ?? b.createdAt ?? 0) - (a.updatedAt ?? a.createdAt ?? 0));
     return tasks.slice(0, 2);
   }
@@ -52,10 +52,20 @@ export function createNewChat(deps: {
       recent: recent.map((task) => ({
         title: task.title,
         lines: deps.store().activePath(task.threadId)
-          .filter((m) => m.kind === "text" && m.text && !m.aside && !m.queued && !m.peerAsk)
+          .filter((m) => m.kind === "text" && m.text && !m.aside && !m.queued && !m.peerAsk && !m.newChatGreeting)
           .slice(-4).map((m) => ({ who: m.role === "user" ? "person" as const : "bot" as const, text: m.text! })),
       })),
     };
+  }
+  /** The same line for a chat app's /new, which opens its next conversation only once the person writes again. */
+  async function greetingFor(botId: string, fromThreadId?: string): Promise<string> {
+    const recent = deps.readsOtherChats ? recentChats(botId, "", fromThreadId) : [];
+    let text = deps.fallback(fromThreadId ?? "", recent[0]?.title ?? null);
+    await writeGreeting({
+      facts: facts(botId, fromThreadId ?? "", recent), generate: deps.writer(botId), fallback: text,
+      stillEmpty: () => true, post: (line) => { text = line; }, ...(deps.log ? { log: deps.log } : {}),
+    }).catch(() => undefined);
+    return text;
   }
   /** A chat the person opened (/new, New chat) starts with the bot's own short line for them, once. */
   function greetNewChat(botId: string, threadId: string, fromThreadId?: string): void {
@@ -90,7 +100,7 @@ export function createNewChat(deps: {
     leftForNewChat(botId, fromThreadId, task.threadId);
     return { threadId: task.threadId, fresh: true };
   }
-  return { leftForNewChat, startNewChat, greetNewChat };
+  return { leftForNewChat, startNewChat, greetNewChat, greetingFor };
 }
 
 /** /compact from a chat app: "busy" while a reply is under way, as the app's Compact now is. */

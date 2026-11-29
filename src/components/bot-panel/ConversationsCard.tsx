@@ -6,7 +6,7 @@ import { usePhoneLayout } from "@/lib/use-media-query";
 import { useStore, type Bot } from "@/state/store";
 import { openBotThread } from "@/state/thread-navigation";
 import { ConversationRows } from "../ConversationRows";
-import { Card, fieldCls, LabelAction } from "./rows";
+import { Card, LabelAction } from "./rows";
 
 const SHOWN = 5;
 
@@ -18,6 +18,10 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState("");
   const conversations = botConversations(bot);
+  const open = (threadId: string) => {
+    if (threadId !== bot.threadId) openBotThread(dispatch, bot, threadId);
+    if (phone) dispatch({ type: "toggleSettings", open: false });
+  };
   if (conversations.length < 2) return null;
   const searchable = conversations.length >= CONVERSATION_SEARCH_FROM;
   const needle = searchable ? query.trim() : "";
@@ -42,6 +46,7 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
+            if (event.key === "Enter" && needle && listed.length === 1) { event.preventDefault(); open(listed[0]!.threadId); return; }
             if (event.key !== "Escape" || !query) return;
             event.preventDefault();
             event.stopPropagation();
@@ -49,7 +54,7 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
           }}
           placeholder={t("botPanel.conversations.search")}
           aria-label={t("botPanel.conversations.searchPlaceholder", { name: bot.name })}
-          className={`${fieldCls} mb-1.5 w-full [&::-webkit-search-cancel-button]:appearance-none`}
+          className="mb-1.5 h-8 w-full shrink-0 rounded-[10px] bg-ink/[0.05] px-2.5 text-[13px] leading-[18px] text-ink placeholder:text-ink-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus touch:h-10 [&::-webkit-search-cancel-button]:appearance-none"
         />
       )}
       {needle && listed.length === 0 && <p className="px-2 py-2 text-[13px] text-ink-secondary">{t("botPanel.ui.taskNoMatch", { query: needle })}</p>}
@@ -57,10 +62,7 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
         <ConversationRows
           kind="list"
           conversations={listed}
-          onOpen={(threadId) => {
-            if (threadId !== bot.threadId) openBotThread(dispatch, bot, threadId);
-            if (phone) dispatch({ type: "toggleSettings", open: false });
-          }}
+          onOpen={open}
           onSetMain={bot.yourAccess === "view" ? undefined : (threadId) => setMainConversation(dispatch, bot.id, threadId)}
         />
       </div>

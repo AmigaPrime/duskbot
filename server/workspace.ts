@@ -69,6 +69,13 @@ export function isMemorySeed(text: string): boolean {
   return MEMORY_SEED_VALUES.has(text);
 }
 
+const MEMORY_SEED_LINES = new Set([...MEMORY_SEED_VALUES].flatMap((seed) => seed.split("\n").map((line) => line.trim()).filter(Boolean)));
+
+/** What the person's notes actually say: MEMORY.md without its starter text and headings; "" for a fresh file. */
+export function memoryNotesOnly(text: string): string {
+  return text.split("\n").map((line) => line.trim()).filter((line) => line && !line.startsWith("#") && !MEMORY_SEED_LINES.has(line)).join("\n");
+}
+
 function memorySeedFor(language?: string): string {
   const normalized = (language?.trim() || Intl.DateTimeFormat().resolvedOptions().locale).toLowerCase().replaceAll("_", "-");
   if (normalized === "pt" || normalized.startsWith("pt-")) return MEMORY_SEEDS["pt-br"];

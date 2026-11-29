@@ -26,7 +26,7 @@ export async function generateThreadTitle(
         }, 10_000);
       }),
     ]);
-    return titleFromLlm(reply);
+    return titleFromLlm(reply, text);
   } catch {
     return null;
   } finally {
