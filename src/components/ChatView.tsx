@@ -99,7 +99,7 @@ import { MessageBoundary } from "./MessageBoundary";
 import { RichMessageRow, UserLineNote, richRowKind } from "./RichMessageRow"; import { SetupOffer } from "./SetupOffer";
 import { Composer } from "./Composer"; import { ComposerSignInNotice } from "./ComposerSignInNotice"; import { FailedReplyCard, FoldedNoticesContext, foldedNoticeIds, useTrailingRows } from "./FailedReplyCard";
 import { CARD_ACTION, ChatErrorBanner, ChatErrorCard, ChatNotice } from "./ChatErrorBanner";
-import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst } from "./CompactionNote"; import { isAutoSummaryRow } from "@/lib/auto-summary";
+import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst, personNoteLanded } from "./CompactionNote"; import { CompactBusyCard } from "./CompactBusyCard"; import { isAutoSummaryRow } from "@/lib/auto-summary";
 import { UsageAlert, useLimitResetContinue } from "./EngineUsage";
 import { ChatFindBar } from "./ChatFindBar";
 import { QuotedText, ReplyQuote } from "./ReplyQuote"; import { useQuotedMessage } from "@/lib/quoted-messages";
@@ -148,7 +148,6 @@ import { useReplyDraft } from "@/lib/drafts";
 import { localDay, transcriptLookups, type TranscriptLookups } from "@/lib/transcript-derivations"; import { DaySeparator } from "./DaySeparator";
 import { withoutCitationMarkers } from "@/lib/citations";
 import { EmptyChat } from "./ChatEmptyState";
-import { clearCompactRefusal, useCompactRefused } from "@/lib/compact-busy";
 import { PinnedBanner } from "./ChatPinnedBanner";
 import { useCanWriteIn, useReactor } from "@/lib/cloud-guest";
 import { splitReplyBlocks } from "@/lib/formatted-reply";
@@ -325,27 +324,6 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
       setupInstance={tool.setup && !fix ? engine : undefined}
       claudeUpdateInstance={tool.claudeUpdate ? claudeUpdateTarget(engine) : undefined}
     />
-  );
-}
-
-/** /compact sent while a reply runs: it waits for no one, so the card says why and offers the Stop that frees it. */
-function CompactBusyCard({ bot }: { bot: Bot }) {
-  const { dispatch } = useStore();
-  const refused = useCompactRefused(bot.threadId);
-  const busy = Boolean(bot.busy);
-  useEffect(() => { if (!busy) clearCompactRefusal(bot.threadId); }, [busy, bot.threadId]);
-  if (!refused || !busy) return null;
-  return (
-    <div className="mb-2 w-full px-5" data-compact-busy="">
-      <ChatErrorCard
-        tone="warning"
-        title={t("chat.compacted.busyTitle", { name: bot.name })}
-        onDismiss={() => clearCompactRefusal(bot.threadId)}
-        actions={<button type="button" className={CARD_ACTION} onClick={() => { dispatch({ type: "interrupt", botId: bot.id, threadId: bot.threadId }); clearCompactRefusal(bot.threadId); }}>{t("chat.stop")}</button>}
-      >
-        <span className="block text-ink-secondary">{t("chat.compacted.busy")}</span>
-      </ChatErrorCard>
-    </div>
   );
 }
 
@@ -1200,9 +1178,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const mountDue = useReached(!turnBusy ? null : turnStartedAt && messages.length > 0 ? turnStartedAt + mountDelay : 0);
   // notes from another AI being brought in: the import's own steps are this bot's working row until its summary lands
   const importing = useNotesWork(bot.id);
-  const newestShown = latestVisibleIndex >= 0 ? messages[latestVisibleIndex] : undefined;
-  // the note it writes takes the line's place in the frame it lands, so the two never show together
-  const compactionLanded = newestShown?.kind === "compaction" && newestShown.compaction?.by === "person" && newestShown.at >= (turnStartedAt ?? Infinity);
+  const compactionLanded = personNoteLanded(messages[latestVisibleIndex], turnStartedAt);
   const compacting = Boolean(bot.busy && bot.tasks?.find((task) => task.threadId === bot.threadId)?.compacting); // a summary the person waits on is the working line
   const presenceVisible = !stopCut && !compactionLanded && (hold.typing || (waiting && mountDue) || teammatesWorking || Boolean(importing) || networkWait || compacting);
   // while the turn runs its notices are the working row's to say, not the chat's too; once it ends, what it left is one
@@ -1220,8 +1196,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const replyTookLine = lastRowIsBubble && lastShownRow?.id !== lastRowUnderLine.current;
   // a reply landing as the line leaves takes its place in the same frame: the line fading on under it, pushed below the
   // new bubble, read as a flicker
-  const noteTookLine = lastShownRow?.kind === "compaction" && lastShownRow.id !== lastRowUnderLine.current;
-  const presenceShown = presenceLingers && (presenceVisible || !(replyTookLine || noteTookLine));
+  const presenceShown = presenceLingers && (presenceVisible || !(replyTookLine || (lastShownRow?.kind === "compaction" && lastShownRow.id !== lastRowUnderLine.current)));
   // grok keeps the status line's slot at the end of the conversation whether it shows or not, so it never moves a row
   const statusSlot = windowedMessages.length > 0 || busy;
   const announcement = useMemo((): TranscriptSnapshot => {
@@ -1394,7 +1369,6 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
         }
       />
 
-
       </GlassBar>
 
       <div
@@ -1529,8 +1503,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
         {/* grok says what went wrong, or a passing note, in one quiet line just above the message box; at the top it ran
             into the transcript's first time stamp */}
         <div className="pointer-events-auto"><ChatNotice notice={state.notice} /></div>
-        <div className="pointer-events-auto"><ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} /></div>
-        <div className="pointer-events-auto"><CompactBusyCard bot={bot} /></div>
+        <div className="pointer-events-auto"><ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} /><CompactBusyCard bot={bot} /></div>
         <div className="pointer-events-auto">{canWrite !== false && !trailing?.failures.length && !trailing?.notices.length && <ComposerSignInNotice bot={bot} />}</div>
         <div className="pointer-events-auto">{!trailing?.failures.length && <ScreenAccessNotice bot={bot} />}</div>
       </ComposerNoticeSlot>

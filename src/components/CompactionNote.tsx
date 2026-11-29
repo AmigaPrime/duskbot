@@ -27,6 +27,11 @@ export function freshStartsFirst<M extends Pick<Message, "id" | "compaction">>(m
   return out;
 }
 
+/** The person's own compaction note has landed for the turn under way: it takes the working line's place that frame. */
+export function personNoteLanded(message: Pick<Message, "kind" | "at" | "compaction"> | undefined, turnStartedAt: number | null | undefined): boolean {
+  return message?.kind === "compaction" && message.compaction?.by === "person" && message.at >= (turnStartedAt ?? Infinity);
+}
+
 export function CompactionNote({ message }: { message: Message }) {
   if (timeBasedFreshStart(message)) return <TranscriptNote text={t("chat.freshStart")} data-compaction-note="fresh" />;
   if (!compactionShown(message)) return null;
