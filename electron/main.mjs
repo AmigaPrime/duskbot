@@ -688,8 +688,7 @@ function companionLaunchOptions(hostedUrl = null) {
     hostedUrl,
     // Only an embedded server receives the private half; a dev server must not advertise the public key.
     secretPublicKey: app.isPackaged && serverProc ? phoneSecretIdentity?.publicKey ?? null : null,
-    log: slog,
-    report: (message) => { if (!appEnding()) accountErrors.capture(new Error(message)); },
+    log: slog, report: (message) => { if (!appEnding()) accountErrors.capture(new Error(message)); },
   };
 }
 
@@ -792,8 +791,7 @@ async function refreshDesktopCompanionTailscale() {
 setCompanionLifecycleListener(({ expected, pid, code, problem }) => {
   if (expected || appEnding()) return;
   slog(`owned companion exited unexpectedly pid=${pid ?? "unknown"} code=${code}`);
-  const { crash } = companionExit({ code, started: true, problem });
-  if (crash) { productEvents.action("crash", { kind: "utility", reason: "companion_exit", service: "companion", ...(exitWord(code) ? { exit: exitWord(code) } : {}) }); accountErrors.capture(new Error(crash)); }
+  const { crash } = companionExit({ code, started: true, problem }); if (crash) { productEvents.action("crash", { kind: "utility", reason: "companion_exit", service: "companion", ...(exitWord(code) ? { exit: exitWord(code) } : {}) }); accountErrors.capture(new Error(crash)); }
   companionDesiredThisLaunch = false;
   companionLaunchGeneration += 1;
   syncCompanionKeepAwake(false, false);
