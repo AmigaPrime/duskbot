@@ -13570,7 +13570,7 @@ const cloudComposio = createCloudComposioConnect({ dataDir: DATA_DIR, servers: (
   withToken: async (name, server) => { const spec = (await signedInMcp({ [name]: server }, mcpOAuth))[name]; return spec && "url" in spec ? spec : null; },
   startSignIn: (name, url) => mcpOAuth.start(name, url, undefined, "loopback", { remote: true, origin: CLOUD_HOME?.publicOrigin ?? null }) });
 const cloudAppsViaConnect = () => CLOUD_HOME && composio.connectionMode(cfg) === "unavailable";
-const connectorSync = createConnectorSync({ dataDir: DATA_DIR, config: () => cfg, mcpConfig, mcpOAuth,
+const connectorSync = createConnectorSync({ dataDir: DATA_DIR, config: () => cfg, mcpConfig, mcpOAuth, frozen: () => moveFreeze.frozen(),
   place: { id: ENVIRONMENT_ID, label: (process.env.DUSK_ENVIRONMENT_LABEL?.trim() || hostname()).slice(0, 120).trim() || "dusk bot" } });
 connectorSyncRef = connectorSync;
 ROUTES.push(createConnectorSyncRoutes({ sync: connectorSync,

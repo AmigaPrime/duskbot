@@ -5,8 +5,12 @@ export interface SyncSignIn { role: "holder" | "lent" | "needs-sign-in" | "none"
 export interface Listing {
   place: { id: string; label: string };
   servers: Array<{ name: string; url: string; enabled: boolean; addedAt: number; editedAt: number; settings: string; signIn: SyncSignIn }>;
+  /** Every server name taken there, those that do not follow the person among them. */
+  names: string[];
   removed: Record<string, number>;
   signedOut: Record<string, number>;
+  /** Its bots moved to another place: it takes no change. */
+  frozen?: true;
 }
 
 export interface PlaceWrites {

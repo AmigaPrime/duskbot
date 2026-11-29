@@ -61,6 +61,10 @@ export interface SyncServer {
 export interface SyncListing {
   place: { id: string; label: string };
   servers: SyncServer[];
+  /** Every server name taken here, those that do not follow the person among them. */
+  names: string[];
+  /** This place's bots moved to another place of the person's, and it takes no change until they come back. */
+  frozen?: true;
   removed: Record<string, number>;
   signedOut: Record<string, number>;
 }
@@ -88,6 +92,8 @@ export interface ConnectorSyncDeps {
   mcpConfig: Pick<McpConfig, "add" | "replace" | "remove" | "setEnabled" | "setApps">;
   mcpOAuth: Pick<McpOAuthManager, "syncRole" | "lend" | "borrow" | "keepAsLent" | "signOut" | "signInRecord" | "adopt">;
   place: { id: string; label: string };
+  /** True while this place's bots live at another place (move-freeze.ts): it refuses every change. */
+  frozen?(): boolean;
   now?(): number;
 }
 
@@ -136,7 +142,8 @@ export function createConnectorSync(deps: ConnectorSyncDeps) {
       servers.push({ name, url, enabled, addedAt: times.added[url]!, signIn, editedAt: times.edited[url] ?? 0, settings: settingsDigest(parsed.server) });
     }
     if (JSON.stringify(times) !== before) write(times);
-    return { place: deps.place, servers, removed: { ...times.removed }, signedOut: { ...times.signedOut } };
+    return { place: deps.place, servers, names: Object.keys(deps.config().mcpServers ?? {}).filter((name) => NAME.test(name)), removed: { ...times.removed }, signedOut: { ...times.signedOut },
+      ...(deps.frozen?.() ? { frozen: true as const } : {}) };
   }
 
   type Done = { ok: true; body: Record<string, unknown> } | { ok: false; status: number; error: string };

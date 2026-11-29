@@ -195,3 +195,18 @@ it("the private secrets routes answer only the person's own session on their own
   expect(JSON.stringify(listing)).not.toMatch(/fake-docs-/u);
   expect((await fx.handoff({ kind: "connector", op: "definition", name: "docs" } as never)).connector.server.headers.Authorization).toMatch(/^Bearer fake-docs-/u);
 }, hostTimeout(60_000));
+
+it("a computer whose bots moved to My Cloud is not written to, with nothing failing, until they come back", async () => {
+  expect((await fx.onCloud("POST", "/api/mcp/servers", { name: "memory", type: "http", url: `http://${host}/memory/mcp` })).status).toBe(201);
+  expect((await fx.local("POST", "/api/move/freeze", { cloud: fx.cloudBase })).body.frozen).toBe(true);
+  try {
+    expect((await listed(fx.local)).frozen).toBe(true);
+    const lines: string[] = [];
+    for (let pass = 0; pass < 3; pass++) expect((await syncConnectors(places(), { log: (line: string) => lines.push(line) })).failed).toEqual([]);
+    expect(lines).toEqual([]);
+    expect((await listed(fx.local)).servers.map((server: { name: string }) => server.name)).not.toContain("memory");
+  } finally {
+    expect((await fx.local("DELETE", "/api/move/freeze", {})).body.frozen).toBe(false);
+  }
+  expect((await syncConnectors(places())).added).toEqual([{ name: "memory", place: "This computer" }]);
+}, hostTimeout(60_000));
