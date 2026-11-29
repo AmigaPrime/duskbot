@@ -71,7 +71,7 @@ import { attachNotice, imagesAsFilesNotice, imagesThatFit, intakeFiles, uploadFa
 import { retryPlacedUpload, sendPlacedUpload } from "@/lib/placed-upload";
 import { cancelUpload } from "@/lib/upload-progress";
 import { goalCoordinatorForComposer, openTaskWorking, roomRouteForComposer } from "@/lib/group-routing";
-import { composerPlaceholder, pendingQuestion, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton, FollowUpKeyHint } from "./ComposerSendButton"; import { Icon } from "./Icon";
+import { composerPlaceholder, pendingQuestion, sendLabels, SIMPLE_COMPOSER, SIMPLE_CONTROL, slotColors } from "./composer-simple"; import { ComposerSendButton, ComposerStopButton, FollowUpKeyHint } from "./ComposerSendButton"; import { Icon } from "./Icon";
 import { PendingApprovalActions, PendingApprovalPanel, pendingApprovals } from "./PendingApproval";
 import { CallButton } from "./CallView";
 import { ApprovalChip, ComposerPlusMenu, GoalToggle } from "./ComposerPlusMenu";
@@ -603,6 +603,7 @@ export const Composer = memo(function Composer({
   // the composer never shows Stop (the owner's rule): only send and voice, even while the bot works
   const stopInSlot = false;
   const callShown = !filled;
+  const stopShown = stoppable && !locked && callShown && !recording && composerStopEnabled(state.config), stopForMic = stopShown && !(live && bot && !group);
   // with live calls off the mic takes the call's place: the one round button at rest
   const micInSlot = !live && callShown && !locked && !recording;
   // the round button's glyph pops in only when it swaps here (call, send, stop); a fresh composer, as on a chat
@@ -1158,7 +1159,8 @@ export const Composer = memo(function Composer({
         {/* the mic in the round button's place keeps the small control's place beside it, so Send or Discard takes
             that spot and nothing in the bar moves when the field fills, empties or starts listening */}
         {micInSlot && !stoppable && <span aria-hidden="true" data-mic-spacer="" className={cn("shrink-0", simpleDock ? "size-7" : "size-8")} />}
-        {!locked && (
+        {stopForMic && <ComposerStopButton onStop={interruptTurn} accent={micInSlot} inverse={singleRow && micInSlot} fill={slot.fill} ink={slot.ink} plain={singleRow && !micInSlot} compact={simpleDock} />}
+        {!locked && !stopForMic && (
           <button
             key={micPlace}
             ref={micButtonRef}
@@ -1188,12 +1190,8 @@ export const Composer = memo(function Composer({
               : simpleDock ? <Icon name="mic" variant="filled" size={16} className={micInSlot ? "composer-glyph" : undefined} /> : <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />}
           </button>
         )}
-        {live && callShown && bot && !group && (stoppable && !locked && composerStopEnabled(state.config)
-          ? <button type="button" onClick={interruptTurn} data-composer-stop="" aria-label={t("chat.stop")} title={t("chat.stopTurn")}
-              style={singleRow ? undefined : { backgroundColor: slot.fill, color: slot.ink }}
-              className={cn("flex shrink-0 items-center justify-center rounded-full", singleRow ? "size-8 text-ink-tertiary hover:text-ink" : "composer-press size-7 hover:brightness-[0.88]")}>
-              <span aria-hidden="true" className="composer-glyph block size-[10px] rounded-[2.5px] bg-current" />
-            </button>
+        {live && callShown && bot && !group && (stopShown
+          ? <ComposerStopButton onStop={interruptTurn} accent fill={slot.fill} ink={slot.ink} plain={singleRow} compact={!singleRow} />
           : <CallButton bot={bot} placement="composer" fill={singleRow ? undefined : slot.fill} ink={slot.ink} inverse={singleRow} live={liveCallEnabled()} />)}
         {filled && !locked && !phoneVoice && (
           <ComposerSendButton compact={simpleDock} waits={!held && busy && !steersNow && !phoneApp()} label={sendNames.label} title={sendNames.title} look={slot.button}

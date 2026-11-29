@@ -343,6 +343,25 @@ describe("a message sent while a one-to-one bot works", () => {
     }
   });
 
+  it("in advanced mode, in a room with no call button, Stop takes the mic's place while it works and gives it back after", () => {
+    fixture.config = { features: { skillAuthoring: false, advancedMode: true } };
+    try {
+      const stop = () => host.querySelector<HTMLButtonElement>("[data-composer-stop]");
+      const mic = () => host.querySelector("[data-voice-mic]");
+      render(createElement(Composer, { group: { ...room, busyBotId: "bot" }, members: [bot] }));
+      type(textarea(), "");
+      expect(stop()?.getAttribute("aria-label")).toBe("Stop");
+      expect(mic()).toBeNull();
+      flushSync(() => stop()!.click());
+      expect(fixture.dispatch.mock.calls.map(([action]) => action).at(-1)).toMatchObject({ type: "interruptGroup", groupId: room.id });
+      render(createElement(Composer, { group: room, members: [bot] }));
+      expect(stop()).toBeNull();
+      expect(mic()).not.toBeNull();
+    } finally {
+      fixture.config = undefined;
+    }
+  });
+
   it("follows the setting: Enter queues and Ctrl/⌘ steers once the person picks queue", () => {
     fixture.instances = [steers];
     setFollowUpDefault("queue");

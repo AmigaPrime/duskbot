@@ -49,8 +49,10 @@ ends, on every engine. Settings can swap the two.
 | Pi, Muse Code | the engine's own mid-turn input |
 | ACP engines (OpenCode, Gemini, Kimi, Qwen, Copilot, Cursor, Cline, Grok, Droid, Antigravity, Hermes) | no mid-turn input: the quick reply's `steer` stops the turn and carries on with the line; with no quick reply the line is shown at once, runs first after the turn, and person-first stops a tool call it has waited 60 s on |
 
-In advanced mode the composer's call button is Stop while a turn runs, and the
-call button again once it ends.
+In advanced mode (`features.advancedStopInComposer`, which follows advanced mode
+unless set) the composer's call button is Stop while a turn runs and the call
+button again once it ends; where there is no call button (live calls off, a
+room) Stop takes the mic's place the same way.
 
 ## Who writes the quick reply
 
