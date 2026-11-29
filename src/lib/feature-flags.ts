@@ -1,7 +1,7 @@
 import { t } from "./i18n";
 
 export interface FeatureFlagConfig {
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; advancedMode?: boolean; browser?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; quickUpdates?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; suggestions?: boolean };
+  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; advancedMode?: boolean; advancedStopInComposer?: boolean; browser?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; quickUpdates?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; suggestions?: boolean };
   browserEngine?: { kind: "engine" | "unavailable"; reason?: string; installable?: boolean; installing?: boolean; installError?: string };
 }
 
@@ -90,6 +90,11 @@ export function showToolCallsEnabled(config: FeatureFlagConfig | null | undefine
 /** Advanced mode: tool calls with their input and output, the turn's running summary and context summaries in the chat. */
 export function advancedModeEnabled(config: FeatureFlagConfig | null | undefined): boolean {
   return config?.features?.advancedMode === true;
+}
+
+/** While a turn runs the composer's call button is Stop; the server resolves it from advanced mode unless set on its own. */
+export function composerStopEnabled(config: FeatureFlagConfig | null | undefined): boolean {
+  return config?.features?.advancedStopInComposer ?? advancedModeEnabled(config);
 }
 
 export function claudeUserMcpEnabled(config: FeatureFlagConfig | null | undefined): boolean {

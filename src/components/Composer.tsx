@@ -94,10 +94,10 @@ import { useKeyGate } from "./ComposerKeyWarning"; import { applyTextEdit, markd
 import { useStopPress } from "@/lib/stop-turn";
 import { useThreadRefs } from "./ThreadRefs";
 import {
-  QueuedComposerMessages, ComposerStopTab,
+  QueuedComposerMessages,
   composerCanSteerQueuedMessages,
 } from "./ComposerQueuedMessages";
-import { liveCallEnabled, voiceCallsEnabled, skillAuthoringEnabled, showToolCallsEnabled } from "@/lib/feature-flags";
+import { liveCallEnabled, voiceCallsEnabled, skillAuthoringEnabled, composerStopEnabled } from "@/lib/feature-flags";
 import { mentionChoicesForQuery, mentionQueryAt } from "@/lib/mentions"; import { mentionPicksFor, restoreMentionPicks } from "@/lib/mention-picks";
 import { serializeThreadRefs, threadTokenFromPaste, threadTokenSpacing } from "@/lib/thread-refs";
 import {
@@ -981,7 +981,6 @@ export const Composer = memo(function Composer({
           uploadFile={uploadFile}
         />
         <NotesWaitingLine botId={group ? undefined : bot?.id} />
-        {stoppable && !locked && showToolCallsEnabled(state.config) && <ComposerStopTab onStop={interruptTurn} />}
         <QueuedComposerMessages
           items={queuedMessages}
           oneThreadPerBot={state.config?.cloudStarter === true}
@@ -1189,7 +1188,13 @@ export const Composer = memo(function Composer({
               : simpleDock ? <Icon name="mic" variant="filled" size={16} className={micInSlot ? "composer-glyph" : undefined} /> : <Mic size={16} strokeWidth={1.75} absoluteStrokeWidth className="[&_rect]:fill-current" />}
           </button>
         )}
-        {live && callShown && bot && !group && <CallButton bot={bot} placement="composer" fill={singleRow ? undefined : slot.fill} ink={slot.ink} inverse={singleRow} live={liveCallEnabled()} />}
+        {live && callShown && bot && !group && (stoppable && !locked && composerStopEnabled(state.config)
+          ? <button type="button" onClick={interruptTurn} data-composer-stop="" aria-label={t("chat.stop")} title={t("chat.stopTurn")}
+              style={singleRow ? undefined : { backgroundColor: slot.fill, color: slot.ink }}
+              className={cn("flex shrink-0 items-center justify-center rounded-full", singleRow ? "size-8 text-ink-tertiary hover:text-ink" : "composer-press size-7 hover:brightness-[0.88]")}>
+              <span aria-hidden="true" className="composer-glyph block size-[10px] rounded-[2.5px] bg-current" />
+            </button>
+          : <CallButton bot={bot} placement="composer" fill={singleRow ? undefined : slot.fill} ink={slot.ink} inverse={singleRow} live={liveCallEnabled()} />)}
         {filled && !locked && !phoneVoice && (
           <ComposerSendButton compact={simpleDock} waits={!held && busy && !steersNow && !phoneApp()} label={sendNames.label} title={sendNames.title} look={slot.button}
             disabled={(held && !singleRow) || attachmentPending || unsentUpload} onSend={(alternate) => { if (!held) send(followUpFor(alternate)); }} onChoose={send} holdAlternate={busy && !group && Boolean(bot) && (singleRow || phoneApp())}

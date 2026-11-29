@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { Clock, CornerDownRight, Pencil, Square, Trash2 } from "../icons";
+import { Clock, CornerDownRight, Pencil, Trash2 } from "../icons";
 
 import type { SteerQueueReason } from "../../shared/wire";
 import { t } from "@/lib/i18n";
@@ -159,19 +159,3 @@ export function QueuedComposerMessages({
   );
 }
 
-/** Advanced mode's Stop, on the composer's top edge where queued messages sit, above them when both show. */
-export function ComposerStopTab({ onStop }: { onStop: () => void }) {
-  return (
-    <div data-composer-stop-tab="" className="relative z-[1] mx-3 -mb-3 flex min-h-10 items-center rounded-t-2xl border-[0.5px] border-b-0 border-ink/10 bg-composer px-1.5 pb-3 pt-1.5">
-      <button
-        type="button"
-        onClick={onStop}
-        aria-label={t("chat.stopTurn")}
-        className="composer-press flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <Square size={10} fill="currentColor" aria-hidden="true" />
-        {t("chat.stop")}
-      </button>
-    </div>
-  );
-}

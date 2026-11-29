@@ -320,6 +320,29 @@ describe("a message sent while a one-to-one bot works", () => {
     }
   });
 
+  it("in advanced mode the call button is Stop while the bot works, and the call button again once it is done", () => {
+    fixture.config = { features: { skillAuthoring: false, advancedMode: true } };
+    try {
+      render(createElement(Composer, { bot: working }));
+      const stop = () => host.querySelector<HTMLButtonElement>("[data-composer-stop]");
+      expect(stop()?.getAttribute("aria-label")).toBe("Stop");
+      expect(host.querySelector("[data-call-button]")).toBeNull();
+      flushSync(() => stop()!.click());
+      expect(fixture.dispatch.mock.calls.map(([action]) => action).at(-1)).toMatchObject({ type: "interrupt", botId: working.id });
+      render(createElement(Composer, { bot }));
+      expect(stop()).toBeNull();
+      expect(host.querySelector("[data-call-button]")).not.toBeNull();
+      fixture.config = { features: { skillAuthoring: false, advancedMode: true, advancedStopInComposer: false } };
+      render(createElement(Composer, { bot: working }));
+      expect(stop()).toBeNull();
+      fixture.config = undefined;
+      render(createElement(Composer, { bot: working }));
+      expect(stop()).toBeNull();
+    } finally {
+      fixture.config = undefined;
+    }
+  });
+
   it("follows the setting: Enter queues and Ctrl/⌘ steers once the person picks queue", () => {
     fixture.instances = [steers];
     setFollowUpDefault("queue");

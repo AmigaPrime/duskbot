@@ -28,6 +28,7 @@ import { cacheUntilConfigChanges,
   threadEventLogRetentionDays,
   showToolCallsEnabled,
   advancedModeEnabled,
+  advancedStopInComposerEnabled,
   saveConfig,
   skillAuthoringEnabled,
   builtInBrowserEnabled,
@@ -657,6 +658,10 @@ describe("configuration boundaries", () => {
 
   it("shows tool steps only in advanced mode, which is off until switched on", () => {
     expect(advancedModeEnabled({})).toBe(false);
+    expect(advancedStopInComposerEnabled({})).toBe(false);
+    expect(advancedStopInComposerEnabled({ features: { advancedMode: true } })).toBe(true);
+    expect(advancedStopInComposerEnabled({ features: { advancedMode: true, advancedStopInComposer: false } })).toBe(false);
+    expect(advancedStopInComposerEnabled({ features: { advancedStopInComposer: true } })).toBe(true);
     expect(parseConfigPatch({ features: { advancedMode: true } })).toEqual({ features: { advancedMode: true } });
     expect(() => parseConfigPatch({ features: { advancedMode: "yes" } })).toThrow("features.advancedMode");
     expect(advancedModeEnabled({ features: { advancedMode: true } })).toBe(true);

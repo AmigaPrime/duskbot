@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
-  ComposerStopTab,
   QueuedComposerMessages,
   composerCanSteerQueuedMessages,
 } from "./ComposerQueuedMessages";
@@ -226,10 +225,3 @@ describe("the queued row's words", () => {
   });
 });
 
-describe("ComposerStopTab", () => {
-  it("is one named Stop button", () => {
-    const markup = renderToStaticMarkup(createElement(ComposerStopTab, { onStop: () => {} }));
-    expect(markup).toContain('aria-label="Stop this turn"');
-    expect(markup).toContain(">Stop</button>");
-  });
-});
