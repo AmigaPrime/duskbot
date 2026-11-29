@@ -1,5 +1,5 @@
 import { cn } from "@/lib/cn";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject, type TextareaHTMLAttributes } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ChangeEvent, type MouseEvent, type RefObject, type TextareaHTMLAttributes } from "react";
 import { openExternalLink } from "@/lib/app-links";
 import { type MentionPeer } from "@/lib/mentions";
 import { MentionText } from "./MentionText";
@@ -45,6 +45,21 @@ export function MentionTextarea({ inputRef, peers, everyone = false, wrapperClas
     if (input) keepDefaultValueInPlace(input);
   }, [inputRef]);
   useEffect(() => setHoverStart(null), [props.value]);
+  const shown = useRef({ value: props.value, onChange: props.onChange });
+  shown.current = { value: props.value, onChange: props.onChange };
+  useEffect(() => {
+    const input = inputRef.current;
+    if (!input) return;
+    // React 19 reads an input event after a write through the field's value setter (a dictation app, an extension) as
+    // no change, so the text sat unseen under the mirror; on the document, this runs after React has taken in the rest.
+    const catchUp = (event: Event) => {
+      const { value, onChange } = shown.current;
+      if (event.target === input && input.value !== String(value ?? "")) onChange?.({ target: input, currentTarget: input } as ChangeEvent<HTMLTextAreaElement>);
+    };
+    const doc = input.ownerDocument;
+    doc.addEventListener("input", catchUp);
+    return () => doc.removeEventListener("input", catchUp);
+  }, [inputRef]);
   const sync = useCallback(() => {
     const input = inputRef.current;
     const mirror = mirrorRef.current;
