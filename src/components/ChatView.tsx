@@ -79,7 +79,7 @@ import { followSentTurn, sentTurn, useSentTurn } from "@/state/sent-turn";
 import { waitsForNetwork } from "@/state/network-wait";
 import { useOffline } from "@/mobile/network";
 import { forgetLateRow, isLateRow, isSettledRow, noteLateRow, noteSettledRow, useStopPress, type StopPress } from "@/lib/stop-turn";
-import { canCancelLiveTool, sendCancelTool } from "@/lib/cancel-tool";
+import { sendCancelTool } from "@/lib/cancel-tool";
 import { friendlyError } from "@/lib/plain-error";
 import { shownReplyText } from "@/state/live-reply";
 import { ChatMarkdown } from "./ChatMarkdown";
@@ -98,7 +98,6 @@ import { optionsCardRow, settledCardGoes } from "./OptionsCardRow";
 import { MessageBoundary } from "./MessageBoundary";
 import { RichMessageRow, UserLineNote, richRowKind } from "./RichMessageRow"; import { SetupOffer } from "./SetupOffer";
 import { Composer } from "./Composer"; import { ComposerSignInNotice } from "./ComposerSignInNotice"; import { FailedReplyCard, FoldedNoticesContext, foldedNoticeIds, useTrailingRows } from "./FailedReplyCard";
-export { statusMarkFor } from "./status-mark";
 import { CARD_ACTION, ChatErrorBanner, ChatErrorCard, ChatNotice } from "./ChatErrorBanner";
 import { ThreadContextWarning } from "./ContextWarning"; import { CompactionNote, compactionShown, freshStartsFirst, personNoteLanded } from "./CompactionNote"; import { CompactBusyCard } from "./CompactBusyCard"; import { useGreetingPending } from "@/lib/greeting-pending"; import { stoppedTail } from "@/lib/stop-tail"; import { isAutoSummaryRow } from "@/lib/auto-summary";
 import { UsageAlert, useLimitResetContinue } from "./EngineUsage";
@@ -181,6 +180,8 @@ interface ChatRows {
   dispatch: Dispatch<Action>;
   conversational: boolean; simple?: boolean; canReact: boolean;
   openedAt: number;
+  /** Stops one running call of this chat's turn; absent when its engine cannot. */
+  cancelTool?: (itemId: string) => void;
 }
 
 const ChatRowsContext = createContext<ChatRows | null>(null);
@@ -637,20 +638,14 @@ function PeerLabel({ peer }: { peer: PeerLine }) {
 }
 
 const ActivityChip = memo(function ActivityChip({ message, place = "auto" }: { message: Message; place?: EffectivePlace }) {
-  const { bots, botId, dispatch, threadId } = useChatRows(), liveTools = use(LiveToolsContext);
-  const { state } = useStore();
+  const { bots, dispatch, threadId, cancelTool } = useChatRows(), liveTools = use(LiveToolsContext);
   const tool = message.tool;
   if (!tool) return null;
   if (message.threadRef) return <ThreadChip message={message} />; if (message.relay) return <TeammateChip message={message} />;
   const comm = message.comm;
   if (comm) return <RoomHandoffChip message={message} comm={comm} bots={bots} dispatch={dispatch} />;
-  const live = liveTools.has(message.id);
-  const bot = bots.find((entry) => entry.id === botId);
-  const instance = state.instances.find((entry) => entry.instanceId === bot?.modelSelection.instanceId);
-  const onCancel = canCancelLiveTool(live, tool.itemId, instance?.capabilities)
-    ? () => sendCancelTool(api, { botId, threadId, itemId: tool.itemId! }, (error) => dispatch({ type: "error", message: friendlyError(error) }))
-    : undefined;
-  return <ToolActivity tool={tool} live={live} place={toolPlace(tool.name, place)} source={{ threadId, messageId: message.id }} onCancel={onCancel} />;
+  const live = liveTools.has(message.id), itemId = tool.itemId;
+  return <ToolActivity tool={tool} live={live} place={toolPlace(tool.name, place)} source={{ threadId, messageId: message.id }} onCancel={live && itemId && cancelTool ? () => cancelTool(itemId) : undefined} />;
 });
 
 const RoomHandoffChip = ({ message, comm, bots, dispatch }: { message: Message; comm: NonNullable<Message["comm"]>; bots: readonly Bot[]; dispatch: Dispatch<Action> }) => { const store = useStoreRef(); return <HandoffChip message={message} bots={bots} title={t("chat.openConversationWith", { name: comm.withName })} onClick={() => openRoomThread(dispatch, comm, store.state().groups)} />; };
@@ -832,7 +827,7 @@ const MessagesList = memo(function MessagesList({
   /** The bubble the working line hangs under: its bottom corner pinches as if another bubble followed, as grok's does. */
   seamId?: string | null;
 }) {
-  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle } = useChatRows(), busy = use(ChatBusyContext);
+  const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle, cancelTool } = useChatRows(), busy = use(ChatBusyContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages, { advanced: showToolCalls }), [messages, locale, showToolCalls]);
   const { traces, sources } = useMemo(() => turnExtras(messages), [messages]);
@@ -892,7 +887,7 @@ const MessagesList = memo(function MessagesList({
               {dividerRow}
               {stamp}
               {item.kind === "turn"
-                ? <AdvancedTurn turnId={item.turnId} messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={traces.get(item.turnId)} />
+                ? <AdvancedTurn turnId={item.turnId} messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={traces.get(item.turnId)} cancelTool={cancelTool} />
                 : <ActivityRun messages={item.messages} forceOpen={forceOpen}>{steps}</ActivityRun>}
             </div>
           );
@@ -1096,9 +1091,13 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
   const hasMore = Boolean(bot.hasMore);
   const reactor = useReactor();
   const speakerViewer = state.config?.team && reactor !== "user" ? reactor : null;
+  const cancels = state.instances.find((i) => i.instanceId === bot.modelSelection.instanceId)?.capabilities?.cancelActiveTool === true;
+  const cancelTool = useMemo(() => cancels && canWrite !== false
+    ? (itemId: string) => sendCancelTool(api, { botId: bot.id, threadId: bot.threadId, itemId }, (error) => dispatch({ type: "error", message: friendlyError(error) }))
+    : undefined, [cancels, canWrite, bot.id, bot.threadId, dispatch]);
   const rows = useMemo<ChatRows>(
-    () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, voiceId: bot.voice, tts, localVoice, hasMore, bots, mentionPeers, mentionPerson: { profileName: state.config?.profile?.name }, focus, showToolCalls, locale, dispatch, bubbleStyle, conversational: isConversational(bot.replyStyle), canReact: canWrite !== false, openedAt, speakerViewer }),
-    [bot.id, bot.threadId, bot.name, bot.color, bot.voice, tts, localVoice, hasMore, bots, mentionPeers, state.config?.profile?.name, focus, showToolCalls, locale, dispatch, bubbleStyle, bot.replyStyle, canWrite, openedAt, speakerViewer],
+    () => ({ botId: bot.id, threadId: bot.threadId, botName: bot.name, botColor: bot.color, voiceId: bot.voice, tts, localVoice, hasMore, bots, mentionPeers, mentionPerson: { profileName: state.config?.profile?.name }, focus, showToolCalls, locale, dispatch, bubbleStyle, conversational: isConversational(bot.replyStyle), canReact: canWrite !== false, openedAt, speakerViewer, cancelTool }),
+    [bot.id, bot.threadId, bot.name, bot.color, bot.voice, tts, localVoice, hasMore, bots, mentionPeers, state.config?.profile?.name, focus, showToolCalls, locale, dispatch, bubbleStyle, bot.replyStyle, canWrite, openedAt, speakerViewer, cancelTool],
   );
   const currentTask = bot.tasks?.find((task) => task.threadId === bot.threadId), place = effectivePlace(bot, currentTask), team = state.config?.team, privateChat = Boolean(team) && currentTask?.private === true, ownHelper = Boolean(team) && !privateChat && Boolean(bot.defaultBot?.person), sharedChat = Boolean(team) && !privateChat && !ownHelper;
 

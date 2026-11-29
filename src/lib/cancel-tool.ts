@@ -1,5 +1,3 @@
-// One Stop-this-tool press: aborts only the named in-flight tool of the live turn so the model
-// hears the cancel and can recover. The turn itself keeps running (unlike sendStop / interrupt).
 import { liveTurnId } from "@/lib/stop-turn";
 
 export const CANCEL_TOOL_REPEAT_MS = 1_000;
@@ -22,6 +20,7 @@ export function canCancelLiveTool(
   return live && Boolean(itemId) && capabilities?.cancelActiveTool === true;
 }
 
+/** Stops the named running call of the live turn; the turn goes on and the model reads that it was stopped. */
 export function sendCancelTool(api: Api, request: CancelToolRequest, showError: (error: unknown) => void): void {
   const key = `${request.threadId}:${request.itemId}`;
   const now = Date.now();

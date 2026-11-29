@@ -27,7 +27,7 @@ function useElapsed(since: number, on: boolean): number {
 
 /** A turn's tool calls behind one line: "Working for 42s" and what it is doing while it runs, "Worked for 2m 13s" and
  * what it came to once it ends. Open while it runs, folded once it ends unless the person opened it. */
-export function AdvancedTurn({ turnId, messages, label, startedAt, unended = false, threadId, forceOpen = false, trace }: {
+export function AdvancedTurn({ turnId, messages, label, startedAt, unended = false, threadId, forceOpen = false, trace, cancelTool }: {
   turnId: string;
   messages: Message[];
   label: string;
@@ -37,6 +37,8 @@ export function AdvancedTurn({ turnId, messages, label, startedAt, unended = fal
   forceOpen?: boolean;
   /** The finished turn's usage trace, opened from the line. */
   trace?: { id: string; at: number };
+  /** Stops one running call by its item id; absent when the engine cannot. */
+  cancelTool?: (itemId: string) => void;
 }) {
   const liveIds = use(LiveToolsContext);
   const busy = use(ChatBusyContext);
@@ -81,7 +83,7 @@ export function AdvancedTurn({ turnId, messages, label, startedAt, unended = fal
       {now && <p dir="auto" className="adv-turn-now-line">{now}</p>}
       <Collapse open={open} id={id} className="adv-steps">
         {groups.map((group) => (
-          <StepGroupRow key={group.kind === "explore" ? group.id : group.message.id} group={group} threadId={threadId}
+          <StepGroupRow key={group.kind === "explore" ? group.id : group.message.id} group={group} threadId={threadId} cancelTool={live ? cancelTool : undefined}
             liveTail={group.kind === "call" && group.view.kind === "command" && group.view.state === "running" ? tail : undefined} />
         ))}
         {trace && !live && <button type="button" className="adv-trace adv-trace-foot" onClick={() => setTracing(true)}>{t("advanced.viewTrace")}</button>}
@@ -127,12 +129,14 @@ function useFoldOutOfSight(section: RefObject<HTMLElement | null>, live: boolean
   return { kept, quiet };
 }
 
-function StepGroupRow({ group, threadId, liveTail }: { group: StepGroup; threadId: string; liveTail?: readonly string[] }) {
+function StepGroupRow({ group, threadId, liveTail, cancelTool }: { group: StepGroup; threadId: string; liveTail?: readonly string[]; cancelTool?: (itemId: string) => void }) {
   if (group.kind === "note") return <div data-mid={group.message.id} className="contents"><p dir="auto" className="adv-note">{group.message.text}</p></div>;
   if (group.kind === "explore") return <ExploreGroup items={group.items} threadId={threadId} />;
+  const itemId = group.message.tool?.itemId;
   return (
     <div data-mid={group.message.id} className="contents">
-      <ToolCallRow view={group.view} source={{ threadId, messageId: group.message.id }} clipped={group.message.tool?.clipped} liveTail={liveTail} />
+      <ToolCallRow view={group.view} source={{ threadId, messageId: group.message.id }} clipped={group.message.tool?.clipped} liveTail={liveTail}
+        onCancel={itemId && cancelTool ? () => cancelTool(itemId) : undefined} />
     </div>
   );
 }

@@ -2,11 +2,12 @@ import type { LocaleKey } from "@/locales";
 import type { Message } from "@/state/store";
 import { t } from "@/lib/i18n";
 import { toolStepLabel } from "@/lib/tool-step-label";
+import { isCancelledToolOutput } from "../../shared/tool-cancel";
 
 type Tool = NonNullable<Message["tool"]>;
 
 export type CallKind = "command" | "read" | "edit" | "write" | "delete" | "search" | "list" | "web" | "fetch" | "browser" | "screen" | "plan" | "agent" | "think" | "memory" | "tool";
-export type CallState = "running" | "done" | "failed" | "unknown";
+export type CallState = "running" | "done" | "failed" | "stopped" | "unknown";
 export type BrowserAction = "navigate" | "click" | "type" | "press" | "screenshot" | "read" | "wait" | "tab" | "script" | "other";
 
 export interface WebSource { url: string; title?: string; host: string }
@@ -164,7 +165,8 @@ const BROWSER_VERBS: Record<BrowserAction, [LocaleKey, LocaleKey]> = {
 
 const tense = (keys: [LocaleKey, LocaleKey], state: CallState) => t(keys[state === "running" ? 0 : 1]);
 
-export function callState(tool: Pick<Tool, "ok">, live: boolean): CallState {
+export function callState(tool: Pick<Tool, "ok" | "output">, live: boolean): CallState {
+  if (isCancelledToolOutput(tool.ok, tool.output)) return "stopped";
   return tool.ok === undefined ? (live ? "running" : "unknown") : tool.ok ? "done" : "failed";
 }
 
