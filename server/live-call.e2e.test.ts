@@ -548,6 +548,7 @@ posixOnly("Live call e2e", () => {
       return sse.until((frame) => frame.kind === "message" && frame.threadId === bot.threadId && frame.message?.kind === "call", 10_000);
     };
     try {
+      await setGeneratedTitles(false);
       const first = await askAndHangUp(quiet);
       expect(first.message.call.title).toBeUndefined();
 

@@ -96,7 +96,7 @@ export function claudeUserSkillsEnabled(config: FeatureFlagConfig | null | undef
 }
 
 export function llmThreadTitlesEnabled(config: FeatureFlagConfig | null | undefined): boolean {
-  return config?.features?.llmThreadTitles === true;
+  return config?.features?.llmThreadTitles !== false;
 }
 
 export function quickUpdatesEnabled(config: FeatureFlagConfig | null | undefined): boolean {

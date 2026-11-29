@@ -75,8 +75,8 @@ describe("experimental feature flags", () => {
   });
 
   it("offers Regenerate title only while the server has generated titles on", () => {
-    expect(llmThreadTitlesEnabled(null)).toBe(false);
-    expect(llmThreadTitlesEnabled({ features: {} })).toBe(false);
+    expect(llmThreadTitlesEnabled(null)).toBe(true);
+    expect(llmThreadTitlesEnabled({ features: {} })).toBe(true);
     expect(llmThreadTitlesEnabled({ features: { llmThreadTitles: false } })).toBe(false);
     expect(llmThreadTitlesEnabled({ features: { llmThreadTitles: true } })).toBe(true);
   });
