@@ -20,13 +20,15 @@ never answers an approval or question card: sender numbers can be spoofed.
 # terminal 1: fake Twilio (prints its origin and the fake keys)
 node --experimental-strip-types -e 'import("./server/testing/fake-twilio.ts").then(async ({ startFakeTwilio }) => { const f = await startFakeTwilio({ accountSid: "AC" + "a".repeat(32), authToken: "b".repeat(32), phoneNumber: "+15550001111" }); console.log(f.origin); setInterval(() => {}, 1 << 30); })'
 # terminal 2: the fixture, pointed at it
+DUSK_SAVED_SECRETS_KEY_FILE=/tmp/sms-fixture.key \
 DUSK_TWILIO_API_URL=http://127.0.0.1:PORT DUSK_WEBHOOK_PUBLIC_URL=https://sms-fixture.invalid \
   node --experimental-strip-types scripts/control-dusk.ts launch
 ```
 
 The launcher passes `DUSK_TWILIO_API_URL` only as a loopback
 `http://127.0.0.1:PORT` and `DUSK_WEBHOOK_PUBLIC_URL` only on the reserved
-`.invalid` domain, so a test token never reaches Twilio. The server itself
+`.invalid` domain, so a test token never reaches Twilio. Chat-app tokens need the Vault key, so
+pass `DUSK_SAVED_SECRETS_KEY_FILE` at an absolute path outside the data folder. The server itself
 ignores any other `DUSK_TWILIO_API_URL`.
 
 Connect over the owner API (`PUT /api/bots/BOT/messengers/sms` with
