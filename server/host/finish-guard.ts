@@ -87,7 +87,7 @@ export function planSignature(plan: PlanSteps): string {
 const endsOnQuestion = (text: string) => /\?\s*[)"'”]?\s*$/.test(text.trim());
 
 /** Why a finished turn should carry on, or null. */
-export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string> }): FinishReason | null {
+export function finishReason(turn: { text: string; tools: number; plan: PlanSteps | null; toolsAfterText?: number; scheduled?: boolean; effectful?: number; gated?: readonly string[]; unread?: string | null; asks?: readonly string[]; evidence?: ReadonlySet<string>; made?: boolean }): FinishReason | null {
   if (!turn.text.trim()) return null;
   // a tool run after the last words (a choice card, a file, the very step it named) answers them
   const lastWords = !turn.toolsAfterText;
@@ -101,8 +101,9 @@ export function finishReason(turn: { text: string; tools: number; plan: PlanStep
   const items = turn.effectful && !turn.gated?.includes("checklist") ? openChecklist(turn.text) : null;
   if (items) return { kind: "checklist", items };
   if (turn.tools === 0 && AGREED.test(turn.text)) return { kind: "ack" };
-  if (lastWords && announcesStep(turn.text)) return { kind: "next" };
-  if (turn.unread && !turn.gated?.includes("unconfirmed_write") && claimsDone(turn.text)) return { kind: "unread", tool: turn.unread };
+  const delivered = !!turn.made && lastWords && claimsDone(turn.text);
+  if (lastWords && !delivered && announcesStep(turn.text)) return { kind: "next" };
+  if (turn.unread && !delivered && !turn.gated?.includes("unconfirmed_write") && claimsDone(turn.text)) return { kind: "unread", tool: turn.unread };
   if (turn.asks?.length && !turn.gated?.includes("open_items")) return { kind: "asks", items: [...turn.asks] };
   return null;
 }
