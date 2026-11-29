@@ -150,7 +150,7 @@ const { MIN_BOUNDS, normalizeUnreadCount, resolveWindowState } = require("./wind
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // vite binds IPv4; a bare "localhost" can resolve to ::1.
 const DEV_URL = process.env.ELECTRON_START_URL ?? "http://127.0.0.1:5199";
-let SERVER_PORT = 8799;
+let SERVER_PORT = !app.isPackaged && /^\d{2,5}$/.test(process.env.DUSK_PORT ?? "") ? Number(process.env.DUSK_PORT) : 8799; // dev: the DUSK_PORT server, never whatever holds 8799 (the installed app's)
 /** Origins the window was sent to besides the saved places (a team's Cloud, a Cloud being connected). */
 const visitedPlaces = new Set();
 // DUSK_REMOTE_UI=server: every place shows its server's own page again
