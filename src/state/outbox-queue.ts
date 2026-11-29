@@ -41,7 +41,6 @@ export function createOutbox(prefs: OutboxPrefs, key: string, now: () => number 
 
   const fresh = (entry: Entry) => now() - entry.at < OUTBOX_MAX_AGE_MS;
   function persist() {
-    // wait for the saved list before any write so a hold/release during load cannot replace it
     writing = writing.then(async () => {
       await loaded;
       if (entries.length) await prefs.set(key, JSON.stringify(entries));
