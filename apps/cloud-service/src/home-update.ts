@@ -7,7 +7,7 @@
 // before (`omb-home rollback`, never below the floor). The home itself tells its owner, in one line. A managed home also
 // waits while its person is on it (PERSON_HOLDS): an install restarts the home and reloads their window.
 import { readFileSync, statSync } from "node:fs";
-import { acceptPolicy, forgive, freshUpdateRecord, idleForUpdate, refusal, review, rolledBack, sawRun, selfTested, settle, startTrial, TRIAL_MS, type Release, type UpdatePolicy, type UpdateRecord, type Verdict } from "../../../shared/update-guard.ts";
+import { acceptPolicy, compareVersions, forgive, freshUpdateRecord, idleForUpdate, refusal, review, rolledBack, sawRun, selfTested, settle, startTrial, TRIAL_MS, type Release, type UpdatePolicy, type UpdateRecord, type Verdict } from "../../../shared/update-guard.ts";
 import { RetryableCloudError } from "../../dashboard/server/clouds/http.ts";
 import type { HomeClient, StoredCloud } from "../../dashboard/server/clouds/types.ts";
 import type { Audit } from "./audit.ts";
@@ -289,6 +289,21 @@ export function createHomeUpdates(deps: HomeUpdateDeps) {
     deps.save(c);
     return { ended: version };
   }
-  return { step, endTrial, asideRelay, state: (c: StoredCloud) => c.managed?.update ?? null };
+  /** the package a new machine's setup installs: the newest release offered to this cloud that verifies and the signed
+   *  policy allows, else null for the one the service started with. a home set up on the start package waited for its
+   *  update while its person was on it, so new clouds spent their first hours on a release weeks old (2026-11-28) */
+  function setupRelease(c: StoredCloud): HomeRelease | null {
+    const policy = deps.policy(), record = freshUpdateRecord(null);
+    if (policy) acceptPolicy(record, policy);
+    let best: { pkg: HomeRelease; version: string } | null = null;
+    for (const pkg of deps.releases()) {
+      if (!pkg || !offeredTo(pkg, c.id)) continue;
+      const version = versionOf(pkg);
+      if (!version || refusal(record, { version, sha256: pkg.sha256 })) continue;
+      if (!best || compareVersions(version, best.version) > 0) best = { pkg, version };
+    }
+    return best?.pkg ?? null;
+  }
+  return { step, endTrial, asideRelay, setupRelease, state: (c: StoredCloud) => c.managed?.update ?? null };
 }
 export type HomeUpdates = ReturnType<typeof createHomeUpdates>;

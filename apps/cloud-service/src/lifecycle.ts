@@ -540,15 +540,22 @@ export function createLifecycle(deps: LifecycleDeps) {
       const s = await provider.machine(c.serverId);
       if (!s || s.state !== "running" || (s.setup !== "done" && s.setup !== null && s.setup !== "failed")) return wait(c, 5_000);
       if (s.setup === "failed") return setupFailed(c);
-      const pkg = settings.package;
       // a machine made from an archive's snapshot is the set-up home already, on the release it last ran (newer than the
       // setup package as a rule, which its omb-home refuses as older): nothing to install, home updates carry it on
       if (b.restoreSnapshot) { b.installed = b.update?.guard.current?.sha256 ?? null; deps.save(c); }
-      else if (pkg && b.installed !== pkg.sha256) {
-        if (pkg.file) await provider.upload(c.serverId, image.packagePath, readFileSync(pkg.file));
-        const done = await provider.run(c.serverId, image.installCommand(pkg.sha256, pkg.url, pkg.signature), 600);
-        if (!done.ok || !done.stdout.includes("installed")) throw new RetryableCloudError("Cloud package install failed.");
-        b.installed = pkg.sha256; deps.save(c);
+      else if (!b.installed) {
+        // the newest release this cloud is offered, so the person starts on it; the start package when that one won't install
+        const newest = deps.updates?.setupRelease(c) ?? null;
+        const tries = [newest, settings.package].filter((pkg, i, all): pkg is NonNullable<typeof pkg> => !!pkg && all.findIndex(other => other?.sha256 === pkg.sha256) === i);
+        let installed: string | null = null;
+        for (const pkg of tries) {
+          if (pkg.file) await provider.upload(c.serverId, image.packagePath, readFileSync(pkg.file));
+          const done = await provider.run(c.serverId, image.installCommand(pkg.sha256, pkg.url, pkg.signature), 600);
+          if (done.ok && done.stdout.includes("installed")) { installed = pkg.sha256; break; }
+          log(c, "setup_install_failed", "reconciler", pkg === newest && tries.length > 1 ? "newest" : "start_package");
+        }
+        if (tries.length && !installed) throw new RetryableCloudError("Cloud package install failed.");
+        if (installed) { b.installed = installed; deps.save(c); }
       }
       if (b.restoreFrom) {
         if (!(await restored(c, b.restoreFrom))) return restoreFailed(c);
