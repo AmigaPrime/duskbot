@@ -22,7 +22,7 @@ import { argumentOutline, repairToolArguments } from "../tool-argument-repair.ts
 import { fitToolList } from "../mcp-tool-schema.ts";
 import { listsComputerTool } from "../computer-tool-list.ts";
 import { capToolList, shareToolBudget, toolLimitFromEnv } from "../tool-count-limit.ts";
-import { harnessMcpRequest, parseHarnessMcpKind } from "../harness-mcp-request.ts";
+import { harnessMcpRequest, parseHarnessMcpKind } from "../harness-mcp-request.ts"; import { DEVICE_TOOL_TIMEOUT_SECONDS } from "../harness-budget.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { HOST_SHELL_SERVER } from "../host-shell-mcp.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
@@ -91,6 +91,9 @@ function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 function aborted(): Error { return new Error("MCP operation cancelled"); }
+function isCancelled(error: unknown): boolean {
+  return error instanceof Error && error.message === "MCP operation cancelled";
+}
 class McpRequestRefused extends Error {}
 
 // The server's own error text never reaches the model: it may hold a credential.
@@ -251,7 +254,7 @@ export class ChatMcpClient extends McpPeer {
   }
 
   async call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal = false): Promise<unknown> {
-    if (signal.aborted) { await this.close(); throw aborted(); }
+    if (signal.aborted) throw aborted();
     if (this.closed) throw new Error("MCP session closed");
     const id = this.nextId++;
     try {
@@ -275,7 +278,7 @@ export class ChatMcpClient extends McpPeer {
         catch { finish(new Error("MCP request could not be sent")); }
       });
     } catch (error) {
-      if (!(keepOnRefusal && error instanceof McpRequestRefused)) await this.close();
+      if (!isCancelled(error) && !(keepOnRefusal && error instanceof McpRequestRefused)) await this.close();
       throw error;
     }
   }
@@ -334,7 +337,7 @@ export class InProcessMcpClient extends McpPeer {
   }
 
   async call(method: string, params: unknown, signal: AbortSignal, timeout: number, keepOnRefusal = false): Promise<unknown> {
-    if (signal.aborted) { await this.close(); throw aborted(); }
+    if (signal.aborted) throw aborted();
     if (this.closed) throw new Error("MCP session closed");
     const id = this.nextId++;
     try {
@@ -360,7 +363,7 @@ export class InProcessMcpClient extends McpPeer {
       if (!("result" in reply)) throw new Error("MCP response has no result");
       return reply.result;
     } catch (error) {
-      if (!(keepOnRefusal && error instanceof McpRequestRefused)) await this.close();
+      if (!isCancelled(error) && !(keepOnRefusal && error instanceof McpRequestRefused)) await this.close();
       throw error;
     }
   }
@@ -769,7 +772,9 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   const run = async (tool: RegisteredTool, args: Record<string, unknown>, callSignal: AbortSignal): Promise<ChatToolResult> => {
     if (stoppedServers.has(tool.server)) return { ok: false, text: serverStoppedEarlier(tool.server) };
     try {
-      const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), callTimeoutMs, true);
+      // a device call may wait on the person's card and then run a long Mac job: never cut it off before its own budget
+      const limit = tool.server === "device" ? Math.max(callTimeoutMs, DEVICE_TOOL_TIMEOUT_SECONDS * 1000) : callTimeoutMs;
+      const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), limit, true);
       if (signal.aborted || callSignal.aborted) throw aborted();
       if (!object(result) || !Array.isArray(result.content) || (result.isError !== undefined && typeof result.isError !== "boolean")) throw new Error("MCP tool returned an invalid result; execution outcome may be uncertain");
       observers.get(tool.server)?.returned({ name: tool.name, arguments: args }, result);
@@ -787,7 +792,8 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
       return { text: await savedOrBounded(parts.join("\n") || (images.length ? "Screenshot captured." : "(empty result)"), chatToolName(tool.server, tool.name), resultFolder, scrub), ok: result.isError !== true && unsupported === 0,
         ...(images.length ? { images } : {}) };
     } catch (error) {
-      if (signal.aborted || callSignal.aborted || closed) {
+      if (callSignal.aborted && !signal.aborted && !closed) throw aborted();
+      if (signal.aborted || closed) {
         await close();
         throw new ChatToolSessionError(error instanceof Error ? error.message : "MCP transport failed; execution outcome may be uncertain", { cause: error });
       }
@@ -815,7 +821,8 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
     },
     async execute(calledName, calledArgs, callSignal) {
       validate(calledName, calledArgs);
-      if (callSignal.aborted) { await close(); throw aborted(); }
+      if (signal.aborted) { await close(); throw aborted(); }
+      if (callSignal.aborted) throw aborted();
       const { name, args } = onShell(calledName, calledArgs);
       if (name !== calledName) {
         const result = await run(registered.get(name)!, args, callSignal);

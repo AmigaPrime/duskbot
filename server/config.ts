@@ -5,6 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
+import { advancedFeatureOn } from "../shared/advanced-features.ts"; export { advancedStatus } from "../shared/advanced-features.ts";
 import { normalizeImageGenerationUrl, type ImageGenerationConfig } from "../shared/image-generation.ts";
 import { botAvatarUrlSchema } from "../shared/bot-avatar.ts"; import { isProfileEmail, PROFILE_EMAIL_MAX, PROFILE_NAME_MAX } from "../shared/person-profile.ts";
 import type { SyncedAccountFace } from "../shared/user-avatar.ts"; import { TALKING_STYLES, type TalkingStyle } from "../shared/talking-style.ts";
@@ -223,8 +224,13 @@ const featureConfigSchema = z.object({
   skillReview: z.boolean().optional(),
   /** Tool steps in one conversation between automatic reviews. */
   skillReviewSteps: z.number().int().min(3).max(100).optional(),
-  /** Show each tool run in the transcript. Off unless explicitly enabled. */
+  /** Ignored: chat shows no tool steps outside advanced mode. */
   showToolCalls: z.boolean().optional(),
+  /** Settings > Advanced's top switch; each piece below is true, false, or unset to follow it (shared/advanced-features.ts). */
+  advancedMode: z.boolean().optional(),
+  advancedSteps: z.boolean().optional(), advancedContext: z.boolean().optional(), advancedCompactions: z.boolean().optional(), replySources: z.boolean().optional(),
+  advancedStopStep: z.boolean().optional(), advancedStopInComposer: z.boolean().optional(), advancedTrace: z.boolean().optional(),
+  advancedModelName: z.boolean().optional(), advancedTurnUsage: z.boolean().optional(), advancedTurnTiming: z.boolean().optional(),
   /** Built-in browser. On unless false; each bot also has its own switch. */
   browser: z.boolean().optional(),
   claudeUserMcp: z.boolean().optional(), // Claude bots also load this machine's Claude Code MCP servers. Off unless true: tools cost tokens.
@@ -489,7 +495,7 @@ export interface AppConfig extends HelperConfig {
   context?: { rebuildBytes?: number; compactAt?: number; autoCompact?: boolean; idleCompactHours?: number; roomCompactAt?: number; roomSessions?: boolean; replayToolHistory?: boolean };
   memory?: { captureQuietMs?: number; tidyHour?: number };
   localVm?: { mode?: "shared" | "per-bot" | "pool"; maxInstances?: number; idleTimeoutMinutes?: number; preserveInstalledApps?: boolean };
-  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; browser?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; quickUpdates?: boolean; smartSetupChoices?: boolean; autoRecall?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; parallelRoomJobs?: boolean; acpPlanLines?: boolean; agentsToolBridge?: boolean; suggestions?: boolean; suggestionsPerDay?: number };
+  features?: { skillAuthoring?: boolean; skillReview?: boolean; skillReviewSteps?: number; showToolCalls?: boolean; advancedMode?: boolean; advancedSteps?: boolean; advancedContext?: boolean; advancedCompactions?: boolean; replySources?: boolean; advancedStopStep?: boolean; advancedStopInComposer?: boolean; advancedTrace?: boolean; advancedModelName?: boolean; advancedTurnUsage?: boolean; advancedTurnTiming?: boolean; browser?: boolean; claudeUserMcp?: boolean; claudeUserSkills?: boolean; llmThreadTitles?: boolean; quickUpdates?: boolean; smartSetupChoices?: boolean; autoRecall?: boolean; skillsLibrary?: boolean; shareLearnedSkills?: "off" | "ask" | "auto"; roomMemoryCapture?: boolean; parallelRoomJobs?: boolean; acpPlanLines?: boolean; agentsToolBridge?: boolean; suggestions?: boolean; suggestionsPerDay?: number };
   onboarding?: { completedAt?: string; version?: number; reelSeen?: boolean; hintsSeen?: string[]; firstTurnAt?: string };
   browserProfiles?: BrowserProfile[];
   browserEngine?: BrowserEngineConfig;
@@ -664,10 +670,10 @@ export function quickUpdatesEnabled(cfg: Pick<AppConfig, "features">): boolean {
   return cfg.features?.quickUpdates !== false;
 }
 
-/** chat is chat only: the app never gets tool steps, "Worked for" folds or run receipts to show, whatever the config says */
-export function showToolCallsEnabled(_cfg: AppConfig): boolean {
-  return false;
-}
+/** chat is chat only: tool steps, "Worked for" folds and run receipts show only in advanced mode, whatever showToolCalls says */
+export const showToolCallsEnabled = (cfg: Pick<AppConfig, "features">): boolean => advancedFeatureOn(cfg.features, "advancedSteps");
+export const advancedModeEnabled = (cfg: Pick<AppConfig, "features">): boolean => cfg.features?.advancedMode === true;
+export const advancedStopInComposerEnabled = (cfg: Pick<AppConfig, "features">): boolean => cfg.features?.advancedStopInComposer ?? advancedModeEnabled(cfg);
 
 export function builtInBrowserEnabled(cfg: AppConfig, _env: NodeJS.ProcessEnv = process.env): boolean {
   return cfg.features?.browser !== false;

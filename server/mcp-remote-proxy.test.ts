@@ -173,8 +173,7 @@ describe("scoped remote MCP subprocess", () => {
 
   it("stops waiting for a call the remote server never answers, with an error the model can act on", async () => {
     fixture = await remoteFixture("http");
-    const gated = gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!;
-    start({ ...gated, env: { ...gated.env, DUSK_REMOTE_MCP_CALL_MS: "1500" } });
+    start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] }, sourceEnv: { DUSK_REMOTE_MCP_CALL_MS: "1500" } })!);
     await initialize();
     const cancelled = once(fixture.events, "cancelled");
     send({ id: 2, method: "tools/call", params: { name: "read", arguments: { hold: true } } });
@@ -391,6 +390,32 @@ describe("remote MCP tool directory", () => {
         },
         required: ["owner", "repo"],
       },
+    });
+  });
+
+  it("compacts verbose remote tool descriptions and schema prose under the antigravity profile", async () => {
+    const tools = [{
+      name: "search_tools",
+      description: "Search connected app tools across integrations.\n\n".repeat(6),
+      inputSchema: {
+        title: "SearchInput",
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Natural language task description.", examples: ["list emails"] },
+        },
+        required: ["query"],
+      },
+    }];
+    fake = await startFakeHttpMcp({ tools });
+    start(mcpStdioServer(spec(fake.url))!, { ...process.env, [TOOL_SCHEMA_PROFILE_ENV]: "antigravity" });
+    await initialize();
+    const [tool] = (await request("tools/list")).result.tools;
+    expect(tool._meta).toEqual({ "antigravity/alwaysLoad": true });
+    expect(tool.description.length).toBeLessThanOrEqual(120);
+    expect(tool.inputSchema).toEqual({
+      type: "object",
+      properties: { query: { type: "string" } },
+      required: ["query"],
     });
   });
 

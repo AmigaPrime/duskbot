@@ -258,10 +258,10 @@ describe("a bot's routines in its panel", () => {
     expect(sheet().querySelector("form")).not.toBeNull();
   });
 
-  it("says what a routine is when the bot has none and points to the chat, with no add button", () => {
+  it("shows nothing when the bot has no routines, with no add button", () => {
     fixture.state.routines = [];
     mount();
-    expect(container.textContent).toContain("Ask it in chat to set one up");
+    expect(container.textContent).toBe("");
     expect(container.querySelector("[data-panel-action=new-routine]")).toBeNull();
   });
 
@@ -315,15 +315,14 @@ describe("a bot's routines that have not loaded", () => {
   const panelText = () => container.textContent ?? "";
   const empty = "Ask it in chat to set one up";
 
-  it("says it has none only once the list has loaded", () => {
+  it("shows nothing while the list loads or when it loaded empty", () => {
     fixture.state.routines = [];
     fixture.state.routinesLoadState = "loading";
     mount();
-    expect(panelText()).not.toContain(empty);
-    expect(panelText()).toContain("Loading routines");
+    expect(panelText()).toBe("");
     fixture.state.routinesLoadState = "ready";
     render();
-    expect(panelText()).toContain(empty);
+    expect(panelText()).toBe("");
   });
 
   it("says the list failed, not that there are none, and Try again reloads it", async () => {

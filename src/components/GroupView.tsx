@@ -26,6 +26,7 @@ import { noteMediaSizes } from "@/lib/image-cache";
 import { RoomHoldsBanner } from "./RoomHoldsBanner";
 import { ThreadChip } from "./ThreadChip";
 import { ToolActivity } from "./ToolActivity";
+import { canCancelLiveTool, sendCancelTool } from "@/lib/cancel-tool";
 import { ThreadRefText } from "./ThreadRefs";
 import { handoffWorkIds, RoomWorkingLines, roomWorkingIds } from "./RoomWorkingLines";
 import { roomRetryRequest, roomRetryText } from "@/lib/room-retry";
@@ -36,7 +37,8 @@ import { StatusActivityRow } from "@/components/StatusActivityRow"; import { Bug
 import { normalizeState } from "@/lib/mascot";
 import { groupResponseHint, jevRoomRoutingOn } from "@/lib/group-routing";
 import { ChatMarkdown } from "./ChatMarkdown";
-import { FailedTurnRow, MessageBoundary, SIMPLE_STATUS_SLOT, SIMPLE_TRAILING_GAP, statusMarkFor } from "./ChatView";
+import { FailedTurnRow, MessageBoundary, SIMPLE_STATUS_SLOT, SIMPLE_TRAILING_GAP } from "./ChatView";
+import { statusMarkFor } from "./status-mark";
 import { presenceKind, turnWorked, useHeldPresence, workingMark } from "@/lib/presence-mark";
 import { emojiOnly, EMOJI_ONLY_TEXT, joinedCorners, needsStamp, SIMPLE_BOT_BUBBLE, SIMPLE_BUBBLE_MAX, SIMPLE_BUBBLE_TEXT, SIMPLE_STACKED, SIMPLE_USER_BUBBLE, type BubbleJoin } from "./chat-bubble";
 import { roomRowLayout, type RoomSlot } from "./room-row-layout";
@@ -129,7 +131,15 @@ export function RoomToolChip({ message, roomId, threadId, live = false }: { mess
   if (comm && comm.groupId !== roomId) {
     return <HandoffChip message={message} bots={state.bots} title={t("room.openBot", { name: comm.withName })} onClick={() => openRoomThread(dispatch, comm, state.groups)} />;
   }
-  if (!comm) return <ToolActivity tool={tool} live={live} source={threadId ? { threadId, messageId: message.id } : undefined} />;
+  if (!comm) {
+    const botId = message.from?.botId;
+    const bot = botId ? state.bots.find((entry) => entry.id === botId) : undefined;
+    const instance = state.instances.find((entry) => entry.instanceId === bot?.modelSelection.instanceId);
+    const onCancel = botId && threadId && canCancelLiveTool(live, tool.itemId, instance?.capabilities)
+      ? () => sendCancelTool(api, { botId, threadId, itemId: tool.itemId! }, (error) => dispatch({ type: "error", message: friendlyError(error) }))
+      : undefined;
+    return <ToolActivity tool={tool} live={live} source={threadId ? { threadId, messageId: message.id } : undefined} onCancel={onCancel} />;
+  }
   return (
     <div className="flex justify-start">
       <div
@@ -198,7 +208,7 @@ function RoomTextMessage({
     messageId: m.id,
     voiceId: speakerBot?.voice,
     tts: state.config?.tts,
-    localVoice: localSystemVoiceActive(),
+    localVoice: localSystemVoiceActive(state.config?.tts, speakerBot?.voice),
     canSpeak: true,
     pin,
   });
@@ -212,7 +222,7 @@ function RoomTextMessage({
       <ReplyAction onReply={() => onReply(m)} />
       {canReact && m.from && <ReactAction threadId={group.threadId} message={m} />}
       {botText && <CopyButton text={botText} className={messageActionClass} />}
-      {botText && speaking && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} tts={state.config?.tts} localVoice={localSystemVoiceActive()} className={cn(messageActionClass, "text-accent")} />}
+      {botText && speaking && <SpeakButton text={botText} botId={speakerBot?.id} messageId={m.id} voiceId={speakerBot?.voice} tts={state.config?.tts} localVoice={localSystemVoiceActive(state.config?.tts, speakerBot?.voice)} className={cn(messageActionClass, "text-accent")} />}
     </MessageActions>
   );
   return (

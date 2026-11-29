@@ -63,3 +63,20 @@ test("a gone child names its process and reads its Windows exit code", () => {
     "GPU process crashed (exit 0xC0000409 fail-fast) while quitting",
   ]);
 });
+
+test("a child whose own code reports its exits is not reported again, and a mac exit status reads as its code", () => {
+  const { errors, calls } = setup();
+  const app = new EventEmitter();
+  errors.watch(app, new EventEmitter(), { owned: (details) => details.name === "dusk bot companion", platform: "darwin" });
+  app.emit("child-process-gone", {}, { type: "Utility", name: "dusk bot companion", reason: "abnormal-exit", exitCode: 256 });
+  app.emit("child-process-gone", {}, { type: "Utility", name: "dusk bot server", reason: "abnormal-exit", exitCode: 19968 });
+  assert.deepEqual(calls.map(call => call.body.message), ["Utility process dusk bot server abnormal-exit (exit 78)"]);
+});
+
+test("a GPU process that keeps crashing in one launch is reported once", () => {
+  const { errors, calls } = setup();
+  const app = new EventEmitter();
+  errors.watch(app, new EventEmitter(), { platform: "win32" });
+  for (let n = 0; n < 6; n++) app.emit("child-process-gone", {}, { type: "GPU", reason: "crashed", exitCode: 34 });
+  assert.deepEqual(calls.map(call => call.body.message), ["GPU process crashed (exit 34)"]);
+});

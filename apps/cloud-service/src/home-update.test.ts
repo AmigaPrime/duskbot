@@ -39,6 +39,41 @@ async function updating(options: { policy?: { serial: number; floor: string | nu
 }
 const version = (c: StoredCloud) => c.managed!.update?.guard.current?.version ?? null;
 
+describe("a new cloud's setup", () => {
+  async function created(offered: HomeRelease | null, options: { failing?: string; policy?: { serial: number; floor: string | null; blocked: string[] } } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), "dusk-policy-")); cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    const policyFile = join(dir, "policy.json");
+    if (options.policy) writeFileSync(policyFile, JSON.stringify(signPolicy(options.policy, signing)));
+    const f = await homeFixture({ releaseKeys: keys, settings: { package: release("1.0.0") }, release: () => offered, updatePolicy: createPolicySource(policyFile, keys, () => {}) });
+    if (options.failing) {
+      const failing = options.failing;
+      f.api.onExec(({ cmd }) => cmd.includes("omb-home install") && cmd.includes(failing) ? { exitCode: 1, stdout: "signature refused\n" } : null);
+    }
+    const { c } = await f.paid();
+    const installs = f.api.requests.filter(r => r.path.endsWith("/exec")).map(r => (r.body as { cmd: string }).cmd).filter(cmd => cmd.includes("omb-home install"));
+    return { f, c, installs };
+  }
+
+  it("installs the newest release it is offered, not the package the service started with", async () => {
+    const t = await created(release("1.2.0"));
+    expect(t.installs).toHaveLength(1);
+    expect(t.installs[0]).toContain(sha("1.2.0"));
+    expect(t.c.managed!.installed).toBe(sha("1.2.0"));
+    expect(t.c.status).toBe("running");
+  });
+
+  it("keeps the start package when the newest is blocked, its signature does not verify, or it will not install", async () => {
+    const blocked = await created(release("1.2.0"), { policy: { serial: 1, floor: null, blocked: ["1.2.0"] } });
+    expect(blocked.c.managed!.installed).toBe(sha("1.0.0"));
+    const forged = await created({ ...release("1.2.0"), signature: release("1.1.0").signature });
+    expect(forged.c.managed!.installed).toBe(sha("1.0.0"));
+    const refused = await created(release("1.2.0"), { failing: sha("1.2.0") });
+    expect(refused.installs.map(cmd => cmd.includes(sha("1.2.0")) ? "1.2.0" : cmd.includes(sha("1.0.0")) ? "1.0.0" : "?")).toEqual(["1.2.0", "1.0.0"]);
+    expect(refused.c.managed!.installed).toBe(sha("1.0.0"));
+    expect(refused.c.status).toBe("running");
+  });
+});
+
 describe("staged home updates", () => {
   it("installs a newer signed release only while the home is idle, self-tests it and settles after two runs", async () => {
     const t = await updating();

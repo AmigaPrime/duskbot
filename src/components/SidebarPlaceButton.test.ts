@@ -6,11 +6,11 @@ import type { RailState } from "../../electron/cloud-rail.mjs";
 import { setLocale } from "@/lib/i18n";
 import { refreshPlaces } from "@/lib/places";
 
-const store = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+const store = vi.hoisted(() => ({ state: {} as Record<string, unknown>, dispatch: (() => {}) as (action: unknown) => void }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
-  useStore: () => ({ state: store.state, dispatch: vi.fn() }),
+  useStore: () => ({ state: store.state, dispatch: store.dispatch }),
   api: vi.fn(async () => ({ hits: [] })),
 }));
 const { SidebarPlaceButton, placeKind, switchPlaceCommand } = await import("./SidebarPlaceButton");
@@ -146,4 +146,23 @@ it("the green dot goes once the list of places has been opened, and stays gone; 
   await mount();
   const storage = (() => { try { return typeof localStorage?.getItem === "function"; } catch { return false; } })();
   if (storage) expect(button()!.querySelector("[data-place-dot]")).toBeNull();
+});
+
+it("Show me how opens the app's own place menu: its rows carry the tip's source, and closing the menu ends the tip", async () => {
+  const dispatch = vi.fn();
+  store.dispatch = dispatch;
+  store.state = { ...store.state, cloudHowTo: true };
+  const menuRows = vi.fn(async () => [{ id: "workspace-local", type: "radio" as const, label: "This computer", checked: true, kind: "computer" as const }]);
+  Object.assign(window, { duskDesktop: { workspaces: { ...workspaces, menuRows, menuPick: vi.fn(async () => {}) } } });
+  await mount();
+  expect(menuRows).toHaveBeenCalledWith({ from: "howto" });
+  expect(dispatch).not.toHaveBeenCalled();
+  const trigger = host.querySelector<HTMLButtonElement>('[data-tour="server-switcher"]')!;
+  await act(async () => { trigger.click(); });
+  await act(async () => { await Promise.resolve(); });
+  expect(workspaces.menu).not.toHaveBeenCalled();
+  await act(async () => { trigger.click(); });
+  await act(async () => { await Promise.resolve(); });
+  expect(dispatch).toHaveBeenCalledWith({ type: "cloudHowTo", open: false });
+  store.dispatch = () => {};
 });

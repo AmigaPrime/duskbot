@@ -4,6 +4,7 @@ import type { Message } from "../../../src/state/store";
 import { CUSTOM_SECRET_TARGET } from "../../../shared/credential-request";
 import { WIDGET_SAMPLES } from "../../../shared/widget-samples";
 import { parseWidgetInput, widgetToText, type WidgetPayload } from "../../../shared/widget";
+import { ADVANCED_SCENARIOS } from "./advanced-fixtures";
 
 export const GALLERY_IMAGE = "gallery-photo.png";
 export const GALLERY_WIDE_IMAGE = "gallery-wide.png";
@@ -20,6 +21,10 @@ export interface GalleryScenario {
   busy?: boolean;
   /** Open every folded bot-to-bot line before the screenshot. */
   openExchanges?: boolean;
+  /** The turn is running: its live status and context frames are played in (advanced-fixtures.ts liveEvents). */
+  live?: true;
+  /** The rows land one by one (?arriveMs=, default 900) with the bot busy until the last, the newest step still running. */
+  stream?: true;
 }
 
 let clock = 0;
@@ -302,4 +307,4 @@ const RAW_SCENARIOS: GalleryScenario[] = [
   },
 ];
 
-export const SCENARIOS: GalleryScenario[] = RAW_SCENARIOS.map((scenario) => ({ ...scenario, messages: (botId, threadId) => chained(scenario.messages(botId, threadId)) }));
+export const SCENARIOS: GalleryScenario[] = [...RAW_SCENARIOS, ...ADVANCED_SCENARIOS].map((scenario) => ({ ...scenario, messages: (botId, threadId) => chained(scenario.messages(botId, threadId)) }));

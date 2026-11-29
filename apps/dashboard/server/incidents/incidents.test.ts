@@ -314,6 +314,20 @@ describe("error endpoints", () => {
     expect(last).toBe(429);
   });
 
+  it("drops what a browser extension or the browser itself reports on our page, and keeps our own errors", async () => {
+    const foreign = [
+      { type: "i", message: "Failed to connect to MetaMask", stack: "at Object.connect (chrome-extension://abc/inpage.js:9:1)", path: "/dashboard" },
+      { type: "TypeError", message: "Cannot redefine property: ethereum", stack: "at t.inject (evmAsk.js:76:2)", path: "/dashboard/cloud" },
+      { type: "TypeError", message: "Cannot read properties of undefined (reading 'x')", stack: "at h (https://dusk.bot/200.js:1:5)\nat C (https://dusk.bot/200.js:1:9)", path: "/dashboard" },
+      { type: "Error", message: "Script error.", stack: "", path: "/dashboard" },
+      { source: "desktop", type: "Error", message: "ResizeObserver loop completed with undelivered notifications.", stack: "", path: "/" },
+    ];
+    for (const report of foreign) expect((await post("/v1/errors", report)).status).toBe(204);
+    expect(await alerts.incidents.list({ limit: 5 })).toEqual([]);
+    await post("/v1/errors", { type: "TypeError", message: "Cannot read properties of undefined (reading 'x')", stack: "at h (https://dusk.bot/dashboard/assets/index-a1b2c3d4.js:1:5)", path: "/dashboard" });
+    expect(await alerts.incidents.list({ limit: 5 })).toHaveLength(1);
+  });
+
   it("lists incidents and fires a test alert only for an admin", async () => {
     alerts.incidents.report({ source: "server", name: "Boom", message: "x", key: "a" });
     expect((await fetch(`${url}/v1/admin/incidents`)).status).toBe(401);

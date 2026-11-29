@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { cloudScreen, DRAW_RECHECK_MS, HOME_SCREEN_PATH, installHomeWindowIpc, OPEN_MS, WELCOMED_ROUTE } from "./home-window.mjs";
-import { CLIENT, CLIENT_A, CLOUD, connected, LOCAL, world } from "./fixtures/home-window-world.mjs";
+import { ACCOUNT, CLIENT, CLIENT_A, CLOUD, connected, LOCAL, world } from "./fixtures/home-window-world.mjs";
 
 const ENDED_HOME = { ...CLIENT_A, id: "c-home", name: "My Cloud", color: null, origin: CLOUD, primary: true, status: "ended", deleteAfter: 1_900_000_000_000, removable: true };
 test("My Cloud that ended, asked for before the move: its own screen with the day its files go and Remove from list; its address is never looked up", async () => {
@@ -210,4 +210,28 @@ test("a Cloud the edge says was deleted is its own screen, said once: nothing di
   await w.later(10 * 60_000);
   assert.equal(w.fetched.length, asked);
   assert.equal(w.ownPairs.length, 0, "never paired with");
+});
+
+test("the sign-in screen only for a sign-in that ended: one still good never says it ended, and its Sign in opens My Cloud or a real browser sign-in, never nothing (2026-11-29)", async () => {
+  // seen on 0.2.33: the session answered 200 every minute, yet the window said the sign-in had ended and Sign in did nothing
+  const stale = world({ state: { status: "unavailable", message: "restoring" } });
+  await stale.home.show();
+  assert.deepEqual(stale.home.view(), { screen: "signin" }, "no sign-in read yet: the sign-in screen, as before");
+  stale.state = connected();
+  assert.deepEqual(stale.home.view(), { screen: "opening" }, "the account came back: never the sign-in screen over a good sign-in");
+  await stale.home.signIn();
+  assert.deepEqual(stale.signIns, [], "a good sign-in is never signed out or begun again");
+  assert.deepEqual(stale.went.at(-1), [CLOUD, CLOUD], "Sign in opened My Cloud");
+  const kept = world({ state: { status: "unavailable", message: "verification-expired", account: ACCOUNT }, cloud: { signedIn: false, down: true } });
+  await kept.home.show();
+  assert.notEqual(kept.home.view().screen, "signin", "the Admin not answering is not an ended sign-in");
+  const locked = world({ state: { status: "unavailable", message: "restore-failed" }, cloud: { signedIn: false } });
+  await locked.home.show();
+  assert.deepEqual(locked.home.view(), { screen: "signin" });
+  await locked.home.signIn();
+  assert.deepEqual(locked.signIns, ["begin"], "a sign-in the keychain wouldn't give back: Sign in starts a new one");
+  const failing = world({ state: { status: "signed-out" } });
+  failing.signInFails = true;
+  await failing.home.show();
+  await assert.rejects(failing.home.signIn(), /didn't start/, "a browser sign-in that didn't start says so on the screen");
 });

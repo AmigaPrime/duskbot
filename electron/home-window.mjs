@@ -331,9 +331,9 @@ export function createHomeWindow(deps) {
   function view() {
     const name = teamName();
     const named = (value) => (name ? { ...value, name } : value);
-    if (screen) return named(screen);
+    if (screen) return named(screen.screen === "signin" && !screen.other && signInHolds() ? { screen: "opening" } : screen);
     if (status) return named({ screen: status });
-    if (home.kind === "signin" && !name) return { screen: "signin" };
+    if (home.kind === "signin" && !name) return signInHolds() ? { screen: "opening" } : { screen: "signin" };
     const own = ownMove();
     if (own && MOVING.has(own.phase)) return { screen: "moving", name: own.name };
     return named({ screen: MOVING.has(parseJournal(journal())?.phase ?? "") ? "moving" : "opening" });
@@ -369,6 +369,11 @@ export function createHomeWindow(deps) {
   /** The place can't be shown now: this computer's screen says why, and the startup screen, while it is up, that the place
    * is opening. */
   function toScreen(next) {
+    // "sign-in has ended" only for one that did: a good one (or one the Admin can't be asked about now) didn't open, so it looks again
+    if (next?.screen === "signin" && !next.other && signInHolds()) {
+      log(`home: ${otherPlace(opening) ? opening.name : "My Cloud"} didn't open while still signed in (${state()?.status}); trying again`);
+      if (screen?.screen !== "offline") tries = 0; next = { screen: "offline" }; later();
+    }
     screen = next;
     status = null;
     onSplash(splashText(next?.waking ? "waking" : "opening", teamName()));
@@ -465,6 +470,8 @@ export function createHomeWindow(deps) {
     clearRetry();
   }
   const signInNeeded = () => ["reauth-required", "signed-out"].includes(state()?.status);
+  // the sign-in is still good: the Admin answers it, or it is kept and only can't be asked now
+  const signInHolds = () => { const current = state(); return Boolean(current?.account?.id) && (current.status === "connected" || current.status === "unavailable"); };
   /** This device has no dusk cloud sign-in to pair a team with (homeOf's rule for My Cloud). */
   const signedOut = () => { const current = state(); return !current?.account?.id || ["signed-out", "connecting"].includes(current.status); };
   /** The session's list's word for My Cloud (the account's primary Cloud), else null: an older Admin, or one it doesn't list. */
@@ -842,16 +849,16 @@ export function createHomeWindow(deps) {
      * good only looks again. */
     async signIn() {
       const client = account();
-      if (!client) return;
-      const status = client.state().status;
-      if (status === "reauth-required") return void await client.signInAgain();
-      if (status === "connecting") return void await client.reopen?.();
-      if (status !== "signed-out") {
-        const current = await refresh();
-        if (!current.other) return void await show();
-        await client.signOut?.();
-      }
-      await client.begin();
+      if (!client) { log("home: Sign in pressed with no dusk cloud sign-in in this app"); throw new Error("dusk cloud sign-in isn't available in this app."); }
+      const current = client.state(), said = current?.status;
+      // a sign-in that didn't start (no answer, no browser) says so on the screen; one kept but unreadable (a keychain locked at
+      // launch) begins again, which reads it again or clears it first; one still good opens My Cloud again, never this screen back
+      const started = async (step) => { await step(); const after = client.state()?.status;
+        if (after !== "connecting" && after !== "connected") { log(`home: the browser sign-in didn't start (${after})`); throw new Error("The sign-in didn't start."); } };
+      if (said === "reauth-required" || said === "connecting") return started(() => (said === "connecting" ? client.reopen?.() : client.signInAgain()));
+      if (said === "signed-out" || !current?.account?.id) return started(() => client.begin());
+      if ((await refresh()).other) { await client.signOut?.(); return started(() => client.begin()); }
+      log(`home: Sign in pressed while still signed in (${said}); opening My Cloud again`); screen = null; status = null; tries = 0; clearRetry(); await show({ place: "cloud" });
     },
     repair,
     /** The dusk cloud sign-in changed: a window that waits on it, a home that changed, or a team shown that the

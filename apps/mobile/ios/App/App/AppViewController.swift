@@ -72,6 +72,7 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(QrScannerPlugin())
         bridge?.registerPluginInstance(AppleSignInPlugin())
         bridge?.registerPluginInstance(SpeechRecognizerPlugin())
+        bridge?.registerPluginInstance(DeviceVoicePlugin())
         bridge?.registerPluginInstance(GlassChromePlugin())
         bridge?.registerPluginInstance(NativeMenuPlugin())
         bridge?.registerPluginInstance(OrientationPlugin())
@@ -86,6 +87,7 @@ class AppViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(ChromePlugin())
         bridge?.registerPluginInstance(ControlsPlugin())
         bridge?.registerPluginInstance(NativeDialogPlugin())
+        bridge?.registerPluginInstance(ExternalBrowserPlugin())
         bridge?.registerPluginInstance(SseStreamPlugin())
         // iOS 26 gives the web view's scroll view a top edge effect that draws a pale band under the status bar; the
         // page scrolls inside itself, so the effect never tracks its content

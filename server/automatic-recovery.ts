@@ -39,3 +39,27 @@ export function automaticBackups(bot: { fallback?: unknown[] }, engines: readonl
   return backupOrder(working, engines.find((engine) => engine.instanceId === from.instanceId)?.driverKind)
     .map((engine) => ({ instanceId: engine.instanceId, model: engine.models.default }));
 }
+
+/** The AI a bot moves to when the one it was set to is gone from here (removed, renamed, its gateway gone): its startup
+ * backups, else the AIs the person already has working, best first. Never one the person did not connect (found on this
+ * computer, or a Company AI they did not choose), one a policy refuses, one signed out or held at a limit, or one whose
+ * approval level would need the person first; with none of these the send is refused and the card says what to pick. */
+export function goneModelBackup(bot: { fallback?: Backup[] }, engines: readonly SelectableInstance[], from: Pick<ModelSelection, "instanceId">, options: {
+  recovery?: { enabled: boolean; backup?: Backup };
+  context?: DefaultSelectionContext;
+  needsAsk?: (to: SelectableInstance) => boolean;
+  held?: (instanceId: string) => boolean;
+} = {}): Backup | null {
+  const context = options.context ?? {};
+  const fits = (pick: Backup, chosen: boolean): boolean => {
+    const engine = engines.find((candidate) => candidate.instanceId === pick.instanceId);
+    if (!engine || engine.instanceId === from.instanceId || engine.found || !pick.model.trim()) return false;
+    if (!chosen && context.company?.(engine.instanceId)) return false;
+    if (!readyToRun(engine, context) || engine.snapshot.authenticated === false || options.held?.(engine.instanceId)) return false;
+    if (engine.models.default !== pick.model && !engine.models.options.some((model) => model.id === pick.model)) return false;
+    return !options.needsAsk?.(engine);
+  };
+  const pick = startupBackups(bot, options.recovery).find((candidate) => fits(candidate, true))
+    ?? automaticBackups(bot, engines, from, context).find((candidate) => fits(candidate, false));
+  return pick ? { instanceId: pick.instanceId, model: pick.model } : null;
+}

@@ -2,6 +2,7 @@
 // per-turn limits are the harness's, since one proxy can serve many turns of a warm engine.
 import { peerBrief } from "../peer-brief.ts";
 import { otherChatMessage, otherChatsText } from "./other-chats-text.ts";
+import { listChatsCall, readChatCall } from "./past-chats-text.ts";
 import { RUNS_NOTHING_NOTE } from "../bot-reach.ts";
 import { agentsCallMember, resolveAgentsCall } from "../../shared/agents-tool-names.ts";
 import { CREDENTIAL_TARGETS, isCredentialTargetId, LOGIN_CREDENTIAL } from "../../shared/credential-request.ts";
@@ -210,6 +211,8 @@ function recallWhen(at: unknown, dateOnly: boolean): string {
   const day = `${said.getFullYear()}-${pad(said.getMonth() + 1)}-${pad(said.getDate())}`;
   return dateOnly ? day : `${day} ${pad(said.getHours())}:${pad(said.getMinutes())}`;
 }
+
+const RECALL_FORMAT = { when: recallWhen, speaker: recallSpeaker };
 
 export async function callTool(called: string, input: Json, context: ToolCallContext): Promise<ToolCallResult> {
   const { name, arguments: args } = resolveAgentsCall(called, input);
@@ -796,6 +799,7 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
     const q = String(args.query ?? "").trim();
     const since = typeof args.since === "string" ? args.since.trim() : "";
     const until = typeof args.until === "string" ? args.until.trim() : "";
+    if (args.scope === "chats") return await listChatsCall(api, { botId: BOT_ID, threadId: THREAD_ID }, RECALL_FORMAT, { q, since, until, limit: args.limit, bot: args.bot });
     if (!q && !since) {
       return { text: "session_search needs a query (a few content words) or a since span, for example {\"query\":\"site audit broken links\"} or {\"since\":\"2d\"}.", isError: true };
     }
@@ -844,9 +848,10 @@ export async function callTool(called: string, input: Json, context: ToolCallCon
   if (member === "session_read") {
     const threadId = String(args.thread_id ?? "").trim();
     const messageId = String(args.message_id ?? "").trim();
-    if (!threadId || !messageId) {
-      return { text: "Reading a message needs both thread_id and message_id, copied from a session_search hit.", isError: true };
+    if (!threadId || (!messageId && called.endsWith("session_read"))) {
+      return { text: "Reading a message needs both thread_id and message_id, copied from a session_search hit; thread_id alone reads the conversation.", isError: true };
     }
+    if (!messageId) return await readChatCall(api, { botId: BOT_ID, threadId: THREAD_ID }, RECALL_FORMAT, threadId, args);
     const query = new URLSearchParams({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, threadId, messageId });
     if (typeof args.bot === "string" && args.bot.trim()) query.set("bot", args.bot.trim());
     let r: Json;

@@ -460,7 +460,7 @@ beforeAll(async () => {
   writeFileSync(
     join(home, ".duskbot", "config.json"),
     JSON.stringify({
-      // generated titles are opt-in; this suite owns the one-shot's reply file (FAKE_CLAUDE_TEXT_FILE below); the setup card's tests turn its answers on
+      // generated titles are on by default; this suite owns the one-shot's reply file (FAKE_CLAUDE_TEXT_FILE below); the setup card's tests turn its answers on
       features: { llmThreadTitles: true, browser: false, smartSetupChoices: false },
       instances: {
         ghost: { driver: "not-a-real-driver", displayName: "Ghost" },
@@ -1161,6 +1161,7 @@ describe("harness HTTP API", () => {
     writeFileSync(join(isolatedStatic, "index.html"), "<!doctype html><title>Question restart test</title>");
     writeFileSync(join(isolatedStatic, "assets", "smoke.css"), "body{}");
     writeFileSync(join(isolatedData, "config.json"), JSON.stringify({
+      features: { llmThreadTitles: false },
       instances: {
         claude: { driver: "claudeAgent", displayName: "Fixture Claude", config: { cli: FAKE_CLAUDE_CLI } },
       },
@@ -2049,7 +2050,8 @@ describe("harness HTTP API", () => {
       const seen = JSON.parse(readFileSync(oneShotTextDump, "utf8"));
       const outputAt = seen.argv.indexOf("--output-format");
       expect(outputAt).toBeGreaterThan(-1);
-      expect(seen.argv[outputAt + 1]).toBe("text");
+      // json: the title call is booked to the usage ledger, which reads its usage
+      expect(seen.argv[outputAt + 1]).toBe("json");
       expect(seen.prompt).toContain("Name the conversation");
       await new Promise((resolve) => setTimeout(resolve, 150));
       const state = (await api("GET", "/api/bots?messages=0")).body.bots.find(
@@ -2775,12 +2777,13 @@ describe("harness HTTP API", () => {
     expect((await api("DELETE", "/api/groups/test-dm")).status).toBe(200);
   });
 
-  it("rejects working-folder changes after a room has pinned its first turn", async () => {
+  it("lets a room that has run change its folder for its next chats, keeping the open chat's", async () => {
     const attempted = await api("PATCH", "/api/groups/test-pinned-room", { cwd: home });
-    expect(attempted.status).toBe(409);
-    expect(attempted.body.error).toMatch(/fixed after its first turn/i);
+    expect(attempted.status).toBe(200);
     const state = await api("GET", "/api/bots");
-    expect(state.body.groups.find((group: { id: string }) => group.id === "test-pinned-room")).not.toHaveProperty("cwd");
+    const room = state.body.groups.find((group: { id: string }) => group.id === "test-pinned-room");
+    expect(room.cwd).toBe(home);
+    expect(room.pinnedCwd).toBe(null);
     expect((await api("DELETE", "/api/groups/test-pinned-room")).status).toBe(200);
   });
 
@@ -7315,6 +7318,8 @@ describe("harness HTTP API", () => {
   it("rejects an empty message and explains an unavailable provider", async () => {
     const { body } = await api("GET", "/api/bots");
     const bot = body.bots[0];
+    // set to No backup: a bot with one moves to it and the send goes out (host/gone-model.ts)
+    expect((await api("PATCH", `/api/bots/${bot.id}`, { fallback: [] })).status).toBe(200);
 
     const empty = await api("POST", `/api/bots/${bot.id}/messages`, { text: "   " });
     expect(empty.status).toBe(400);
@@ -8741,7 +8746,7 @@ describe("harness HTTP API", () => {
   it("keeps skill authoring on by default and persists an explicit opt-out", async () => {
     const before = await api("GET", "/api/config");
     expect(before.status).toBe(200);
-    expect(before.body.features).toEqual({ browser: false, skillAuthoring: true, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: true, parallelRoomJobs: false, llmThreadTitles: true, quickUpdates: true, suggestions: true });
+    expect(before.body.features).toEqual({ advancedMode: false, advancedStopInComposer: false, browser: false, skillAuthoring: true, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: true, parallelRoomJobs: false, llmThreadTitles: true, quickUpdates: true, suggestions: true });
     const untouched = JSON.parse(readFileSync(join(home, ".duskbot", "config.json"), "utf8"));
     expect(untouched.features?.skillAuthoring).toBeUndefined();
     expect(untouched.features?.skillReview).toBeUndefined();
@@ -8750,7 +8755,7 @@ describe("harness HTTP API", () => {
       features: { skillAuthoring: false },
     });
     expect(saved.status).toBe(200);
-    expect(saved.body.features).toEqual({ browser: false, skillAuthoring: false, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: true, parallelRoomJobs: false, llmThreadTitles: true, quickUpdates: true, suggestions: true });
+    expect(saved.body.features).toEqual({ advancedMode: false, advancedStopInComposer: false, browser: false, skillAuthoring: false, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: true, parallelRoomJobs: false, llmThreadTitles: true, quickUpdates: true, suggestions: true });
 
     const disk = JSON.parse(readFileSync(join(home, ".duskbot", "config.json"), "utf8"));
     // Earlier browser coverage may have persisted its own toggle: opting out must preserve sibling settings.
@@ -8758,7 +8763,7 @@ describe("harness HTTP API", () => {
 
     const tools = await api("PATCH", "/api/config", { features: { showToolCalls: true } });
     expect(tools.status).toBe(200);
-    expect(tools.body.features).toEqual({ browser: false, skillAuthoring: false, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: true, parallelRoomJobs: false, llmThreadTitles: true, quickUpdates: true, suggestions: true });
+    expect(tools.body.features).toEqual({ advancedMode: false, advancedStopInComposer: false, browser: false, skillAuthoring: false, skillReview: true, skillReviewSteps: 10, skillsLibrary: false, shareLearnedSkills: "off", showToolCalls: false, claudeUserMcp: false, claudeUserSkills: false, autoRecall: true, roomMemoryCapture: true, parallelRoomJobs: false, llmThreadTitles: true, quickUpdates: true, suggestions: true });
 
     const bot = (await api("POST", "/api/bots", {})).body.bot;
     try {
@@ -10127,7 +10132,7 @@ describe("harness HTTP API", () => {
         .find((routine: { id: string }) => routine.id === crossProposal.result.resultId);
       expect(crossRoutine).toMatchObject({ botId: teammate.id, sourceThreadId: bot.threadId, enabled: true });
       expect((await api("PATCH", `/api/bots/${teammate.id}`, {
-        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" },
+        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" }, fallback: [],
       })).status).toBe(200);
       expect((await api("POST", `/api/bots/${teammate.id}/read`, { threadId: teammate.threadId })).status).toBe(200);
       const crossEvents = await openSse(`${BASE}/api/events`);
@@ -10179,7 +10184,7 @@ describe("harness HTTP API", () => {
         return Boolean(current?.busy);
       }, { timeout: 5_000 }).toBe(false);
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" },
+        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" }, fallback: [],
       })).status).toBe(200);
       const sibling = await api("POST", `/api/bots/${bot.id}/tasks`, { title: "Unrelated selected thread" });
       expect(sibling.status).toBe(201);
@@ -12081,7 +12086,19 @@ describe("bot memory API", () => {
         text: "The site audit found three broken links on the pricing page",
       });
       expect((await read(other.threadId, theirs.hits[0]!.messageId)).status).toBe(404);
-      expect((await read(firstThreadId, "")).status).toBe(400);
+      // no message id: the conversation read in order, and only the bot's own
+      const page = await read(firstThreadId, "");
+      expect(page.status).toBe(200);
+      const body = await page.json() as { lines: Array<{ text: string }>; total: number; first: number };
+      expect(body.first).toBe(1);
+      expect(body.lines.map((line) => line.text)).toContain("The site audit found three broken links on the pricing page");
+      expect((await read(other.threadId, "")).status).toBe(404);
+      expect((await read("", "")).status).toBe(400);
+      const chats = await (await fetch(
+        `${BASE}/api/internal/session-search?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(laterThreadId)}&scope=chats&q=audit`,
+        { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, laterThreadId)}` } },
+      )).json() as { chats: Array<{ threadId: string }> };
+      expect(chats.chats.map((chat) => chat.threadId)).toEqual([firstThreadId]);
 
       expect((await search("audit", other.threadId)).status).toBe(403);
       expect((await search("")).status).toBe(400);
@@ -12133,7 +12150,7 @@ describe("bot memory API", () => {
       id ? snapshot.runs.filter((run) => run.routineId === id) : [];
     try {
       expect((await api("PATCH", `/api/bots/${bot.id}`, {
-        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" },
+        modelSelection: { instanceId: "ghost", model: "unavailable-fixture" }, fallback: [],
       })).status).toBe(200);
       const missed = await api("POST", "/api/routines", {
         name: "Long-stale digest", prompt: "Summarise the week", botId: bot.id,

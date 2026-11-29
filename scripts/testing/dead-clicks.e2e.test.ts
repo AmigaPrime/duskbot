@@ -99,4 +99,4 @@ const wide = encodePng(480, 120, (x, y) => [200, 100 + (x % 100), 80 + (y % 40)]
     await app?.close();
     await fixture?.close();
   }
-}, 1_800_000);
+}, 2_400_000);

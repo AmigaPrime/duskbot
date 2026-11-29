@@ -26,6 +26,7 @@ import { dropSentTurn, followSendReceipt, noteSentTurn } from "./sent-turn";
 import { applySendReceipt } from "./send-receipt";
 import { foldSnapshotOntoStreamed, patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
+import { reduceSwitchBranch, reduceTruncateFrom } from "./branch-actions";
 import { firstLivePage, heldTranscript, keepBotNavigation, keepGroupNavigation, navigatedSince, openElsewhere, pendingSendFollows, visibleMessages } from "./snapshot-navigation";
 import { createTranscriptCache, indexedDbShelf, reconcileTranscript, type CachedTranscript } from "./transcript-cache";
 import { TranscriptShelfScope } from "./transcript-scope";
@@ -60,6 +61,7 @@ import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib
 import { duplicateBotProfile, duplicateCreateRequest } from "@/lib/bot-duplicate";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { firstUnreadMessageId, threadOpensUnread, threadReadCursor } from "@/lib/unread-divider";
+import { botDividerPending, openedBot, reopensBot } from "./open-bot";
 import type { ComputerStart } from "@/lib/computer-start";
 import { browserPartFromFrame, type BrowserPart } from "@/lib/browser-part";
 import { parseComputerHelp } from "@/lib/computer-control";
@@ -139,7 +141,7 @@ export interface Message extends Pick<import("../../shared/wire").WireMessage, "
   goalRun?: GroupGoalRunCardData;
   call?: import("../../shared/wire").LiveCallRecord;
   channelMode?: "chat" | "goal";
-  tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; signIn?: boolean; newSession?: true; claudeUpdate?: boolean; place?: PlaceRow; resolvedAt?: number; limitResetsAt?: number; limitHold?: import("../../shared/wire").LimitHoldState; partial?: boolean; owned?: boolean; reason?: import("../../shared/failed-turn").FailedReplyReason; blocker?: import("../../shared/failed-turn").BrowserBlocker; errorRef?: string; summary?: string; input?: string; output?: string ; itemId?: string; outputPath?: string; fullResult?: boolean; clipped?: boolean; ms?: number; rescue?: import("../../shared/first-reply-rescue").FirstReplyRescue; step?: import("../../shared/turn-progress").LiveStep; whose?: { person: string; app: string }; label?: string };
+  tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; signIn?: boolean; pickModel?: boolean; newSession?: true; claudeUpdate?: boolean; place?: PlaceRow; resolvedAt?: number; limitResetsAt?: number; limitHold?: import("../../shared/wire").LimitHoldState; partial?: boolean; owned?: boolean; reason?: import("../../shared/failed-turn").FailedReplyReason; blocker?: import("../../shared/failed-turn").BrowserBlocker; errorRef?: string; summary?: string; input?: string; output?: string ; itemId?: string; outputPath?: string; fullResult?: boolean; clipped?: boolean; ms?: number; rescue?: import("../../shared/first-reply-rescue").FirstReplyRescue; step?: import("../../shared/turn-progress").LiveStep; whose?: { person: string; app: string }; label?: string };
   steered?: boolean;
   via?: "api" | "call";
   callId?: string;
@@ -426,7 +428,7 @@ function openedUnreadDivider(state: AppState, threadId: string, unread: boolean,
 }
 
 import type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicySummary } from "./config-status";
-import { friendlyError } from "@/lib/plain-error";
+import { friendlyError } from "@/lib/plain-error"; import { greetingExpected } from "@/lib/greeting-pending";
 export type { BrowserEngineSummary, BrowserProfile, ConfigStatus, ManagedPolicySummary };
 
 // A section left out here is wiped from state.config whenever a config frame lands.
@@ -475,7 +477,7 @@ export function configStatusFromFrame(frame: ConfigStatusFrame): ConfigStatus {
 export type { EngineInstall } from "./engine-install";
 
 export type { InstanceInfo } from "./instance-info";
-import type { InstanceInfo } from "./instance-info";
+import type { InstanceInfo } from "./instance-info"; import { noteHostVoice } from "@/lib/local-voice";
 
 export type AppSettingsSection =
   | "general"
@@ -703,6 +705,7 @@ export type Action =
   | { type: "steerGroupQueued"; groupId: string; queueId: string; threadId?: string; onError?: () => void; onSettled?: () => void }
   | { type: "editMessage"; botId: string; messageId: string; text: string; threadId?: string; sendId?: string }
   | { type: "switchBranch"; botId: string; messageId: string; threadId?: string }
+  | { type: "truncateFrom"; botId: string; messageId: string; threadId?: string }
   | { type: "threadActive"; threadId: string; activeLeafId: string }
   | { type: "loadOlderMessages"; threadId: string }
   | { type: "olderMessages"; threadId: string; generation: number; messages: Message[]; hasMore: boolean }
@@ -797,7 +800,7 @@ function reconcileModelVariantSessions(state: AppState): AppState {
 
 export function pinBotThreadAction(action: Action, bots: Bot[]): Action {
   if (!("botId" in action) || ("threadId" in action && action.threadId) ||
-      !["send", "interrupt", "editMessage", "switchBranch", "answerCard", "dismissCard", "cancelQueued", "steerQueued"].includes(action.type)) return action;
+      !["send", "interrupt", "editMessage", "switchBranch", "truncateFrom", "answerCard", "dismissCard", "cancelQueued", "steerQueued"].includes(action.type)) return action;
   const botId = action.botId;
   const threadId = bots.find((bot) => bot.id === botId)?.threadId;
   return { ...action, threadId } as Action;
@@ -1109,15 +1112,14 @@ export function reducer(state: AppState, action: Action): AppState {
             unreadDivider: opened
               ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened))
               : state.unreadDivider,
-            unreadDividerPending: (opened?.transcriptLoaded === false || opened?.transcriptStale) && threadOpensUnread(opened) && awayFromChat(opened.threadId) ? opened.threadId : undefined,
+            unreadDividerPending: botDividerPending(opened, reopensBot(state, action.id)),
             activeView: "chat",
             selectedId: action.id,
           },
-          action.id,
-          "switch",
+          action.id, "switch",
         ),
         action.id,
-        (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
+        (b) => openedBot(b, reopensBot(state, action.id)),
       );
     }
     case "answerCard": {
@@ -1590,17 +1592,10 @@ export function reducer(state: AppState, action: Action): AppState {
         activeLeafId: action.activeLeafId,
       }));
     }
-    case "switchBranch": {
-      const bot = state.bots.find((b) => b.id === action.botId);
-      if (!bot) return state;
-      let cur = action.messageId;
-      for (;;) {
-        const children = bot.messages.filter((m) => m.parentId === cur);
-        if (!children.length) break;
-        cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
-      }
-      return updateBot(bumpTranscriptGeneration(state, bot.threadId), action.botId, (b) => ({ ...b, activeLeafId: cur }));
-    }
+    case "switchBranch":
+      return reduceSwitchBranch(state, action, bumpTranscriptGeneration);
+    case "truncateFrom":
+      return reduceTruncateFrom(state, action, bumpTranscriptGeneration);
     case "patchGroup":
       return {
         ...state,
@@ -2103,7 +2098,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
   const [state, rawDispatch] = useReducer(reducer, initialState, restoreBotSettingsSection);
   const stateRef = useRef(state), selectionRevision = useRef(0);
-  stateRef.current = state;
+  stateRef.current = state; const hostTts = state.config?.tts; useEffect(() => noteHostVoice(hostTts), [hostTts]);
   const shelfScope = useContext(TranscriptShelfScope);
   const [transcriptCache] = useState(() => createTranscriptCache(indexedDbShelf(globalThis.indexedDB, shelfScope)));
   const invalidateTranscripts = useSelectedTranscript(state, rawDispatch, MESSAGE_PAGE_SIZE, transcriptCache);
@@ -2541,10 +2536,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         }
         case "switchBranch":
-          api(`/api/bots/${action.botId}/active-branch`, {
-            method: "POST",
-            body: JSON.stringify({ messageId: action.messageId, threadId: action.threadId }),
-          }).catch(showError);
+          api(`/api/bots/${action.botId}/active-branch`, { method: "POST", body: JSON.stringify({ messageId: action.messageId, threadId: action.threadId }) }).catch(showError);
+          break;
+        case "truncateFrom":
+          api(`/api/bots/${action.botId}/messages/${action.messageId}/truncate`, { method: "POST", body: JSON.stringify({ threadId: action.threadId }) }).catch(showError);
           break;
         case "decideRequest": {
           const respond = () =>
@@ -2855,9 +2850,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             : Promise.resolve();
           void ready.then(() => api<{ bot: Bot }>(action.type === "newTask"
             ? `/api/bots/${action.botId}/tasks`
-            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${MESSAGE_PAGE_SIZE}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd, ...(action.from ? { from: action.from } : {}) } : {}) }))
+            : `/api/bots/${action.botId}/tasks/${action.threadId}${action.whole ? "" : `?messages=${MESSAGE_PAGE_SIZE}`}`, { method: "POST", body: JSON.stringify(action.type === "newTask" ? { projectId: action.projectId, cwd: action.cwd, ...(action.from ? { from: action.from } : { greet: true }) } : {}) }))
             .then((r) => {
-              if (action.type === "newTask") { settle(null); action.onCreated?.(); }
+              if (action.type === "newTask") { settle(null); action.onCreated?.(); const made = r as { task?: { threadId: string }; kept?: true } | undefined; if (made?.task && !made.kept && action.cwd === undefined) greetingExpected(made.task.threadId); }
               if (!r?.bot || navigation.get(action.botId) !== revision) return;
               const selectsAfterCreation = action.type === "newTask" && action.cwd !== undefined;
               if (selectsAfterCreation && selectionRevision.current !== selectedAtStart) return;

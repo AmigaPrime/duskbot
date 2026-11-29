@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { MESSENGER_LABELS, type MessengerPlatform } from "../../shared/messengers.ts";
+import { MESSENGER_LABELS, MESSENGER_PLATFORMS, type MessengerPlatform } from "../../shared/messengers.ts";
 import { isErrorDump } from "../../shared/failed-turn.ts";
 import { parseChatCommand } from "../../shared/chat-commands.ts";
 import { liveCardKind } from "../../shared/live-approval.ts";
@@ -61,6 +61,8 @@ export interface MessengerBridgeDeps {
   compact?(botId: string, threadId: string, focus: string): Promise<"started" | "busy" | "failed">;
   /** `/new` left this conversation: what it taught is captured now, and it stays saved and searchable. */
   leftConversation?(botId: string, threadId: string): void;
+  /** The bot's own first line for the conversation /new starts, written for the person; null keeps the plain one. */
+  newChatLine?(botId: string, fromThreadId?: string): Promise<string | null>;
   /** Resolves once the message is accepted (started, steered or queued). `outside`: anyone but the owner in a direct
    * chat, so the turn runs as outside work. */
   send(input: { botId: string; threadId: string; text: string; sendId: string; person: MessengerPerson; outside: boolean; platform: MessengerPlatform }): Promise<void>;
@@ -99,7 +101,8 @@ function escapeAttribute(value: string): string {
 }
 
 export function messengerSendId(platform: MessengerPlatform, botId: string, chatId: string, messageId: string): string {
-  return `${platform === "telegram" ? "tg" : "dc"}-${createHash("sha256").update(`${botId}|${chatId}|${messageId}`).digest("hex").slice(0, 40)}`;
+  const prefix = platform === "telegram" ? "tg" : platform === "discord" ? "dc" : "sms";
+  return `${prefix}-${createHash("sha256").update(`${botId}|${chatId}|${messageId}`).digest("hex").slice(0, 40)}`;
 }
 
 export function conversationKey(platform: MessengerPlatform, botId: string, chatId: string): string {
@@ -139,7 +142,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     const key = typingKey(p);
     if (typing.has(key) || stopped) return;
     const transport = deps.transport(p.platform);
-    if (!transport) return;
+    if (!transport || transport.typingEveryMs <= 0) return;
     const tick = () => {
       if (stopped || !deps.state.pending().some((one) => typingKey(one) === key)) { typing.delete(key); return; }
       void transport.typing(p.botId, p.chatId).catch(() => {});
@@ -364,6 +367,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     const botName = deps.bot(botId)?.name ?? "this bot";
     const text = message.text.trim();
 
+    let pairingAnswered = false;
     if (message.chatKind === "dm" && link.pairCode && !link.owner) {
       const code = pairCodeIn(text);
       if (code && code === link.pairCode.toUpperCase()) {
@@ -371,7 +375,16 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
         await say(platform, botId, chatId, `Connected. This chat now goes to ${botName} in dusk bot, and only you can talk to it here until you let others in.`);
         return;
       }
-      if (code || /^\/start\b/.test(text)) deps.pairMiss(botId, platform);
+      if (code || /^\/start\b/.test(text)) {
+        deps.pairMiss(botId, platform);
+        // every SMS costs the person money, so a miss there stays unanswered like any stranger's text
+        if (platform !== "sms" && !personLetIn(link, message.sender.id)) {
+          await say(platform, botId, chatId, code
+            ? `That code doesn't match ${botName}'s. Ask ${botName} in dusk bot for its ${MESSENGER_LABELS[platform]} link and open it again.`
+            : `${botName} isn't claimed yet. Open the link ${botName} gave you in dusk bot, or send its pairing code here.`);
+          pairingAnswered = true;
+        }
+      }
     }
 
     const personIn = personLetIn(link, message.sender.id);
@@ -383,9 +396,11 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     }
     if (!personIn && !chatIn) {
       const group = message.chatKind === "group";
+      // every SMS costs the person money, so a stranger is listed for the owner and never answered
+      const quiet = platform === "sms";
       const told = deps.state.knock(
         { botId, platform, id: group ? chatId : message.sender.id, kind: group ? "chat" : "person", name: (group ? message.chatTitle : message.sender.name) || (group ? chatId : message.sender.id), at: now() },
-        (last) => last === undefined || now() - last >= TELL_STRANGER_EVERY_MS,
+        (last) => !quiet && !pairingAnswered && (last === undefined || now() - last >= TELL_STRANGER_EVERY_MS),
       );
       if (told) await say(platform, botId, chatId, group
         ? `${botName} only answers here once its owner lets this group in from dusk bot.`
@@ -399,7 +414,8 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
       const old = deps.state.conversation(key);
       deps.state.dropConversation(key);
       if (old && deps.threadExists(botId, old.threadId)) deps.leftConversation?.(botId, old.threadId);
-      await say(platform, botId, chatId, "Started a new conversation. Memory carries over, and I can still look up our earlier chats.");
+      const line = await deps.newChatLine?.(botId, old && deps.threadExists(botId, old.threadId) ? old.threadId : undefined).catch(() => null);
+      await say(platform, botId, chatId, line || "Started a new conversation. Memory carries over, and I can still look up our earlier chats.");
       return;
     }
     if (chatCommand?.kind === "compact") {
@@ -439,7 +455,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
       if (!threadId) { log(`${label} conversation could not be created.`); return; }
       mapping = { botId, platform, chatId, threadId, createdAt: now() };
       deps.state.setConversation(key, mapping);
-    }
+    } else if (deps.messages(mapping.threadId).some((m) => m.role === "user" && m.sendId === sendId)) return;
     const p: MessengerPending = {
       botId, platform, chatId, threadId: mapping.threadId, sendId, ...(message.chatKind === "group" ? { replyTo: message.messageId } : {}),
       startedAt: now(), notifiedInput: false,
@@ -488,11 +504,11 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
       for (const threadId of threads) evaluate(threadId);
     },
     forgetBot(botId: string, platform?: MessengerPlatform): void {
-      for (const one of platform ? [platform] : (["telegram", "discord"] as const)) generations.set(generationKey(botId, one), generation(botId, one) + 1);
+      for (const one of platform ? [platform] : MESSENGER_PLATFORMS) generations.set(generationKey(botId, one), generation(botId, one) + 1);
       const gone = deps.state.pending().filter((p) => p.botId === botId && (!platform || p.platform === platform));
       drop(gone);
       deps.state.removeBot(botId, platform);
-      for (const one of platform ? [platform] : (["telegram", "discord"] as const)) groupContext.drop(`${one}:${botId}:`);
+      for (const one of platform ? [platform] : MESSENGER_PLATFORMS) groupContext.drop(`${one}:${botId}:`);
     },
     forgetThread(threadId: string): void {
       drop(deps.state.pending().filter((p) => p.threadId === threadId));

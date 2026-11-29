@@ -50,3 +50,16 @@ export function conversationLabel(conversation: Pick<BotConversation, "main" | "
 export function setMainConversation(dispatch: Dispatch<Action>, botId: string, threadId: string): void {
   dispatch({ type: "updateBot", botId, patch: { mainThreadChoice: threadId } });
 }
+
+/** From this many conversations the switcher and the panel list offer a search. */
+export const CONVERSATION_SEARCH_FROM = 6;
+
+/** The conversations whose name (as listed) or title holds every word of `query`. */
+export function filterConversations<C extends Pick<BotConversation, "main" | "title">>(conversations: readonly C[], query: string): C[] {
+  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [...conversations];
+  return conversations.filter((conversation) => {
+    const haystack = `${conversationLabel(conversation)} ${conversation.title ?? ""}`.toLocaleLowerCase();
+    return words.every((word) => haystack.includes(word));
+  });
+}

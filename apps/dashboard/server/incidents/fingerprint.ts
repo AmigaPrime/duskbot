@@ -9,6 +9,16 @@ export type ClientSource = (typeof CLIENT_SOURCES)[number];
 export type IncidentSource = (typeof SERVER_SOURCES)[number] | ClientSource;
 export const isClientSource = (source: string): source is ClientSource => (CLIENT_SOURCES as readonly string[]).includes(source);
 
+/** a browser extension's script (wallets above all), or an error the browser gives no detail of: never our page's bug */
+const FOREIGN_MESSAGE = /MetaMask|property:? ethereum|property ethereum|func sseError not found|Receiving end does not exist|^Script error\.?$|^ResizeObserver loop/i;
+const FOREIGN_FILE = /^(?:chrome|moz|safari(?:-web)?)-extension:|(?:^|\/)(?:inpage|evmAsk|contentscript|content_script|injected)[\w.-]*\.js$|^\d+\.js$/i;
+
+/** true for a client report that names only code a browser extension put on the page, or nothing at all */
+export function foreignClientError(input: { message: string; frames: ErrorFrame[] }): boolean {
+  if (FOREIGN_MESSAGE.test(input.message.trim())) return true;
+  return input.frames.length > 0 && input.frames.every(frame => FOREIGN_FILE.test(frame.filename));
+}
+
 // the service's own lines may name a cloud or a route the owner needs, so they keep ids; only secrets and addresses go
 const SECRETS: Array<[RegExp, string]> = [
   [/-----BEGIN [A-Z ]+-----[\s\S]*?(-----END [A-Z ]+-----|$)/g, "[key]"],

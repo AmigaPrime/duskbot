@@ -607,7 +607,7 @@ export const BotListItem = memo(function BotListItem(props: BotRowProps) {
         <div className={cn("flex items-baseline justify-between gap-2", simpleRow && (slot ? "pr-11" : unread || waiting ? "pr-7" : "group-has-[:focus-visible]:pr-7 touch:pr-7 max-md:pr-7"))}>
           <span className={cn("flex min-w-0 grow items-center gap-1.5 truncate text-ink", simpleRow ? `text-[14px] ${bold ? "font-semibold" : "font-medium"} leading-5 tracking-[0.01em]` : "text-[15px] font-semibold leading-5")}>
             {!simpleRow && bot.pinned && <Pin size={12} className="shrink-0 text-ink-secondary" />}
-            {simpleRow && !nameField ? <span className="truncate">{bot.name}</span> : <RenameTitle
+            {simpleRow && !nameField ? <span dir="auto" data-tip-clipped={bot.name} className="truncate">{bot.name}</span> : <RenameTitle
               key={iconOnly ? "icons" : "expanded"}
               value={bot.name}
               editRequest={simpleRow ? nameEdit : renameRequest}
@@ -1078,7 +1078,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
       }}
       style={{ ...drawer.props?.style, ["--sidebar-width" as string]: `${sizing.width}px` } as MotionStyle}
       className={cn(
-        "relative flex h-full shrink-0 flex-col border-r-[0.5px] border-transparent bg-panel max-md:[--scroll-fade-surface:var(--color-app)]",
+        "relative flex h-full shrink-0 flex-col border-r-[0.5px] border-transparent bg-panel",
         sizing.resizing && !sizing.snapping ? "transition-none" : "transition-[width] duration-[calc(500ms*var(--motion-scale,1))] ease-(--dusk-spring-soft) motion-reduce:transition-none",
         rail ? "w-[80px]" : "w-[288px] md:w-[var(--sidebar-width)]",
         "md:max-w-[calc(100vw-320px)]",
@@ -1089,7 +1089,7 @@ export function Sidebar({ open, onClose, collapseToIcons = false }: {
         !phone && !open && "max-md:-translate-x-full",
       )}
     >
-      <GlassScrollFrame className={cn("flex-1", simpleDesk && "[&_[data-scroll-fade-edge=bottom]]:h-12")} fade>
+      <GlassScrollFrame className="flex-1" fade>
       <GlassBar edge="top">
       <div
         data-sidebar-top-row={corner ? "corner" : true}

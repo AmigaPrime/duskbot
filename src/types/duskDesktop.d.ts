@@ -1,6 +1,17 @@
 // The narrow bridge the Electron preload exposes. Absent in the browser.
 
 declare global {
+  /** One row of the list of places as main serves it: a separator, a choice (`radio`, `checked` on the place on screen)
+   * or an action; `enabled: false` is a line to read, not to pick. */
+  interface WorkspaceMenuRow {
+    id?: string;
+    type?: "radio" | "separator";
+    label?: string;
+    sublabel?: string;
+    checked?: boolean;
+    enabled?: boolean;
+    kind?: "computer" | "cloud" | "server";
+  }
   type CompanyBackupEntry = Omit<import("../../electron/company-backups.mjs").CompanyBackupMetadata, "status"> & { status: "creating" | "uploading" | "completing" | "ready" | "cleanup" };
   interface CompanyBackupScheduleState {
     enabled: boolean;
@@ -203,6 +214,22 @@ const __APP_VERSION__: string;
       cloudMac?: CloudMacBridge;
       /** A VPS's own page: its bots straight to dusk cloud. Absent on an older app. */
       vpsCloudMove?: import("../lib/vps-cloud-move").VpsCloudMoveBridge;
+      /** Settings > Vault: copy chosen items to another of the person's own places. Absent on older builds. */
+      vaultCopy?: {
+        /** This page's place and the person's other places; `here` is null on any page that is not one of their own. */
+        places(): Promise<{ here: string | null; places: Array<{ key: string; kind: string; label: string }> }>;
+        /** A place's bots, who a copy may be for there. */
+        bots(dest: string): Promise<Array<{ id: string; name: string }>>;
+        /** Each copied item keeps those of its bots that are at `dest`, plus `bots` there. Values never reach the page. */
+        run(items: {
+          dest: string;
+          logins?: string[];
+          secrets?: string[];
+          secretLabels?: string[];
+          onePassword?: boolean;
+          bots?: "all" | string[];
+        }): Promise<{ kept: Array<{ kind: string; label: string }>; failed: Array<{ kind: string; label: string; error: string }> }>;
+      };
       /** This computer's page only: Add your VPS, its install, sign-in, move, and the Transfer pane (electron/vps-link.mjs). */
       vpsLink?: import("../lib/vps-link").VpsLinkBridge;
       /** The bot panel's Start fresh: deletes everything this person has with dusk bot (electron/start-fresh.mjs). Absent on an older app. */
@@ -251,6 +278,10 @@ const __APP_VERSION__: string;
         state: () => Promise<{ local: boolean; name: string; origin?: string; color?: string; home?: boolean; role?: string; localPath?: string }>;
         /** The native server menu; resolves when it closes. `from: "howto"`: the Show me how tip opened it. */
         menu: (options?: { from?: "howto" }) => Promise<void>;
+        /** The same list as rows for this app's own page to draw as its own menu (absent on any other page): words and
+         * the kind of place only. `menuPick` runs a row of the list last served; nothing else. */
+        menuRows?: (options?: { from?: "howto" }) => Promise<WorkspaceMenuRow[]>;
+        menuPick?: (id: string) => Promise<void>;
         /** One plain line for the next page, served once: a team this person is no longer in. */
         line?: () => Promise<{ kind: "left"; name: string } | null>;
         /** The rail's circles, for this app's page and a hosted Cloud's only (empty elsewhere, and with fewer than two
@@ -422,7 +453,8 @@ const __APP_VERSION__: string;
       /** Input loudness from 0 to 1 while the native helper listens. Absent in older builds of the shell. */
       onSpeechLevel?(cb: (level: number) => void): () => void;
       /** Voice input through a speech-to-text service the person set up in Settings > Voice (electron/voice-input-main.mjs).
-       * Keys stay in this computer's credential store; the page sends audio and hears words. Absent in older builds. */
+       * On this computer's page and on a place the person chose. Keys stay in this computer's credential store; the page
+       * sends audio and hears words. Absent in older builds. */
       voiceInput?: VoiceInputBridge;
       /** Absolute path of a dropped File ("" when the drag carried no
        * file on disk). Absent in older builds of the shell. */

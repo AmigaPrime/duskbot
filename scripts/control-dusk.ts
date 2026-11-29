@@ -192,8 +192,10 @@ export function verificationServerEnvironment(parentEnv: NodeJS.ProcessEnv, data
     childEnv.DUSK_OPENAI_LIVE_URL = liveUrl;
     if (parentEnv.DUSK_OPENAI_LIVE_KEY) childEnv.DUSK_OPENAI_LIVE_KEY = parentEnv.DUSK_OPENAI_LIVE_KEY;
   }
-  // Loopback chat-app fakes only (server/testing/fake-telegram.ts, fake-discord.ts): a test token never reaches the real ones.
-  for (const key of ["DUSK_TELEGRAM_API_URL", "DUSK_DISCORD_API_URL"]) if (/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(parentEnv[key]?.trim() ?? "")) childEnv[key] = parentEnv[key]!.trim();
+  // Loopback chat-app fakes only (server/testing/fake-telegram.ts, fake-discord.ts, fake-twilio.ts): a test token never reaches the real ones.
+  for (const key of ["DUSK_TELEGRAM_API_URL", "DUSK_DISCORD_API_URL", "DUSK_TWILIO_API_URL"]) if (/^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(parentEnv[key]?.trim() ?? "")) childEnv[key] = parentEnv[key]!.trim();
+  // A public hook origin on the reserved .invalid domain only (RFC 6761): it can never resolve, so nothing leaves the machine.
+  if (/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.invalid$/.test(parentEnv.DUSK_WEBHOOK_PUBLIC_URL?.trim() ?? "")) childEnv.DUSK_WEBHOOK_PUBLIC_URL = parentEnv.DUSK_WEBHOOK_PUBLIC_URL!.trim();
   if (/^\d{1,2}$/.test(parentEnv.DUSK_TELEGRAM_POLL_SECONDS ?? "")) childEnv.DUSK_TELEGRAM_POLL_SECONDS = parentEnv.DUSK_TELEGRAM_POLL_SECONDS!;
   // A loopback account service only (apps/dashboard/scripts/fixture.ts): a fixture's reports and feedback never reach dusk.bot.
   const reportUrl = parentEnv.DUSK_BUG_REPORT_URL?.trim() ?? "";
@@ -332,8 +334,9 @@ export async function launchVerificationServer(
     writeFileSync(join(dataDir, "hermes-servable.txt"), "openrouter:fixture/first,openrouter:fixture/second");
   }
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
-    // A setup card's answers would be one more engine call at every new bot, taking replies a test scripts for its turns.
-    features: { smartSetupChoices: false },
+    // A setup card's answers would be one more engine call at every new bot, taking replies a test scripts for its turns;
+    // a generated title is one more at every first message. A test about either turns it on.
+    features: { smartSetupChoices: false, llmThreadTitles: false },
     instances: {
       // the engines every server lists by default, off unless a fixture stands in below: never the real CLIs on PATH
       ...Object.fromEntries(["codex", "cursor", "githubCopilot", "qwen", "hermes", "pi"].map((id) => [id, { driver: "not-a-real-driver" }])),

@@ -991,10 +991,12 @@ final class ChatGlassChrome: NSObject, UITextViewDelegate {
     private func keyboardSettled(height: CGFloat, lift: CGFloat) {
         KeyboardTrace.log("settled", ["overlap": height, "lift": lift])
         emit(["type": "keyboard", "height": height, "lift": lift, "settled": true])
-        guard height <= (mainHost?.safeAreaInsets.bottom ?? 0) else { return }
-        keyboardRide = false
-        topBand.isHidden = true
-        page?.landed()
+        let landing = KeyboardLanding(height: height, lift: lift, safeBottom: mainHost?.safeAreaInsets.bottom ?? 0)
+        if landing.rideEnds { keyboardRide = false }
+        if landing.pageLands {
+            topBand.isHidden = true
+            page?.landed()
+        }
     }
 
     private func showTopBand() {

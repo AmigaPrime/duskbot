@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { act, createElement, createRef } from "react";
+import { act, createElement, createRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { MentionTextarea } from "./MentionTextarea";
@@ -72,4 +72,25 @@ it("draws its words at the field's own size under the phone's text zoom, not zoo
   const mirror = /\.mention-editor-mirror\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
   expect(mirror).toMatch(/(^|[^-])text-size-adjust:\s*none/);
   expect(mirror).toMatch(/-webkit-text-size-adjust:\s*none/);
+});
+
+it("shows text another program writes through the field's value setter, and hands each typed change over once", async () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+  const root = createRoot(document.body.appendChild(document.createElement("div")));
+  const inputRef = createRef<HTMLTextAreaElement>();
+  const changes: string[] = [];
+  function Field() {
+    const [value, setValue] = useState("");
+    return createElement(MentionTextarea, { inputRef, peers: [], value, onChange: (event) => { changes.push(event.target.value); setValue(event.target.value); } });
+  }
+  await act(async () => root.render(createElement(Field)));
+  const field = inputRef.current!;
+  const mirror = () => document.querySelector(".mention-editor-mirror")!.textContent;
+  const typed = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+  await act(async () => { typed.call(field, "hi"); field.dispatchEvent(new Event("input", { bubbles: true })); });
+  expect(changes).toEqual(["hi"]);
+  await act(async () => { field.value = "hi from dictation"; field.dispatchEvent(new Event("input", { bubbles: true })); });
+  expect(changes).toEqual(["hi", "hi from dictation"]);
+  expect(mirror()).toBe("hi from dictation\n");
+  act(() => root.unmount());
 });

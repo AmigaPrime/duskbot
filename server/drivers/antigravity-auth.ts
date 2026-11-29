@@ -36,6 +36,8 @@ async function rmLegacyAndKeep(profile: AntigravityProfile): Promise<void> {
 
 const AUTH_TIMEOUT_MS = 5 * 60_000;
 const COMPLETE_TIMEOUT_MS = 90_000;
+/** A sign-in started again with at least this long left hands back the same link instead of a new one. */
+const REUSE_MIN_LEFT_MS = 90_000;
 
 export interface AntigravityAuthStart {
   phase: "waiting" | "succeeded";
@@ -95,6 +97,12 @@ export class AntigravityAuthController {
   }
 
   async start(runtime: AntigravityRuntime, profile: AntigravityProfile): Promise<AntigravityAuthStart> {
+    // Security: the code Google gives works only with the PKCE verifier inside the `--login` process that printed its
+    // link, so a second start must not replace a process whose link the person may already have finished.
+    const live = this.flow;
+    if (live && !live.submitted && live.profile.directory === profile.directory && live.expiresAt - Date.now() >= REUSE_MIN_LEFT_MS) {
+      return { phase: "waiting", flowId: live.id, authorizationUrl: live.pending.authorizationUrl, expiresAt: new Date(live.expiresAt).toISOString() };
+    }
     await this.cancelAndWait();
     const child = spawnCli(
       runtime.executablePath,

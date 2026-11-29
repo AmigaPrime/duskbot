@@ -39,7 +39,15 @@ const fixture = vi.hoisted(() => {
       refresh: (() => Promise.resolve()) as () => Promise<void>,
       putAssignments: (() => Promise.resolve()) as (name: string, remove?: boolean) => Promise<void>,
     },
-    memory: { docs: null as MemoryDoc[] | null, error: false, mine: false, setDoc: (() => {}) as (doc: MemoryDoc) => void, reload: () => Promise.resolve() },
+    memory: {
+      docs: null as MemoryDoc[] | null,
+      capacity: null as import("@/lib/memory").MemoryCapacity | null,
+      error: false,
+      mine: false,
+      setDoc: (() => {}) as (doc: MemoryDoc) => void,
+      setCapacity: (() => {}) as (capacity: import("@/lib/memory").MemoryCapacity) => void,
+      reload: () => Promise.resolve(),
+    },
     saveMemory: (() => Promise.resolve({ ok: true })) as (...args: unknown[]) => Promise<unknown>,
     openExternal: (() => Promise.resolve()) as (url: string) => Promise<void>,
     derived: {} as Record<string, unknown>,
@@ -135,6 +143,7 @@ const { AdvancedTab } = await import("./bot-panel/AdvancedTab");
 const { SettingsPage } = await import("./bot-panel/SettingsPage");
 const { LibraryPage, LibrarySection, libraryEmptyLine } = await import("./bot-panel/LibraryTab");
 const { CloudCtaCard, ComputerTab, WherePage, cloudCtaStep, hasDuskCloud } = await import("./bot-panel/ComputerTab");
+const { WhereModal } = await import("./bot-panel/modals/WhereModal");
 const { PageBody, AppsPage, RoutinesPage, MemoryPage, SkillsPage, FolderPage, BrowserPage } = await import("./bot-panel/pages");
 const { BrowserLogins } = await import("./bot-panel/browser-logins");
 const { PAGES, sectionTarget } = await import("./bot-panel/page-registry");
@@ -268,7 +277,7 @@ beforeEach(() => {
     skills: [], loading: false, working: "", error: "", reviewing: null, toggle: vi.fn(() => Promise.resolve()),
     setWorking: vi.fn(), setError: vi.fn(), refresh: vi.fn(() => Promise.resolve()), putAssignments: vi.fn(() => Promise.resolve()),
   };
-  fixture.memory = { docs: null, error: false, mine: false, setDoc: vi.fn(), reload: vi.fn(() => Promise.resolve()) };
+  fixture.memory = { docs: null, capacity: null, error: false, mine: false, setDoc: vi.fn(), setCapacity: vi.fn(), reload: vi.fn(() => Promise.resolve()) };
   patch.mockReset();
   onOpen.mockReset();
   onClose.mockReset();
@@ -553,9 +562,9 @@ describe("the avatar editor", () => {
 
 
 describe("the Details tab", () => {
-  it("holds routines (or what they are), then the Model card, and no Voice chat", () => {
+  it("holds routines when there are some, then the Model card, and no Voice chat", () => {
     const rendered = botTab(makeBot());
-    const order = ['data-panel-empty="routines"', 'data-panel-card="model"', 'data-panel-row="model"'].map((marker) => rendered.html.indexOf(marker));
+    const order = ['data-panel-card="model"', 'data-panel-row="model"'].map((marker) => rendered.html.indexOf(marker));
     expect(order.every((index) => index > -1)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     expect(rendered.html).toContain('data-panel-sections=""');
@@ -566,17 +575,13 @@ describe("the Details tab", () => {
     expect(switches(rendered.html)).toBe(0);
   });
 
-  it("says what routines are while the bot has none, in Grok's words, and lists them once it has some", () => {
+  it("shows nothing for routines while the bot has none, and lists them once it has some", () => {
     const empty = botTab(makeBot());
-    expect(empty.html).toContain(">Routines are recurring tasks this bot runs on a schedule. Ask it in chat to set one up.<");
-    // just the line, no pixel art or title
-    expect(empty.html).not.toContain("data-art-state");
-    expect(empty.html).not.toContain("No routines yet");
-    // routines are set up in chat, so the panel offers no button of its own
+    expect(empty.html).not.toContain("Routines are recurring tasks");
+    expect(empty.html).not.toContain('data-panel-empty="routines');
     expect(empty.html).not.toContain('data-panel-action="new-routine"');
     fixture.storeState = { ...fixture.storeState, routines: [routine()] };
     const some = botTab(makeBot());
-    expect(some.html).not.toContain('data-panel-empty="routines"');
     expect(some.html).toContain(">Routines<");
   });
 
@@ -696,7 +701,7 @@ describe("the Computer tab", () => {
     expect(rendered.html).toContain(">Computer is asleep<");
     expect(rendered.html).toContain("Scout&#x27;s screen");
     expect(rendered.html).not.toContain('animate-spin');
-    for (const gone of ["where", "browser"]) expect(has(rendered, "data-panel-page", gone), gone).toBe(false);
+    expect(has(rendered, "data-panel-page", "browser")).toBe(false);
     expect(switches(rendered.html)).toBe(0);
   });
 
@@ -767,6 +772,31 @@ describe("the Computer tab", () => {
     expect(after.html).toContain('data-panel-card="cloud-desktop"');
   });
 
+  it("on a server a bot with no computer shows its browser and the move to dusk cloud, never an add-a-computer screen", () => {
+    const first = computer(makeBot());
+    const panel = first.nodes.find((node) => node.props.inline === true);
+    expect(panel?.props.addComputer, "only dusk cloud offers to add one").toBe(false);
+    (panel!.props.onReport as (report: unknown) => void)({ stage: "asleep", detail: null, noComputer: true });
+    const rendered = computer(makeBot());
+    const section = rendered.nodes.find((node) => "askFirst" in node.props);
+    expect(section?.props.bot).toMatchObject({ id: "scout" });
+    expect(rendered.nodes.some((node) => node.props.onlyWhileOpen === true)).toBe(false);
+    expect(rendered.nodes.find((node) => node.props.inline === true), "kept mounted for a computer it gets later").toBeDefined();
+    expect(rendered.html).not.toContain('data-panel-screen-of=""');
+    const after = capture(() => section!.props.after as Node);
+    expect(after.html).toContain('data-panel-card="cloud-desktop"');
+    expect(rendered.html.match(/data-panel-card="cloud-desktop"/g) ?? [], "the card waits for the browser section, never drawn twice").toHaveLength(0);
+  });
+
+  it("on dusk cloud a bot with no computer keeps the screen that adds one", () => {
+    fixture.otherServer = null;
+    fixture.storeState = { ...fixture.storeState, config: { ...(fixture.storeState.config as object), cloudHome: true } };
+    const rendered = computer(makeBot());
+    expect(rendered.nodes.find((node) => node.props.inline === true)?.props.addComputer).toBe(true);
+    expect(rendered.html).toContain("Scout&#x27;s cloud computer");
+    expect(rendered.nodes.some((node) => "askFirst" in node.props)).toBe(false);
+  });
+
   it("on this computer drops the screen choice and preview, and offers dusk cloud through checkout", () => {
     fixture.otherServer = null;
     const rendered = computer(cloudBot());
@@ -811,6 +841,33 @@ describe("the Computer tab", () => {
     const screen = rendered.html.indexOf('data-asleep-mascot=""'), card = rendered.html.indexOf('data-panel-card="dusk-cloud"');
     expect(card).toBeGreaterThan(screen);
     expect(has(rendered, "data-local-browser-first")).toBe(false);
+  });
+
+  it("on dusk cloud has a Where it works row naming the bot's place, which opens the Where it works sheet", () => {
+    fixture.otherServer = null;
+    fixture.storeState = { ...fixture.storeState, config: { ...(fixture.storeState.config as object), cloudHome: true } };
+    const rendered = computer(makeBot());
+    const row = find(rendered, "data-panel-page", "where");
+    expect(row.props).toMatchObject({ title: "Where Scout works", value: "Let it choose" });
+    click(row);
+    expect(onOpen).toHaveBeenCalledWith("where");
+    expect(find(computer(makeBot({ computer: "vm" })), "data-panel-page", "where").props.value).toBe("Private desktop");
+  });
+
+  it.each([["this computer", null], ["a server", "Studio VPS"]] as const)("on %s has no Where it works row, only the browser and the cloud card", (_where, server) => {
+    fixture.otherServer = server;
+    for (const bot of [makeBot(), makeBot({ computer: "vm" }), makeBot({ computer: "browser" })]) {
+      expect(has(computer(bot), "data-panel-page", "where"), bot.computer ?? "auto").toBe(false);
+    }
+  });
+
+  it("on this computer follows an Auto bot's conversation onto the Private desktop and shows its screen", () => {
+    fixture.otherServer = null;
+    const onDesktop = computer(makeBot({ tasks: [{ threadId: "thread-scout", title: "Main", surface: "vm", surfaceAuto: true }] as Bot["tasks"] }));
+    expect(onDesktop.nodes.find((node) => node.props.inline === true)?.props.bot).toMatchObject({ id: "scout" });
+    expect(onDesktop.html).toContain(">Scout&#x27;s screen<");
+    const inBrowser = computer(makeBot({ tasks: [{ threadId: "thread-scout", title: "Main", surface: "browser", surfaceAuto: true }] as Bot["tasks"] }));
+    expect(inBrowser.nodes.some((node) => node.props.inline === true)).toBe(false);
   });
 
   it("in a group chat is one card for all of its bots, in the group's words", () => {
@@ -901,10 +958,11 @@ describe("the Where it works page", () => {
     .map((node) => [node.props["data-panel-choice"], node.props.title, Boolean(node.props.disabled), node.props.checked]);
   const choose = (rendered: Rendered, value: string) => click(find(rendered, "data-panel-choice", value));
 
-  it("offers Let it choose, this computer, the bot's browser and the Cloud desktop, with the chosen one checked", () => {
+  it("offers Let it choose, this computer, the bot's browser, the Cloud desktop and the Private desktop, with the chosen one checked", () => {
     // The tests run on no platform in particular, so it reads This computer; a Mac says This Mac and Windows This PC.
     expect(choices(where(makeBot()))).toEqual([
       ["auto", "Let it choose", false, true], ["local", "This computer", false, false], ["browser", "Browser", false, false], ["cloud", "Cloud desktop", false, false],
+      ["vm", "Private desktop", false, false],
     ]);
     expect(where(makeBot()).html).toContain('role="radiogroup"');
   });
@@ -917,6 +975,8 @@ describe("the Where it works page", () => {
     expect(patch).toHaveBeenLastCalledWith({ computer: "local" });
     choose(rendered, "browser");
     expect(patch).toHaveBeenLastCalledWith({ computer: "browser", browser: true });
+    choose(rendered, "vm");
+    expect(patch).toHaveBeenLastCalledWith({ computer: "vm" });
     choose(where(makeBot({ computer: "cloud" })), "auto");
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
     patch.mockReset();
@@ -924,10 +984,10 @@ describe("the Where it works page", () => {
     expect(patch).not.toHaveBeenCalled();
   });
 
-  it.each([["vm", "Private desktop"], ["off", "Off"]] as const)("shows a bot kept on %s as a last, checked choice it cannot pick again", (place, label) => {
-    const rendered = where(makeBot({ computer: place }));
-    expect(choices(rendered).at(-1)).toEqual([place, label, true, true]);
-    choose(rendered, place);
+  it("shows a bot kept Off as a last, checked choice it cannot pick again", () => {
+    const rendered = where(makeBot({ computer: "off" }));
+    expect(choices(rendered).at(-1)).toEqual(["off", "Off", true, true]);
+    choose(rendered, "off");
     expect(patch).not.toHaveBeenCalled();
     choose(rendered, "auto");
     expect(patch).toHaveBeenLastCalledWith({ computer: null });
@@ -937,11 +997,20 @@ describe("the Where it works page", () => {
     fixture.places.cloud = [true, false, "not ready"];
     expect(find(where(makeBot()), "data-panel-choice", "cloud").props).toMatchObject({ disabled: true, hint: "not ready." });
     fixture.places.cloud = [false, false, "Not offered"];
-    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "local", "browser"]);
+    expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto", "local", "browser", "vm"]);
     fixture.places.local = [false, false, "Not offered"];
     fixture.places.browser = [false, false, "Not offered"];
+    fixture.places.vm = [false, false, "Not offered"];
     expect(choices(where(makeBot())).map(([value]) => value)).toEqual(["auto"]);
     expect(choices(where(makeBot({ computer: "browser" }))).map(([value, , disabled]) => [value, disabled])).toEqual([["auto", false], ["browser", true]]);
+  });
+
+  it("holds the Private desktop with the reason when the bot's model cannot use it, and keeps a bot already on it checked when it is not offered", () => {
+    fixture.places.vm = [true, false, "Not with this model"];
+    expect(find(where(makeBot()), "data-panel-choice", "vm").props).toMatchObject({ disabled: true, hint: "Not with this model." });
+    fixture.places.vm = [false, false, "Not offered"];
+    expect(choices(where(makeBot())).map(([value]) => value)).not.toContain("vm");
+    expect(choices(where(makeBot({ computer: "vm" }))).at(-1)).toEqual(["vm", "Private desktop", true, true]);
   });
 
   it("names the browser My Chrome when the bot's profile is the person's own Chrome", () => {
@@ -967,6 +1036,22 @@ describe("the Where it works page", () => {
   });
 });
 
+
+describe("the Where it works sheet", () => {
+  const sheet = (bot: Bot) => capture(() => WhereModal({ bot, derived: derived(), onClose }));
+  const rows = (rendered: Rendered) => rendered.nodes.filter((node) => node.props["data-panel-choice"] !== undefined)
+    .map((node) => [node.props["data-panel-choice"], node.props.title, node.props.checked]);
+
+  it("lists the chosen place, this computer, the Cloud desktop and the Private desktop, and saves the Private desktop through the bot patch", () => {
+    expect(rows(sheet(makeBot()))).toEqual([
+      ["auto", "Let it choose", true], ["local", "This computer", false], ["cloud", "Cloud desktop", false], ["vm", "Private desktop", false],
+    ]);
+    expect(find(sheet(makeBot()), "data-panel-choice", "vm").props.hint).toBe("Isolated local desktop");
+    click(find(sheet(makeBot()), "data-panel-choice", "vm"));
+    expect(patch).toHaveBeenLastCalledWith({ computer: "vm" });
+    expect(find(sheet(makeBot({ computer: "vm" })), "data-panel-choice", "vm").props.checked).toBe(true);
+  });
+});
 describe("the drill-in pages", () => {
   const PAGE = {
     settings: SettingsPage, apps: AppsPage, routines: RoutinesPage, memory: MemoryPage, skills: SkillsPage, folder: FolderPage, browser: BrowserPage, where: WherePage,

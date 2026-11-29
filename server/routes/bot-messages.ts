@@ -8,7 +8,7 @@ import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
 import { normalizeReaction, reactionAnswer } from "../../shared/reactions.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
 import { parseFollowUp } from "../../shared/follow-up.ts";
-import { compactFocus, COMPACT_FOCUS_MAX, parseChatCommand } from "../../shared/chat-commands.ts";
+import { compactFocus, COMPACT_FOCUS_MAX, nothingNewToCompact, parseChatCommand } from "../../shared/chat-commands.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
 import { admit } from "../admission.ts";
 import { dismissQuestionCard } from "../card-dismissal.ts";
@@ -55,11 +55,13 @@ type Behavior = "allow" | "deny" | "answer";
 
 export interface BotMessageRouteDeps {
   store: Pick<Store,
-    | "activeLeaf" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
-    | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "setTaskAskedAt" | "taskByThread" | "tasks">;
+    | "activeLeaf" | "activePath" | "appendMessage" | "bot" | "botByThread" | "bots" | "groupByThread" | "messagesFor"
+    | "patchMessage" | "patchTask" | "projectBotForTask" | "setActiveLeaf" | "truncateFrom" | "setTaskAskedAt" | "taskByThread" | "tasks">;
   registry: Pick<ProviderRegistry, "get">;
   /** On a team: the words for a turn with no AI to answer with, having told who can connect one. */
   noAiRefusal?(threadId: string, sender: ResolvedSender | undefined, instanceId?: string): Error | null;
+  /** A bot whose AI is gone from here moves to its backup first, so an edit goes out as a send does. */
+  moveOffGoneModel?(botId: string, threadId: string): void;
   routines(): RoutineManager | null;
   handoffs: Pick<Handoffs, "current" | "steered">;
   /** The turn running in a thread now, as its runtime events name it. */
@@ -529,6 +531,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (notYours) return json(res, 403, { error: notYours });
       const focus = compactFocus(body?.focus);
       if (focus === null) return json(res, 400, { error: `focus must be text of at most ${COMPACT_FOCUS_MAX} characters` });
+      if (nothingNewToCompact(store.activePath(bot.threadId))) return json(res, 200, { ok: true, threadId: bot.threadId, nothing: true });
       await startTurn(bot.id, "Summarize conversation context", {
         threadId: bot.threadId, compactOnly: true, cardContinuation: true, trigger: usageTriggerFor(auth), ...(focus ? { compactFocus: focus } : {}),
       });
@@ -566,6 +569,7 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (phoneSecretSubmissions.hasThread(bot.threadId)) {
         return json(res, 409, { error: "this task is securely saving a credential: try again when it finishes" });
       }
+      deps.moveOffGoneModel?.(bot.id, bot.threadId);
       const rerunSelection = turnSelection(bot.id, bot.threadId) ?? bot.modelSelection;
       if (!registry.get(rerunSelection.instanceId)) {
         const noAi = deps.noAiRefusal?.(bot.threadId, messageSender(auth), rerunSelection.instanceId);
@@ -600,6 +604,30 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!leaf) return json(res, 404, { error: "no such message" });
       store.patchTask(bot.id, bot.threadId, { rewound: true });
       return json(res, 200, { activeLeafId: leaf });
+    }
+    m = path.match(/^\/api\/bots\/([\w-]+)\/messages\/([\w-]+)\/truncate$/);
+    if (m && method === "POST") {
+      const messageId = m[2]!;
+      const body = await readBody(req);
+      requirePinnedClientThread(m[1], body?.threadId);
+      const bot = requestedTaskBot(m[1], body?.threadId);
+      const notYours = cloudThreadRefusal(auth, bot.threadId);
+      if (notYours) return json(res, 403, { error: notYours });
+      if (threadBusy(bot.id, bot.threadId)) return json(res, 409, { error: "the thread is working: stop it before deleting messages" });
+      if (phoneSecretSubmissions.hasThread(bot.threadId)) {
+        return json(res, 409, { error: "this task is securely saving a credential: try again when it finishes" });
+      }
+      const branch = store.activePath(bot.threadId), at = branch.findIndex((message) => message.id === messageId);
+      if (at < 0) return json(res, 404, { error: "no such message on this branch" });
+      if (at === 0) return json(res, 409, { error: "the first message stays: start a new conversation to clear this one" });
+      const me = CLOUD_HOME ? messageSender(auth) : undefined;
+      if (me && branch.slice(at).some((message) => message.role === "user" && message.sender && (message.sender.id ?? message.sender.name) !== (me.id ?? me.name))) {
+        return json(res, 403, { error: "someone else wrote after this message, so it stays" });
+      }
+      const truncated = store.truncateFrom(bot.threadId, messageId);
+      if (!truncated) return json(res, 404, { error: "no such message on this branch" });
+      store.patchTask(bot.id, bot.threadId, { rewound: true });
+      return json(res, 200, { ok: true, activeLeafId: truncated.activeLeafId });
     }
     m = path.match(/^\/api\/bots\/([\w-]+)\/respond$/);
     if (m && method === "POST") {
@@ -870,6 +898,54 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (!stopReachesLiveTurn(turnId, liveTurn(expectedThreadId ?? bot.threadId))) return json(res, 200, { ok: true, outcome: "already-stopped" });
       await stopThreadForPerson(bot.id, expectedThreadId ?? bot.threadId, said);
       return json(res, 200, { ok: true });
+    }
+    m = path.match(/^\/api\/bots\/([\w-]+)\/cancel-tool$/);
+    if (m && method === "POST") {
+      const bot = store.bot(m[1]);
+      if (!bot) return json(res, 404, { error: "no such bot" });
+      const rawBody = await readBody(req);
+      if (rawBody === null || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+        return json(res, 400, { error: "body must be a JSON object" });
+      }
+      const body = rawBody as Record<string, unknown>;
+      requirePinnedClientThread(bot.id, body.threadId);
+      const threadId = typeof body.threadId === "string" ? body.threadId : undefined;
+      if (threadId !== undefined && !/^[\w-]+$/.test(threadId)) {
+        return json(res, 400, { error: "threadId must be a task id" });
+      }
+      const itemId = typeof body.itemId === "string" ? body.itemId : undefined;
+      if (!itemId || itemId.length > 200) {
+        return json(res, 400, { error: "itemId must name a running tool" });
+      }
+      const turnId = typeof body.turnId === "string" ? body.turnId : undefined;
+      if (body.turnId !== undefined && (!turnId || turnId.length > 200)) {
+        return json(res, 400, { error: "turnId must name a turn" });
+      }
+      const busyGroup = activeGroupTurnForBot(bot.id);
+      const directClaim = directTurnDispatchClaims.get(bot.threadId);
+      const targetThread = threadId
+        ?? busyGroup?.threadId
+        ?? bot.threadId;
+      if (
+        threadId !== undefined
+        && busyGroup?.threadId !== threadId
+        && bot.threadId !== threadId
+        && !store.taskByThread(bot.id, threadId)
+        && directClaim?.threadId !== threadId
+      ) {
+        return json(res, 409, { error: "this bot is working in another conversation" });
+      }
+      if (!stopReachesLiveTurn(turnId, liveTurn(targetThread))) {
+        return json(res, 200, { ok: true, outcome: "already-stopped" });
+      }
+      const owner = botForThread(bot.id, targetThread) ?? bot;
+      const instance = runningTurnInstance(owner, targetThread);
+      const cancel = instance?.adapter.cancelTool;
+      if (!cancel || instance.adapter.capabilities.cancelActiveTool !== true) {
+        return json(res, 200, { ok: true, outcome: "unsupported" });
+      }
+      const outcome = await cancel(targetThread, itemId, turnId);
+      return json(res, 200, { ok: true, outcome });
     }
     return PASS;
   };

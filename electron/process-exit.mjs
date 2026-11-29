@@ -7,10 +7,12 @@ const WINDOWS_CODES = new Map([
   [0xE06D7363, "c++ exception"], [0xC0000017, "no memory"], [0xC0000420, "assertion failure"],
 ]);
 
-/** An exit code as Windows people and tools name it (Electron sign-extends the 32-bit code: -36861 is 0xFFFF7003). */
+/** An exit code as people and tools name it. Electron sign-extends the 32-bit Windows code (-36861 is 0xFFFF7003), and
+ * elsewhere child-process-gone carries the raw waitpid status (Electron 43), so exit 1 arrives as 256. */
 export function exitCodeText(code, platform = process.platform) {
   if (!Number.isInteger(code)) return "none";
-  if (platform !== "win32" || (code >= 0 && code < 256)) return String(code);
+  if (platform !== "win32") return String(code > 255 && code <= 0xffff && (code & 0xff) === 0 ? code >> 8 : code);
+  if (code >= 0 && code < 256) return String(code);
   const unsigned = code >>> 0;
   const hex = `0x${unsigned.toString(16).toUpperCase().padStart(8, "0")}`;
   const known = WINDOWS_CODES.get(unsigned);

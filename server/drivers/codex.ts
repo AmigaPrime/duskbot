@@ -67,7 +67,7 @@ import { parseProtocolAskQuestions, questionChoices } from "../../shared/ask-que
 import { codexQuestionReply, openAsyncQuestion, type CodexAsk } from "./codex-questions.ts";
 import { codexReleaseUpdate, codexUpdateCommand } from "./codex-update.ts";
 export { codexUpdateCommand };
-import { effectiveApprovalPolicy, effectiveApprovalsReviewer } from "./codex-approval-config.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_TOOL_TIMEOUT_SECONDS } from "../harness-budget.ts";
+import { effectiveApprovalPolicy, effectiveApprovalsReviewer } from "./codex-approval-config.ts"; import { AGENTS_TOOL_TIMEOUT_SECONDS } from "./agents-tool-limit.ts"; import { COMPUTER_TOOL_TIMEOUT_SECONDS, DEVICE_TOOL_TIMEOUT_SECONDS } from "../harness-budget.ts";
 import { canUseMcpServer } from "../../shared/tool-scope.ts";
 import { assertToolScopeSupported } from "../../shared/tool-scope-support.ts";
 import { appMountFor, gateServer, mcpStdioServer } from "../mcp-gate-config.ts"; import { OWN_APPS_SERVER } from "../../shared/own-apps.ts";
@@ -629,8 +629,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           mountSelected("agents", "agents", turn.integrations.agents, "approve"); if (selectedMcp.has("agents")) appServerArgs.push("-c", `mcp_servers.agents.tool_timeout_sec=${AGENTS_TOOL_TIMEOUT_SECONDS}`);
         }
         if (turn.integrations?.localComputer) {
-          // codex ends an mcp call after 60 s by default; waking a computer on its first call can take longer
-          mountSelected("computer", "computer", turn.integrations.localComputer); if (selectedMcp.has("computer")) appServerArgs.push("-c", `mcp_servers.computer.tool_timeout_sec=${COMPUTER_TOOL_TIMEOUT_SECONDS}`);
+          // OpenAI refuses a tool namespace named "computer" (400 reserved namespace, 2026-11); codex ends an mcp call after 60 s by default, and waking a computer can take longer
+          mountSelected("computer", "duskbot_computer", turn.integrations.localComputer); if (selectedMcp.has("duskbot_computer")) appServerArgs.push("-c", `mcp_servers.duskbot_computer.tool_timeout_sec=${COMPUTER_TOOL_TIMEOUT_SECONDS}`);
         }
         if (turn.integrations?.browser) {
           // OpenAI's Responses API refuses a tool namespace named "browser" (400 "reserved namespace 'browser'", 2026-11).
@@ -638,7 +638,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
           // call codex gave up on still holds the browser, so every next call waited behind it and was refused as busy
           mountSelected("browser", "duskbot_browser", turn.integrations.browser); if (selectedMcp.has("duskbot_browser")) appServerArgs.push("-c", `mcp_servers.duskbot_browser.tool_timeout_sec=${COMPUTER_TOOL_TIMEOUT_SECONDS}`);
         }
-        for (const name of ["data", "email", "device"] as const) if (turn.integrations?.[name]) mountSelected(name, name, turn.integrations[name]);
+        // Codex ends an MCP call after 60 s unless told otherwise; a device call can wait on the person's card or a phone send's hold
+        for (const name of ["data", "email", "device"] as const) if (turn.integrations?.[name]) { mountSelected(name, name, turn.integrations[name]); if (selectedMcp.has(name)) appServerArgs.push("-c", `mcp_servers.${name}.tool_timeout_sec=${name === "device" ? DEVICE_TOOL_TIMEOUT_SECONDS : COMPUTER_TOOL_TIMEOUT_SECONDS}`); }
         // A `-c` override merges with a same-named server in config.toml, and stdio over url is
         // "invalid configuration" that kills the turn, so such a server mounts under its own name.
         const codexConfig = codexConfigMcp(env), declaredInCodexConfig = codexConfig.names;

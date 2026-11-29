@@ -157,6 +157,13 @@ describe("scrubSummary", () => {
     expect(scrubSummary("user wants a compact digest in at most 90 words of lowercase prose about what they use it for.")).toBeNull();
     expect(scrubSummary("the bot can't open the sheet and the user retried 3 times.")).toBe("the bot can't open the sheet and the user retried 3 times.");
   });
+  it("drops the writer answering the chat as the bot, in any language", () => {
+    expect(scrubSummary("understood, leave it for now. i don't see any pending work in this session, so tell me when you want to pick it back up.")).toBeNull();
+    expect(scrubSummary("i can do more than the earlier bot's pipeline, but i can't reach the outside world beyond this machine and what the shell can access.")).toBeNull();
+    expect(scrubSummary("честно говоря, я не могу подтвердить, что у вас всё разделено. в этом разговоре нет ни одной проверки.")).toBeNull();
+    expect(scrubSummary("le pidieron al bot que confirmara unos productos nuevos y el bot respondió que no existían.")).toBe("le pidieron al bot que confirmara unos productos nuevos y el bot respondió que no existían.");
+    expect(scrubSummary("the user asked the bot to rename two group chats; the bot added an extra word to one name, and the user got frustrated.")).not.toBeNull();
+  });
   it("is stable: a scrubbed line passes the server's check unchanged", () => {
     const once = scrubSummary("The bot kept timing out while reading a long document, and the person stopped it twice.")!;
     expect(scrubSummary(once)).toBe(once);

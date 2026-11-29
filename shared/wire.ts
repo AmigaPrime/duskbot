@@ -465,7 +465,7 @@ export type ActionKind = "send" | "book" | "buy" | "file" | "download";
 export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLineField, BugReportField, ProductsField, OfferField {
   roomRequest?: { id: string; phase: "request" | "result" }; handoff?: import("./handoff-line.ts").HandoffLine;
   /** The coordinator's "resumed with X's results" row: the chat folds it into the reply line it follows. */
-  peerResume?: true;
+  peerResume?: true; /** The bot's first line in a chat the person opened (/new, New chat): never read back by a later greeting. */ newChatGreeting?: true;
   id: string;
   role: "bot" | "user";
   kind: "text" | "options" | "activity" | "screen" | "connector" | "secret" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "call" | "widget" | "app";
@@ -528,7 +528,7 @@ export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLine
   tool?: {
     name: string; ok?: boolean; spoken?: string; setup?: boolean; terminal?: boolean; summary?: string; newSession?: true; // newSession: the line /new leaves in the chat it opened, never news for the notice card, the sidebar or the mascot
     /** A notice whose way out is signing in to an AI: the chat offers Sign in beside it. */
-    signIn?: boolean;
+    signIn?: boolean; pickModel?: boolean; // pickModel: the bot moved to its backup because its own AI is gone, the chat offers Pick a model
     /** error rows: the turn waits for its AI's usage limit to reset and carries on by itself; Stop ends the wait. */
     limitHold?: LimitHoldState;
     input?: string; output?: string; clipped?: boolean; ms?: number;

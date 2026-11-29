@@ -100,6 +100,8 @@ Runs fully on a server:
   It reaches the public internet and the dev servers a bot starts itself,
   not this server's network or other services unless `browserEngine.egress.allow`
   lists them ([what a bot's browser can reach](browser-packaging.md#what-a-bots-browser-can-reach)).
+  When bots' commands run in the bot box (the VPS install), their network
+  follows the same `browserEngine.egress` settings.
 
 Desktop-only for now (needs the Mac/Linux app):
 
@@ -635,6 +637,12 @@ cookie: the browser only ever talks to your server, and who is welcome is
 decided only by your allow-list. Wrong codes count against the same lockout
 as pairing codes. Sessions from a sign-in show the email in
 `duskbot sessions` and can be revoked the same way.
+
+Your server needs outbound HTTPS to `dusk.bot` for this. The code is
+the same one the dusk bot apps use to sign in, so an address with no dusk bot
+account gets a plain account it never has to use; your server ends that
+account sign-in as soon as the code checks out. When the code cannot be sent,
+the page says so in one sentence and the server log has the cause.
 
 ### Inviting people
 

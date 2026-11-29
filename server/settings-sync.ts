@@ -18,6 +18,7 @@ import { z } from "zod";
 
 import { CONFIG_SECRET_PATHS } from "../shared/saved-secrets.ts";
 import { SYNCED_UI_PREFS } from "../shared/synced-prefs.ts";
+import { ADVANCED_FEATURE_KEYS } from "../shared/advanced-features.ts";
 import { writeFileAtomic } from "./atomic.ts";
 import { addressHere } from "./cloud-connections.ts";
 import type { AppConfig } from "./config.ts";
@@ -34,7 +35,7 @@ const WHOLE = ["language", "talkingStyle", "defaultModelSelection", "automaticRe
  * goes before its voice, which a change of provider clears. */
 const FIELDS = [
   "profile.name", "profile.aboutMe", "profile.avatarUrl",
-  ...["skillAuthoring", "skillReview", "skillReviewSteps", "showToolCalls", "browser", "llmThreadTitles", "quickUpdates", "smartSetupChoices", "autoRecall",
+  ...["skillAuthoring", "skillReview", "skillReviewSteps", "showToolCalls", "advancedMode", ...ADVANCED_FEATURE_KEYS, "browser", "llmThreadTitles", "quickUpdates", "smartSetupChoices", "autoRecall",
     "skillsLibrary", "shareLearnedSkills", "roomMemoryCapture", "parallelRoomJobs", "acpPlanLines", "agentsToolBridge", "suggestions", "suggestionsPerDay"].map((name) => `features.${name}`),
   "onboarding.hintsSeen", "onboarding.reelSeen",
   "anthropic.everyClaudeBot",
@@ -61,7 +62,8 @@ export const MACHINE_SETTINGS = [
 export type SettingKind = "plain" | "secret";
 /** `set`: this place has a value of its own for it, not the default. */
 export interface SettingEntry { digest: string; at: number; kind: SettingKind; set: boolean }
-export interface SettingsListing { place: { id: string; label: string }; settings: Record<string, SettingEntry> }
+/** `frozen`: this place's bots moved to another place of the person's, and it takes no change until they come back. */
+export interface SettingsListing { place: { id: string; label: string }; settings: Record<string, SettingEntry>; frozen?: true }
 export type Applied = { ok: true } | { ok: false; status: number; error: string };
 
 const seenSchema = z.object({
@@ -88,6 +90,8 @@ export interface SettingsSyncDeps {
   /** Which account each app uses by default, when it has more than one. */
   appAccounts?: { defaults(): Record<string, string>; set(slug: string, accountId: string | null): void };
   place: { id: string; label: string };
+  /** True while this place's bots live at another place (move-freeze.ts): it refuses every change. */
+  frozen?(): boolean;
   /** A setting changed here, by hand or from another place. */
   changed?(): void;
   now?(): number;
@@ -149,7 +153,7 @@ export function createSettingsSync(deps: SettingsSyncDeps) {
     const values = current(state);
     const settings: Record<string, SettingEntry> = {};
     for (const [key, value] of values) settings[key] = { ...state.seen[key]!, kind: kindOf(key), set: value !== undefined && value !== null && value !== "" };
-    return { place: deps.place, settings };
+    return { place: deps.place, settings, ...(deps.frozen?.() ? { frozen: true as const } : {}) };
   }
 
   /** The values of `keys`, as this place has them; `secrets` false leaves out every key. */

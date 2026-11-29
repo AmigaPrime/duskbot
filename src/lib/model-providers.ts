@@ -80,7 +80,7 @@ export function useModelSearch(query: string, enabled = true): SearchHit[] | nul
     setHits(null);
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      searchEverywhere(trimmed, controller.signal).then((answer) => setHits(answer.hits), () => { if (!controller.signal.aborted) setHits([]); });
+      searchEverywhere(trimmed, controller.signal).then((answer) => setHits(Array.isArray(answer?.hits) ? answer.hits : []), () => { if (!controller.signal.aborted) setHits([]); });
     }, 180);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [trimmed, enabled]);

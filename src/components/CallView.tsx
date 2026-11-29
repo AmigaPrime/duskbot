@@ -12,9 +12,10 @@ import { currentCall, deferCallCleanup, endCall, startCall, takeCallAsk, useCall
 import { CALL_MODES, callModeHint, effectiveCallMode, setCallMode, useCallMode, type CallMode } from "@/lib/call-mode";
 import { NO, YES } from "../../shared/call-consent";
 import { dismissStartPrompt, hangUpLiveCall, isLiveCallRunning, startLiveCall, useLiveMedia } from "@/lib/live-call-media";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
 import { speaker } from "@/lib/tts";
 import { localSystemVoiceActive } from "@/lib/local-voice";
+import { primeDeviceVoice, useDeviceVoiceAvailable } from "@/lib/device-voice";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { pushToTalkKeys, usePushToTalk } from "@/lib/push-to-talk";
 import { BotAvatar } from "./Avatar";
@@ -25,15 +26,19 @@ import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPro
 import { callStarted } from "@/lib/product-events";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp, type CallCapabilityHelp } from "@/lib/call-capability";
-import { phoneListener, serverListeningReady, listensHere, speechBridge } from "@/lib/speech";
+import { browserListener, phoneListener, serverListeningReady, listensHere, speechBridge } from "@/lib/speech";
 import { VoiceSetupDialog } from "./lazy-screens";
 import { useLocalVoiceCall } from "@/lib/voice-call/availability";
 import { VoiceCall } from "./VoiceCallBar";
 import { openBotSettings } from "./bot-panel/panel-link";
 import { MENU_SHEET } from "./menu-recipe";
+import { callLanguageFor, voicePrefs as botVoicePrefs } from "./bot-panel/voice-prefs";
+import { listenLocale } from "@/lib/voice-call/language";
+import { voicePrefs as voiceInputPrefs } from "@/lib/voice-input/prefs";
+import { phoneVoice } from "@/lib/voice-input/device";
 
 type Phase = "listening" | "sending" | "working" | "speaking";
-const CALL_ENDPOINT_MS = 850;
+const CALL_ENDPOINT_MS = 1_200;
 
 /** `panel`: the small round button beside the bot in its panel, with no chevron. */
 export type CallButtonPlacement = "header" | "composer" | "panel";
@@ -101,14 +106,16 @@ export function CallTargetButton({
   const onCall = useOnCall() === targetId;
   const active = onCall || onLiveCall;
   const remoteClient = globalThis.window?.duskDesktop?.remoteClient?.active === true;
-  const capabilityHelp = phoneListener() ? null : capabilitiesReady
+  const capabilityHelp = phoneListener() || browserListener() ? null : capabilitiesReady
     ? callCapabilityHelp(capabilities, Boolean(speechBridge()?.speechStart), serverListeningReady(state.config))
     : null;
   const builtInVoice = useLocalVoiceCall() === true;
   const supported = builtInVoice || (capabilitiesReady && !capabilityHelp);
-  const localVoice = builtInVoice || localSystemVoiceActive();
-  const configured = localVoice || Boolean(state.config?.tts?.configured);
   const everyTargetHasVoice = voices.length > 0 && voices.every((voice) => Boolean(voice));
+  useDeviceVoiceAvailable();
+  // a provider picked without its key, or a server with no voice (a dusk cloud, a Windows PC): this device's voice speaks
+  const localVoice = builtInVoice || state.config?.tts?.standIn === "system" || localSystemVoiceActive(state.config?.tts, everyTargetHasVoice ? voices[0] : undefined);
+  const configured = localVoice || Boolean(state.config?.tts?.configured);
   const voiceReady =
     localVoice ||
     (configured && (requireExplicitVoices ? everyTargetHasVoice : Boolean(state.config?.tts?.ready || everyTargetHasVoice)));
@@ -164,7 +171,7 @@ export function CallTargetButton({
     : capabilityHelp
       ? capabilityHelp.reason
         : !configured
-          ? t("call.setupVoiceReason")
+          ? t(cloudHome ? "call.setupVoiceReasonCloud" : "call.setupVoiceReason")
           : !voiceReady
             ? t("call.pickVoiceReason")
             : "";
@@ -189,6 +196,7 @@ export function CallTargetButton({
       setHelpOpen(true);
       return;
     }
+    if (localVoice) primeDeviceVoice();
     onStart("turns");
     startCall(targetId);
   };
@@ -523,7 +531,12 @@ function Call({ bot }: { bot: Bot }) {
     move("listening");
     setHeard("");
     setNote(null);
-    void speechBridge()?.speechStart({ endpointMs: CALL_ENDPOINT_MS }).catch(() => {
+    const locale = listenLocale({
+      bot: callLanguageFor(botVoicePrefs(bot.id)),
+      voiceInput: voiceInputPrefs().language,
+      phone: phoneVoice() ? { app: activeLocale(), devices: globalThis.navigator?.languages ?? [] } : undefined,
+    });
+    void speechBridge()?.speechStart({ endpointMs: CALL_ENDPOINT_MS, ...(locale ? { locale } : {}) }).catch(() => {
       if (alive.current && currentCall() === bot.id) {
         setNote(t("call.microphoneFailed"));
       }

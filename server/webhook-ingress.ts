@@ -89,6 +89,18 @@ function eventName(req: IncomingMessage): string | undefined {
   )?.trim() || undefined;
 }
 
+const BODY_EVENT_FIELDS = ["eventType", "event_type", "type", "event"] as const;
+
+/** Tally, Typeform, Stripe and Calendly name the event in the body, not a header. */
+function payloadEventName(payload: JsonValue): string | undefined {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return undefined;
+  for (const field of BODY_EVENT_FIELDS) {
+    const value = payload[field];
+    if (typeof value === "string" && value.trim()) return value.trim().slice(0, 200);
+  }
+  return undefined;
+}
+
 /** Another public door on this receiver (a bot's API): true when it answered the request. */
 export type IngressDoor = (req: IncomingMessage, res: ServerResponse, url: URL) => Promise<boolean>;
 
@@ -131,7 +143,7 @@ export function createWebhookIngressHandler(manager: WebhookManager, claimReques
       const result = await manager.receive(match[1], secret, {
         payload,
         contentType,
-        eventName: eventName(req),
+        eventName: eventName(req) ?? payloadEventName(payload),
         userAgent: header(req, "user-agent"),
         deliveryId: deliveryId(req),
       });

@@ -43,10 +43,11 @@
 //     (default 30000) as 2.1.306 does; hold "busy" | "idle" | "network" also keeps a stand-in child process that burns CPU,
 //     sleeps, or holds a loopback TCP connection, as the call's command would
 //   FAKE_CLAUDE_TOOL_CALLS_FILE  path of the same JSON, read again each turn (a warm process's turns differ); missing: none
+//   FAKE_CLAUDE_TOOL_RESULTS  JSON-lines file every scripted MCP call's full, uncut result is appended to
 //   FAKE_CLAUDE_TOOL_CALLS_BY_TURN  JSON array, one FAKE_CLAUDE_TOOL_CALLS list per reply of FAKE_CLAUDE_REPLIES (by its REPLY_STATE)
 //   FAKE_CLAUDE_SCRIPT  JSON array of steps each happy turn plays in order instead of its replies and tool calls:
-//     {"text": "..."} is an assistant message of its own, {"tool": {name, input?, ok?, output?}} a tool_use answered by its
-//     tool_result (output default "ok"), {"waitMs": n} a pause; e.g. an ack, set_status with a search, a plan, a wait, a result;
+//     {"text": "..."} is an assistant message of its own, {"tool": {name, input?, ok?, output?, ms?}} a tool_use answered by its
+//     tool_result (output default "ok") ms later, {"waitMs": n} a pause; e.g. an ack, set_status with a search, a plan, a wait, a result;
 //     {"ifSteered": "..."} reads the messages steered in so far and says its text, only when there were any
 //   FAKE_CLAUDE_STREAM_CADENCE  "chars:ms" (happy mode): stream each scripted reply as
 //     text_delta chunks of `chars` chars every `ms` ms before its assistant message, after FAKE_CLAUDE_TOOL_CALLS_FILE's calls
@@ -54,6 +55,7 @@
 //   FAKE_CLAUDE_CONNECT_APPS  toolkits (gmail,slack): first call COMPOSIO_MANAGE_CONNECTIONS via `composio`
 //   FAKE_CLAUDE_MCP_TOOLS  JSON [{server?, tool, arguments?}] each turn first calls on its launch's MCP servers (server
 //     default "agents", the card tools), e.g. request_credential or show_widget, so a run draws the real cards those tools post
+//   FAKE_CLAUDE_MCP_TOOLS_FILE  path of the same JSON, read again each turn; missing: none
 //   FAKE_CLAUDE_HOOKS  1: run the --settings hooks like the CLI (PostToolUse per tool_result, PostToolUseFailure for
 //     an ok:false call with its additionalContext echoed into the reply, Stop at the end)
 //   FAKE_CLAUDE_COMPACT  1: from the second turn, play a compaction (PreCompact, compact_boundary, then SessionStart "compact")
@@ -164,7 +166,7 @@ const scriptedReplies = (() => {
   }
 })();
 type ScriptedHold = true | "busy" | "idle" | "network";
-type ScriptedToolCall = { name: string; id?: string; input: Record<string, unknown>; ok: boolean; output?: unknown; server?: string; hold?: ScriptedHold };
+type ScriptedToolCall = { name: string; id?: string; input: Record<string, unknown>; ok: boolean; output?: unknown; server?: string; hold?: ScriptedHold; ms?: number };
 const HOLDS = new Set<unknown>([true, "busy", "idle", "network"]);
 const parseToolCalls = (raw: string | undefined): ScriptedToolCall[] | null => {
   if (raw === undefined) return null;
@@ -172,7 +174,7 @@ const parseToolCalls = (raw: string | undefined): ScriptedToolCall[] | null => {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
     return parsed
-      .filter((call): call is { name: string; id?: unknown; input?: unknown; ok?: unknown; output?: unknown; server?: unknown; hold?: unknown } => typeof call?.name === "string")
+      .filter((call): call is { name: string; id?: unknown; input?: unknown; ok?: unknown; output?: unknown; server?: unknown; hold?: unknown; ms?: unknown } => typeof call?.name === "string")
       .map((call) => ({
         name: call.name,
         ...(typeof call.id === "string" ? { id: call.id } : {}),
@@ -181,6 +183,7 @@ const parseToolCalls = (raw: string | undefined): ScriptedToolCall[] | null => {
         output: call.output,
         ...(typeof call.server === "string" ? { server: call.server } : {}),
         ...(HOLDS.has(call.hold) ? { hold: call.hold as ScriptedHold } : {}),
+        ...(Number.isSafeInteger(call.ms) && (call.ms as number) > 0 ? { ms: call.ms as number } : {}),
       }));
   } catch {
     return null;
@@ -761,7 +764,9 @@ const mcpToolCall = (serverName: string, name: string, input: Record<string, unk
     });
   let reply: { result?: { isError?: boolean; content?: unknown }; error?: { message?: string } } = {};
   try { reply = JSON.parse(ran.stdout.trim().split("\n")[0] ?? ""); } catch { reply = { error: { message: ran.stderr || "no answer" } }; }
-  return { ok: !reply.error && !reply.result?.isError, content: reply.result?.content ?? reply.error?.message ?? "" };
+  const result = { ok: !reply.error && !reply.result?.isError, content: reply.result?.content ?? reply.error?.message ?? "" };
+  if (process.env.FAKE_CLAUDE_TOOL_RESULTS) appendFileSync(process.env.FAKE_CLAUDE_TOOL_RESULTS, `${JSON.stringify({ server: serverName, name, input, ...result })}\n`);
+  return result;
 };
 
 /** COMPOSIO_MANAGE_CONNECTIONS through the launched connected-apps server, if
@@ -892,10 +897,14 @@ const playScript = (steps: ScriptStep[], usage: object, done: () => void) => {
     const id = call.id ?? `tu-${process.pid}-${++toolUseCount}`;
     out({ type: "assistant", message: { id: `msg-${id}`, content: [{ type: "tool_use", id, name: call.name, input: call.input }], usage } });
     const output = call.output ?? "ok";
-    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !call.ok, content: output }] } });
-    runHooks(call.ok ? "PostToolUse" : "PostToolUseFailure", { tool_name: call.name, tool_input: call.input, tool_use_id: id,
-      ...(call.ok ? { tool_response: output } : { error: output }) });
-    next(index + 1);
+    const answer = () => {
+      out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: !call.ok, content: output }] } });
+      runHooks(call.ok ? "PostToolUse" : "PostToolUseFailure", { tool_name: call.name, tool_input: call.input, tool_use_id: id,
+        ...(call.ok ? { tool_response: output } : { error: output }) });
+      next(index + 1);
+    };
+    if (call.ms) setTimeout(answer, call.ms);
+    else answer();
   };
   next(0);
 };
@@ -1119,8 +1128,10 @@ const playTurn = (prompt: JsonValue, late = false) => {
   }
 
   if (process.env.FAKE_CLAUDE_CONNECT_APPS) connectApps(process.env.FAKE_CLAUDE_CONNECT_APPS.split(",").filter(Boolean));
-  if (process.env.FAKE_CLAUDE_MCP_TOOLS) {
-    for (const call of JSON.parse(process.env.FAKE_CLAUDE_MCP_TOOLS) as Array<{ server?: string; tool: string; arguments?: Record<string, unknown> }>) {
+  let mcpTools = process.env.FAKE_CLAUDE_MCP_TOOLS;
+  if (!mcpTools && process.env.FAKE_CLAUDE_MCP_TOOLS_FILE) { try { mcpTools = readFileSync(process.env.FAKE_CLAUDE_MCP_TOOLS_FILE, "utf8"); } catch {} }
+  if (mcpTools) {
+    for (const call of JSON.parse(mcpTools) as Array<{ server?: string; tool: string; arguments?: Record<string, unknown> }>) {
       callMcpTool(call.server ?? "agents", call.tool, call.arguments ?? {});
     }
   }

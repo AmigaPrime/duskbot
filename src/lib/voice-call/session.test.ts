@@ -103,7 +103,7 @@ describe("VoiceCallSession", () => {
     await frames(QUIET, 15);
     await frames(VOICE, 25);
     expect(session.state.phase).toBe("hearing");
-    await frames(QUIET, 25);
+    await frames(QUIET, 40);
     await settle();
     expect(actions.sent).toEqual([["what's on my calendar", session.callId]]);
     expect(session.state.phase).toBe("thinking");
@@ -118,9 +118,9 @@ describe("VoiceCallSession", () => {
     await session.start();
     await frames(QUIET, 15);
     await frames(VOICE, 1);
-    await frames(QUIET, 25);
+    await frames(QUIET, 40);
     await frames(VOICE, 20);
-    await frames(QUIET, 25);
+    await frames(QUIET, 40);
     await settle();
     expect(actions.sent).toEqual([]);
     expect(session.state.phase).toBe("listening");
@@ -135,7 +135,7 @@ describe("VoiceCallSession", () => {
     await settle();
     expect(actions.sent).toEqual([]);
     await frames(VOICE, 20);
-    await frames(QUIET, 22);
+    await frames(QUIET, 40);
     await settle();
     expect(actions.sent.map(([text]) => text)).toEqual(["book a table for two and make it eight pm"]);
   });
@@ -148,7 +148,50 @@ describe("VoiceCallSession", () => {
     await frames(QUIET, 22);
     await settle();
     await advance(1_000);
+    expect(actions.sent).toEqual([]);
+    await advance(600);
     expect(actions.sent.map(([text]) => text)).toEqual(["so um"]);
+  });
+
+  it("waits out a pause for breath mid-sentence and sends the whole sentence once", async () => {
+    const { session, actions, frames, settle } = harness({ language: "pt-BR", serverHears: true, heard: ["eu queria marcar uma reunião", "amanhã às três da tarde"] });
+    await session.start();
+    await frames(QUIET, 15);
+    await frames(VOICE, 30);
+    await frames(QUIET, 26);
+    await settle();
+    expect(actions.sent).toEqual([]);
+    expect(session.state.heard).toBe("eu queria marcar uma reunião");
+    await frames(VOICE, 30);
+    await frames(QUIET, 40);
+    await settle();
+    expect(actions.sent.map(([text]) => text)).toEqual(["eu queria marcar uma reunião amanhã às três da tarde"]);
+  });
+
+  it("joins the computer's recognizer's pieces into one line while the person is still talking", async () => {
+    const { session, actions, saySystem, settle, advance } = harness({ language: "pt-BR", listener: true });
+    await session.start();
+    saySystem("eu queria saber");
+    await advance(400);
+    saySystem("se vai chover amanhã");
+    await settle();
+    expect(actions.sent).toEqual([]);
+    expect(session.state.heard).toBe("eu queria saber se vai chover amanhã");
+    await advance(1_200);
+    expect(actions.sent.map(([text]) => text)).toEqual(["eu queria saber se vai chover amanhã"]);
+  });
+
+  it("still sends a held line when a noise after it turns out to have no words", async () => {
+    const { session, actions, frames, settle, advance } = harness({ heard: ["book a table for two and", ""] });
+    await session.start();
+    await frames(QUIET, 15);
+    await frames(VOICE, 20);
+    await frames(QUIET, 22);
+    await frames(VOICE, 10);
+    await frames(QUIET, 22);
+    await settle();
+    await advance(2_400);
+    expect(actions.sent.map(([text]) => text)).toEqual(["book a table for two and"]);
   });
 
   it("cuts the bot off when the person keeps talking over it", async () => {
@@ -187,7 +230,7 @@ describe("VoiceCallSession", () => {
     expect(player.say).toHaveBeenCalledWith("Can Scout run a command?");
     await frames(QUIET, 15);
     await frames(VOICE, 20);
-    await frames(QUIET, 25);
+    await frames(QUIET, 40);
     await settle();
     expect(actions.decided).toEqual([["req-1", true]]);
     expect(actions.sent).toEqual([]);
@@ -210,7 +253,7 @@ describe("VoiceCallSession", () => {
     session.setMuted(true);
     expect(mic.setMuted).toHaveBeenCalledWith(true);
     await frames(VOICE, 20);
-    await frames(QUIET, 25);
+    await frames(QUIET, 40);
     await settle();
     expect(actions.sent).toEqual([]);
     expect(session.state.muted).toBe(true);
@@ -223,13 +266,15 @@ describe("VoiceCallSession", () => {
   });
 
   it("starts at once while the voice downloads, leaning on the computer's own, and takes the built-in one as it lands", async () => {
-    const { session, actions, listener, systemVoice, saySystem, settle } = harness({ model: "downloading", listener: true });
+    const { session, actions, listener, systemVoice, saySystem, settle, advance } = harness({ model: "downloading", listener: true });
     await session.start();
     expect(session.state.phase).toBe("listening");
     expect(listener.start).toHaveBeenCalled();
     expect(systemVoice()?.use()).toBe(true);
     saySystem("hello there");
     await settle();
+    expect(actions.sent).toEqual([]);
+    await advance(1_200);
     expect(actions.sent.map(([text]) => text)).toEqual(["hello there"]);
     expect(session.state.heard).toBe("");
     await vi.advanceTimersByTimeAsync(1_600);
@@ -261,7 +306,7 @@ describe("VoiceCallSession", () => {
     await frames(QUIET, 15);
     await frames(VOICE, 30);
     expect(session.state.heard).toBe("right so the plan works");
-    await frames(QUIET, 22);
+    await frames(QUIET, 40);
     await settle();
     expect(session.state.heard).toBe("");
     await frames(VOICE, 2);
@@ -293,7 +338,7 @@ describe("VoiceCallSession", () => {
       await session.start();
       await frames(QUIET, 15);
       await frames(VOICE, 25);
-      await frames(QUIET, 25);
+      await frames(QUIET, 40);
       await settle();
       expect(actions.sent.map(([text]) => text)).toEqual(["какая погода завтра"]);
       expect(requests).toContain("POST /api/tts/transcribe?language=ru");
@@ -301,16 +346,16 @@ describe("VoiceCallSession", () => {
     });
 
     it("keeps hearing with the computer's recognizer in Russian once the built-in voice has arrived", async () => {
-      const { session, actions, listener, languages, saySystem, frames, settle, requests } = harness({ language: "ru", listener: true, heard: ["meaningless english"] });
+      const { session, actions, listener, languages, saySystem, frames, advance, requests } = harness({ language: "ru", listener: true, heard: ["meaningless english"] });
       await session.start();
       await vi.advanceTimersByTimeAsync(1_600);
       expect(languages.listener).toBe("ru");
       expect(listener.active).toBe(true);
       await frames(QUIET, 15);
       await frames(VOICE, 25);
-      await frames(QUIET, 25);
+      await frames(QUIET, 40);
       saySystem("привет");
-      await settle();
+      await advance(1_200);
       expect(actions.sent.map(([text]) => text)).toEqual(["привет"]);
       expect(requests.some((line) => line.includes("/api/voice/local/transcribe"))).toBe(false);
     });
@@ -342,7 +387,7 @@ describe("VoiceCallSession", () => {
       expect(systemVoice()?.use()).toBe(false);
       await frames(QUIET, 15);
       await frames(VOICE, 25);
-      await frames(QUIET, 25);
+      await frames(QUIET, 40);
       await settle();
       expect(actions.sent).toHaveLength(1);
       expect(requests).toContain("POST /api/voice/local/transcribe");

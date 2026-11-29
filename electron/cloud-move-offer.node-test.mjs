@@ -312,3 +312,19 @@ test("once the person chooses This computer or brings bots back, nothing moves b
     assert.equal(parseOffer(kept.get(), "acct-1 " + ORIGIN).stays, 7);
   }
 });
+
+test("this computer's own server not answering is asked again at each look but logged once until it answers", async () => {
+  const lines = [];
+  let down = true;
+  const offer = createCloudMoveOffer({
+    store: memory(), cloud: () => READY, journal: () => null, keep: { on: () => false, set: async () => {} },
+    summary: async () => { if (down) throw new TypeError("fetch failed"); return WORK; }, kick: () => {}, log: (line) => lines.push(line),
+  });
+  for (let look = 0; look < 20; look += 1) await offer.refresh({ force: true });
+  assert.deepEqual(lines, ["move offer: this computer's summary waits (fetch failed)"]);
+  down = false;
+  await offer.refresh({ force: true });
+  down = true;
+  await offer.refresh({ force: true });
+  assert.equal(lines.length, 2, "the next outage is logged again");
+});

@@ -106,7 +106,7 @@ function originLine(origin: IntroFacts["origin"], template: IntroFacts["template
   return "The person just made you from scratch, so your name, role and standing instructions are all there is to go on.";
 }
 
-function languageName(code: string | undefined): string | null {
+export function languageName(code: string | undefined): string | null {
   const tag = code?.trim();
   if (!tag || /^en(?:-|$)/i.test(tag)) return null;
   try {

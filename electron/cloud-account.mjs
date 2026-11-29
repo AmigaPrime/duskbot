@@ -184,6 +184,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
   let handoffAt = null;
   /** An email code on its way: the attempt the Admin answered, kept in main only. */
   let emailed = null;
+  /** the browser sign-in begin() is asking the Admin for (its stamp), until the answer is in */
+  let authorizing = null;
   const newerPlans = new Set();
   const lastPlan = () => plan && grant && plan.accountId === grant.account.id ? { ...(plan.tier ? { tier: plan.tier } : {}), active: plan.active } : null;
   const view = (status, message) => {
@@ -487,6 +489,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       return state();
     }
     publish({ status: "connecting" });
+    authorizing = stamp;
     try {
       if (!text(deviceName, 100) || !["darwin", "win32", "linux"].includes(platform)) throw new Error("Invalid desktop.");
       const result = await request("authorize", { method: "POST", body: { deviceName, platform, ...(text(appVersion, 40) ? { appVersion } : {}), ...(account ? { intent: account } : {}), ...(magic ? { email: magic } : {}) } });
@@ -501,6 +504,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       if (!magic) await openBrowser(pending.verificationUri);
       if (current(stamp)) schedule(poll, pending.interval);
     } catch { if (current(stamp)) { pending = null; opened = null; publish({ status: "signed-out", message: "signin-failed" }); } }
+    finally { if (authorizing === stamp) authorizing = null; }
     return state();
   }
   /** A website page in the browser, already signed in as this app's account through a one-time link: "plans" with an optional
@@ -766,6 +770,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
     },
     async reopen() {
       if (pending && value.status === "connecting" && pending.expiresAt > now()) await openBrowser(pending.verificationUri);
+      // "connecting" with no browser sign-in left to open (it lapsed, or never started): a new one, never a button that does nothing
+      else if (value.status === "connecting" && !(pending && pending.expiresAt > now()) && authorizing === null && !grant && !issued && !clearing) return begin();
       return state();
     },
     cancel: () => { if (!pending && value.status !== "connecting") return Promise.resolve(state()); opened = null; return signOut(); },

@@ -79,9 +79,10 @@ if (typeof window !== "undefined") {
 const REMOTE_SAFE = new Set(["platform", "cloudMac", "app", "getCapabilities", "onCapabilitiesChanged", "applySkin", "setUnreadCount", "permStatus", "workspaces", "rail", "cloudAdd", "cloudPlan", "cloudSendPage", "accountSheet", "desktopNotices", "desktopNotifications", "desktopAnalytics", "desktopLanguage", "windowControls", "onOpenAppSettings", "windowFrame", "sealTrust", "linkDirect", "onSlackOAuth", "ambient", "desktopBots", "requireUserPresence", "vpsCloudMove", "trail"]);
 /** My Cloud's own page once it is the person's home (main checks the sender again): it is this app's page then. */
 const HOME_PAGE = ["home", "appUpdate", "onChatLink", "onPackageInstall", "exportDiagnostics", "openLogsFolder", "openAtLogin", "productEvents"];
-/** Any place the person chose, open as this window's server (home too): its calls listen through this computer's speech,
- * and its Settings shows this app's own update beside the server's. */
-const PLACE_PAGE = ["appUpdate", "callActive", "speechStart", "speechStop", "speechFinish", "onSpeechTranscript", "onSpeechEnd", "onSpeechLevel"];
+/** Any place the person chose, open as this window's server (home too): its calls listen through this computer's speech
+ * and speech services, its Settings shows this app's own update beside the server's, and its Vault copies items to the
+ * person's other places. */
+const PLACE_PAGE = ["appUpdate", "vaultCopy", "callActive", "speechStart", "speechStop", "speechFinish", "onSpeechTranscript", "onSpeechEnd", "onSpeechLevel", "voiceInput"];
 function homePage() {
   try { return ipcRenderer.sendSync("home:page") === true; } catch { return false; }
 }
@@ -112,7 +113,7 @@ const remoteKeys = isLocalPage ? REMOTE_SAFE : new Set([...REMOTE_SAFE, ...(onHo
 // Keep in parity with shared/workspace-backup-client.ts (a sandboxed preload cannot import it).
 const COMPANY_BACKUP_CLIENT_KEYS = [
   "dusk-drafts", "dusk-draft-attachments", "dusk-draft-send-ids", "dusk-draft-channel-modes",
-  "dusk-skin", "dusk-show-threads", "dusk-show-run-card", "dusk-send-key", "dusk-color-user-bubbles", "dusk-chat-width", "duskbot.sidebarDensity",
+  "dusk-skin", "dusk-show-threads", "dusk-show-run-card", "dusk-show-peer-replies", "dusk-send-key", "dusk-color-user-bubbles", "dusk-chat-width", "duskbot.sidebarDensity",
   "duskbot.sidebarToolsLayout",
   "duskbot.sidebarCollapsedSections.v1", "duskbot.sidebarSectionOrder.v1",
   "dusk-analytics-opt-out", "duskbot.remote-voice.v1",
@@ -157,6 +158,11 @@ const bridge = {
   workspaces: {
     state: () => ipcRenderer.invoke("workspaces:state"),
     menu: (options) => ipcRenderer.invoke("workspaces:menu", ...(options?.from === "howto" ? ["howto"] : [])),
+    // this app's own page draws the same list as its own menu: the rows' words and kinds, and a pick by row id
+    ...(isLocalPage ? {
+      menuRows: (options) => ipcRenderer.invoke("workspaces:menu-rows", ...(options?.from === "howto" ? ["howto"] : [])),
+      menuPick: (id) => ipcRenderer.invoke("workspaces:menu-pick", String(id)),
+    } : {}),
     line: () => ipcRenderer.invoke("workspaces:line"),
     places: () => ipcRenderer.invoke("workspaces:places"),
     open: (id) => isLocalPage || navigator.userActivation?.isActive === true
@@ -369,8 +375,8 @@ const bridge = {
     ipcRenderer.on("speech:level", handler);
     return () => ipcRenderer.removeListener("speech:level", handler);
   },
-  // This computer's page only (never in REMOTE_SAFE, and main refuses any other): a speech service set up in Settings >
-  // Voice. Main holds the keys; only whether one is saved comes back.
+  // This computer's page, or a place the person chose (PLACE_PAGE; main refuses any other): a speech service set up in
+  // Settings > Voice. Main holds the keys; only whether one is saved comes back.
   voiceInput: {
     keys: {
       status: () => ipcRenderer.invoke("voice-input:keys:status"),
@@ -681,6 +687,14 @@ const bridge = {
       ipcRenderer.on("vps-cloud-move:changed", handler);
       return () => ipcRenderer.removeListener("vps-cloud-move:changed", handler);
     },
+  },
+  // Settings > Vault: this computer's page and a place's own page copy chosen items to another of the person's own places.
+  // Values stay in main; main answers only those pages.
+  vaultCopy: {
+    places: () => ipcRenderer.invoke("vault-copy:places"),
+    bots: (dest) => ipcRenderer.invoke("vault-copy:bots", dest),
+    run: (items) => navigator.userActivation?.isActive === true
+      ? ipcRenderer.invoke("vault-copy:run", items) : Promise.reject(new Error("Choose Copy to copy Vault items.")),
   },
   // This computer's page, My Cloud's once it is home, and a place the person chose: this app's own update (electron/app-update.mjs).
   appUpdate: {

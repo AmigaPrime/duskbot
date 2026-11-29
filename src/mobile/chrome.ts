@@ -152,9 +152,17 @@ export const sheetsUp = { count: 0, opening: 0, system: false };
 
 let chain: Promise<unknown> = Promise.resolve();
 
+/** Longer than any sheet's own move; a native answer that never comes stops holding up the steps behind it then. */
+export const SHEET_STEP_LIMIT_MS = 4000;
+
 /** Sheet steps run one after another: a sheet closing and the next one opening never interleave. */
 export function sheetStep(work: () => Promise<void>): void {
-  chain = chain.then(work, work);
+  const bounded = () => new Promise<void>((resolve) => {
+    const limit = setTimeout(resolve, SHEET_STEP_LIMIT_MS);
+    const done = () => { clearTimeout(limit); resolve(); };
+    work().then(done, done);
+  });
+  chain = chain.then(bounded, bounded);
 }
 
 export function frames(count: number): Promise<void> {

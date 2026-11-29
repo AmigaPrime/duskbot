@@ -28,7 +28,10 @@ exception: `DUSK_OPENAI_LIVE_URL` crosses when it is a loopback
 `http://127.0.0.1:PORT` (the fake GPT-Live that
 `node --experimental-strip-types server/testing/fake-openai-live.ts` prints),
 and `DUSK_OPENAI_LIVE_KEY` crosses only with it, so that key can only ever
-reach the fake.
+reach the fake. The chat-app fakes' `DUSK_TELEGRAM_API_URL`, `DUSK_DISCORD_API_URL` and
+`DUSK_TWILIO_API_URL` cross the same way, loopback only, and
+`DUSK_WEBHOOK_PUBLIC_URL` crosses only as an https origin on the reserved
+`.invalid` domain ([SMS](sms.md)).
 
 Pass the printed URL explicitly from a second terminal:
 
@@ -75,6 +78,7 @@ Use only mapped, tested commands:
 - [The Inbox on every plan](inbox.md)
 - [Reactions](reactions.md)
 - [Slack bots: own apps, Socket Mode, threaded replies](slack-bots.md)
+- [SMS (Twilio) chat channel](sms.md)
 - [Task fidelity: right place, right route, draft first](task-fidelity.md)
 - [Browser bench: hard real-world pages through the real browser](browser-bench.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)

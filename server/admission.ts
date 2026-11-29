@@ -98,10 +98,10 @@ export function admit(
 ): AdmissionDecision {
   switch (surface) {
     case "direct-busy": {
-      // Restart waits for the Stop it asks for. A chosen queue counts only where the turn could take steering: one that
-      // cannot queues anyway, as it always has (person-first may still stop it for the person's message).
+      // Restart waits for the Stop it asks for; a chosen queue waits for the turn to end on every engine. An unchosen
+      // queue is a steer the engine cannot take now: the message shows at once and runs next.
       if (message.followUp === "restart") return { action: "queue", chose: "restart" };
-      if (message.engineCanSteer === true && message.followUp === "queue") return { action: "queue", chose: "queue" };
+      if (message.followUp === "queue") return { action: "queue", chose: "queue" };
       if (message.engineCanSteer !== true || message.pendingComputerSelection) return { action: "queue" };
       if (imagesBlockSteer(message)) return { action: "queue", blockedBy: "images" };
       return { action: "steer" };

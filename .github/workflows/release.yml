@@ -144,7 +144,8 @@ jobs:
       - name: Clean generated output
         run: rm -rf dist dist-server dist-native release
 
-      # the speech helper's on-device SpeechAnalyzer needs the macOS 26 SDK; the image's default Xcode is older
+      # the speech helper's on-device SpeechAnalyzer needs the macOS 26 SDK and electron-builder compiles build/icon.icon with
+      # Xcode 26+ actool; the image's default Xcode is older
       - name: Use Xcode 26
         run: |
           xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
@@ -152,6 +153,7 @@ jobs:
           sudo xcode-select -s "$xcode/Contents/Developer"
           xcodebuild -version
           swiftc --version
+          xcrun actool --version
 
       - name: Import the Developer ID certificate into a throwaway keychain
         if: env.MAC_SIGNED == 'true'

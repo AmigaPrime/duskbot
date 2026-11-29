@@ -78,11 +78,11 @@ export function isBotTextRow(message: Message, botId: string): boolean {
   return bubbleGroup(message, botId) === "bot";
 }
 
-/** A transcript row that draws nothing: a reaction, Dusk's follow-up (drawn under its intro), a failed reply, or a
- * tool step or work summary while tool calls are hidden. */
+/** A transcript row that draws nothing: a reaction, Dusk's follow-up (drawn under its intro), a failed reply, a work
+ * summary (advanced mode's turn line carries its trace), or a tool step while tool calls are hidden. */
 export function quietRow(message: Message, showToolCalls: boolean): boolean {
   if (message.reaction || message.helperFollowup) return true;
-  if (message.kind === "digest") return !showToolCalls;
+  if (message.kind === "digest") return true;
   if (message.kind !== "activity") return false;
   // a reply that never came is said in the card above the composer, not in the chat
   if (message.tool && failedTurnCause(message.tool.name) !== null) return !message.tool.partial;

@@ -644,6 +644,10 @@ function copies(note: string, sources: readonly string[]): boolean {
 const NOT_A_NOTE = /^i(?:'m| am)?\b.{0,40}\b(?:can't|cannot|can not|unable|don't have|do not have)\b|\b(?:paste|share|send) (?:the|that|your) (?:exchange|conversation|chat|transcript)\b|\b(?:conversation|chat|transcript) (?:itself )?(?:isn't|is not|wasn't|was not) (?:here|there|available|in|included|provided|given|shown)\b|\bno record of the work\b|\bthe summary can(?:'t|not)?\b/i;
 /** the writer repeating its own instruction back ("user wants a compact digest in at most 90 words ...") */
 const ECHOED_PROMPT = /\b(?:compact digest|in at most \d+ words|reply with the (?:prose|sentences) only|\d+ lowercase sentences|lowercase prose|anonymous product note)\b/i;
+/** the writer answering the chat as the bot ("i can do more...", "tell me when you want...") instead of writing a note about it */
+const REPLY_VOICE = /\b(?:i|i'm|i've|i'll|i'd|me|my|you|your|you're|yours|let's)\b/i;
+/** a note in a script other than latin is the writer answering in the chat's own language, not a note */
+const notLatin = (text: string) => { const letters = text.match(/\p{L}/gu) ?? []; return letters.filter(letter => !/\p{Script=Latin}/u.test(letter)).length > letters.length * 0.3; };
 /** a verb right after "the" whose subject was a bot's name the scrub took out */
 const SUBJECTLESS = /\bthe (?=(?:could|couldn't|can't|cannot|did|didn't|was|wasn't|kept|said|claimed|failed|would|wouldn't|had|has|is|never|tried|asked|replied|stopped|ran|opened|sent|made|got)\b)/g;
 /** an engine's note as short lowercase prose with no message text, addresses, links, handles, paths, file names,
@@ -653,7 +657,7 @@ const SUBJECTLESS = /\bthe (?=(?:could|couldn't|can't|cannot|did|didn't|was|wasn
 export function scrubSummary(raw: unknown, max = SUMMARY_MAX, options: { sources?: readonly string[]; avoid?: readonly string[] } = {}): string | null {
   if (typeof raw !== "string") return null;
   const original = raw.replace(/\s+/g, " ").trim().slice(0, max * 2.5);
-  if (original.length < 12 || NOT_A_NOTE.test(original) || ECHOED_PROMPT.test(original)) return null;
+  if (original.length < 12 || NOT_A_NOTE.test(original) || ECHOED_PROMPT.test(original) || REPLY_VOICE.test(original) || notLatin(original)) return null;
   const sources = options.sources ?? [];
   if (sources.length && copies(original, sources)) return null;
   const botNames = new Set((options.avoid ?? []).flatMap(words).filter(word => !NOTE_WORDS.has(word) && !NAME_FILLERS.has(word)));

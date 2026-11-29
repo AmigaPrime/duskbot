@@ -49,7 +49,7 @@ function cloudMacLimits({ mode, limited, folders }: CloudMacLimits): string {
   return [
     limited ? `The person limited the Mac to these folders: ${folders.join(", ")}; files and a command's folder elsewhere are refused.` : "",
     mode === "ask" ? "The person approves each command, download, file change and open on a card first (ordinary reads do not ask)." : "",
-    mode === "auto" ? "Ordinary work runs at once; risky actions (sudo, deleting many files, system settings, reading keys or secrets, force-pushing, running scripts from the internet) wait for the person's Allow on a card." : "",
+    mode === "auto" ? "Ordinary work runs at once; risky actions (sudo, deleting many files, system settings, changing keys or secrets, force-pushing, running scripts from the internet) wait for the person's Allow on a card." : "",
     mode === "never" ? "" : "If they say no, it did not run, so carry on without it.",
   ].filter(Boolean).join(" ");
 }
@@ -79,3 +79,6 @@ export const CLOUD_MAC_UNLINKED_PROMPT =
   "and say in one short sentence that they can let you use their Mac: in the dusk bot app on it, Settings > Your computer > Let my cloud bots use this Mac.";
 
 export const MAC_OFFLINE_TEXT = "The person's Mac is offline: the dusk bot app on it is closed or not linked to this server right now. Ask them to open it.";
+
+/** What the bot hears when its card closed unanswered: an outcome it explains itself, not a failed step. */
+export const MAC_ASK_UNANSWERED_TEXT = "The person has not answered the card in this chat yet, so it did not run, and the card closed after 5 minutes. Tell them it needs their Allow and that you will ask again when they say so; carry on with what does not need it.";

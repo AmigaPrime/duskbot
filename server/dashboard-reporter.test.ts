@@ -171,6 +171,37 @@ describe("dashboard reporter", () => {
   }, 15_000);
 });
 
+describe("dashboard reporter offline", () => {
+  it("keeps retrying with backoff but logs one line for the outage and one when the dashboard answers again", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
+    try {
+      const dir = mkdtempSync(join(tmpdir(), "dashboard-offline-")); dirs.push(dir);
+      const lines: string[] = [];
+      let offline = false, tries = 0;
+      const fetcher = (async (input: string) => {
+        const url = String(input), reply = (body: object) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
+        if (url.endsWith("/v1/enroll")) return reply({ v: 1, workspaceId: "workspace", claimUrl: "http://x/claim", dashboardUrl: "http://x", claimExpiresAt: 0 });
+        if (offline) { tries++; throw new TypeError("fetch failed", { cause: Object.assign(new Error("getaddrinfo ENOTFOUND dashboard.test"), { code: "ENOTFOUND" }) }); }
+        if (url.includes("/v1/wait")) await new Promise((resolve) => setTimeout(resolve, 25_000));
+        return reply({ v: 1, watching: false, nextReportMs: 60_000, commands: [] });
+      }) as unknown as typeof fetch;
+      const reporter = createDashboardReporter({ dataDir: dir, collect: collector(), execute: async (c) => ({ id: c.id, ok: true, message: null, at: Date.now() }), fetch: fetcher, log: (line) => lines.push(line), tickMs: 3_600_000 });
+      reporters.push(reporter);
+      offline = true;
+      await reporter.link("http://127.0.0.1:1");
+      await vi.advanceTimersByTimeAsync(2 * 3_600_000);
+      expect(tries).toBeGreaterThan(100);
+      expect(tries).toBeLessThan(300);
+      expect(lines).toHaveLength(1);
+      expect(lines[0]).toMatch(/^Dashboard (report|wait) failed \(fetch failed: ENOTFOUND\); retrying quietly until it answers\.$/);
+      offline = false;
+      await vi.advanceTimersByTimeAsync(5 * 60_000);
+      expect(lines).toEqual([lines[0], "Dashboard answers again."]);
+      expect(reporter.status().lastError).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+});
+
 describe("dashboard reporter and the help-improve switch", () => {
   it("sends a change made in the app with the next report until one gets through, and follows the account's answer", async () => {
     const dir = mkdtempSync(join(tmpdir(), "dashboard-choice-")); dirs.push(dir);
