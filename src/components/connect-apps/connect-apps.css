@@ -582,29 +582,6 @@
 }
 /* a logo with no tile of its own hugs its art, so it starts on the page's edge with the words and the cards below */
 .ca-detail-header [data-service-tile-bare] { width: auto !important; border-inline-width: 0; }
-/* The app's way in sits beside its name, as a store page's Get does, on every app's page. Its buttons stay in their
-   step (read after the step's reason, found in the step), and on a window wide enough the step's first row is laid
-   beside the header, centred on it. Without anchor positioning, or on a narrow window, the row stays in its step. */
-.ca-detail { container: ca-detail / inline-size; }
-@supports (anchor-name: --ca-head) {
-  @container ca-detail (min-width: 600px) {
-    .ca-detail { position: relative; }
-    .ca-detail-header { anchor-name: --ca-head; }
-    .ca-detail:has(> .ca-groups > .ca-connect:first-child > .ca-connect-row .ca-primary) > .ca-detail-header { padding-inline-end: min(320px, 40%); }
-    .ca-detail > .ca-groups > .ca-connect:first-child > .ca-connect-row:has(.ca-primary) {
-      position: absolute;
-      position-anchor: --ca-head;
-      top: anchor(top);
-      bottom: anchor(bottom);
-      inset-inline-end: anchor(end);
-      flex-wrap: nowrap;
-      min-height: 0;
-      margin: 0;
-    }
-    /* a step whose only part went up beside the name leaves no empty card behind */
-    .ca-detail > .ca-groups > .ca-connect:first-child:has(> .ca-connect-row:only-child .ca-primary) { display: contents; }
-  }
-}
 .ca-detail-name {
   flex: 1 1 auto;
   min-width: 0;
