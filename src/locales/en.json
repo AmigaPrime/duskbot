@@ -10277,6 +10277,7 @@
   "settings.advancedMode.title": "Advanced mode",
   "settings.advancedMode.subtitle": "Turns on everything below at once. Each one can still be changed on its own.",
   "settings.advancedTab.error": "Could not save this setting.",
+  "settings.advancedTab.serverBehind": "This place runs an older dusk bot that can't keep this yet. It will once it updates.",
   "settings.advancedTab.group.see": "What you see",
   "settings.advancedTab.group.controls": "Controls",
   "settings.advancedTab.group.developer": "Developer",
