@@ -57,8 +57,8 @@ export const SCENE = LOGO.map((row) => row.map((c, x) => {
 }));
 
 const DUSK = {
-  "#06bafd": "#192830", "#3cd0fd": "#1b2d35", "#43d1fd": "#1b2e36", "#87e2fc": "#1e343d", "#90e4fc": "#1e353e",
-  "#c2ecfc": "#203742", "#c6f43a": "#2b311f", "#c9f63f": "#2b311f", "#ccf746": "#2c3220", "#d0cefb": "#232342",
+  "#06bafd": "#002537", "#3cd0fd": "#00313f", "#43d1fd": "#013240", "#87e2fc": "#0f3d48", "#90e4fc": "#133e49",
+  "#c2ecfc": "#234652", "#c6f43a": "#2b5214", "#c9f63f": "#2d5316", "#ccf746": "#2e5517", "#d0cefb": "#36315c",
 };
 
 /** the sunrise after dark, for the macOS dark icon appearance */
