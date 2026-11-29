@@ -126,7 +126,7 @@ export type StoreChange =
   | { type: "sections" }
   | { type: "message"; threadId: string; message: Message }
   | { type: "message.patch"; threadId: string; message: Message }
-  | { type: "thread"; threadId: string; activeLeafId: string | null }
+  | { type: "thread"; threadId: string; activeLeafId: string }
   | { type: "thread.deleted"; threadId: string }
   | { type: "bot"; botId: string }
   | { type: "bot.deleted"; botId: string }
@@ -1290,7 +1290,7 @@ export class Store {
   }
 
   /** Drop this message and everything after it from the visible branch, without descending into siblings. */
-  truncateFrom(threadId: string, messageId: string): { activeLeafId: string | null } | null {
+  truncateFrom(threadId: string, messageId: string): { activeLeafId: string } | null {
     threadId = this.roomThreadOf(threadId);
     const cut = truncateLeaf(this.activePath(threadId), messageId);
     if (!cut) return null;

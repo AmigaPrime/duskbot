@@ -47,7 +47,7 @@ function truncateItem(onTruncate: (() => void) | undefined): MessageMenuItem[] {
       void askConfirm({
         title: t("chat.deleteFromHereConfirmTitle"),
         body: t("chat.deleteFromHereConfirmBody"),
-        confirmLabel: t("chat.deleteFromHere"),
+        confirmLabel: t("common.delete"),
       }).then((ok) => { if (ok) onTruncate(); });
     },
   }];

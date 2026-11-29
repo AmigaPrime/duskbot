@@ -36,8 +36,8 @@ export function reduceTruncateFrom<S extends BranchState>(
   if (!bot) return state;
   const path = visibleMessages(bot);
   const index = path.findIndex((message: Message) => message.id === action.messageId);
-  if (index < 0) return state;
-  const leaf = path[index]!.parentId ?? null;
+  if (index < 1) return state;
+  const leaf = path[index - 1]!.id;
   const removed = path.slice(index);
   return updateBot(bump(state, bot.threadId), action.botId, (next) => ({
     ...next,

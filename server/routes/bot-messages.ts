@@ -617,6 +617,13 @@ export function createBotMessageRoutes(deps: BotMessageRouteDeps): RouteHandler 
       if (phoneSecretSubmissions.hasThread(bot.threadId)) {
         return json(res, 409, { error: "this task is securely saving a credential: try again when it finishes" });
       }
+      const branch = store.activePath(bot.threadId), at = branch.findIndex((message) => message.id === messageId);
+      if (at < 0) return json(res, 404, { error: "no such message on this branch" });
+      if (at === 0) return json(res, 409, { error: "the first message stays: start a new conversation to clear this one" });
+      const me = CLOUD_HOME ? messageSender(auth) : undefined;
+      if (me && branch.slice(at).some((message) => message.role === "user" && message.sender && (message.sender.id ?? message.sender.name) !== (me.id ?? me.name))) {
+        return json(res, 403, { error: "someone else wrote after this message, so it stays" });
+      }
       const truncated = store.truncateFrom(bot.threadId, messageId);
       if (!truncated) return json(res, 404, { error: "no such message on this branch" });
       store.patchTask(bot.id, bot.threadId, { rewound: true });

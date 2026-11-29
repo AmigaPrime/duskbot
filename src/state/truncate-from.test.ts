@@ -40,10 +40,10 @@ describe("truncateFrom", () => {
     }, { type: "truncateFrom", botId: bot.id, threadId: bot.threadId, messageId: question.id });
     expect(cleared.bots[0]?.pinnedMessageId).toBe("");
 
-    const empty = reducer(start, {
+    const first = reducer(start, {
       type: "truncateFrom", botId: bot.id, threadId: bot.threadId, messageId: root.id,
     });
-    expect(empty.bots[0]?.activeLeafId).toBeNull();
-    expect(visibleMessages(empty.bots[0]!)).toEqual([]);
+    expect(first).toBe(start);
+    expect(visibleMessages({ messages: bot.messages, activeLeafId: null }).map((message) => message.id)).toEqual([root.id, question.id, answer.id]);
   });
 });

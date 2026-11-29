@@ -192,6 +192,26 @@ describe("truncating from a message", () => {
     expect(await truncateAt(bot.id, "missing", { threadId }, port)).toMatchObject({ status: 404 });
   });
 
+  it("keeps the first message, and on a team keeps lines someone else wrote after the cut", async () => {
+    const { store, bot, threadId } = await fixture();
+    store.replaceTranscript(threadId, [], null);
+    const greeting = store.appendMessage(threadId, { role: "bot", kind: "text", text: "hi" });
+    const mine = store.appendMessage(threadId, { role: "user", kind: "text", text: "mine" });
+    let port = (servers.at(-1)!.address() as AddressInfo).port;
+    expect(await truncateAt(bot.id, greeting.id, { threadId }, port)).toMatchObject({ status: 409 });
+    expect(store.activePath(threadId)).toHaveLength(2);
+
+    const team = await fixture({ cloudHome: true, messageSender: () => ({ name: "Cara", id: "cara", member: true }) });
+    team.store.replaceTranscript(team.threadId, [], null);
+    team.store.appendMessage(team.threadId, { role: "bot", kind: "text", text: "hi" });
+    const caras = team.store.appendMessage(team.threadId, { role: "user", kind: "text", text: "cara's", sender: { name: "Cara", id: "cara" } });
+    team.store.appendMessage(team.threadId, { role: "user", kind: "text", text: "dan's", sender: { name: "Dan", id: "dan" } });
+    port = (servers.at(-1)!.address() as AddressInfo).port;
+    expect(await truncateAt(team.bot.id, caras.id, { threadId: team.threadId }, port)).toMatchObject({ status: 403 });
+    expect(team.store.activePath(team.threadId)).toHaveLength(3);
+    expect(mine.parentId).toBe(greeting.id);
+  });
+
   it("refuses while the thread is working", async () => {
     const { store, bot, threadId } = await fixture({ threadBusy: () => true });
     const line = store.appendMessage(threadId, { role: "user", kind: "text", text: "hi" });

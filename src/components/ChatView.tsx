@@ -376,7 +376,7 @@ const Bubble = memo(function Bubble({
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : (message.text ?? "");
   const text = user ? rawText : botTextForDisplay(rawText);
-  const truncate = canReact && message.kind === "text" && !message.id.startsWith("optimistic-")
+  const truncate = canReact && message.kind === "text" && message.parentId && !message.id.startsWith("optimistic-")
     ? () => dispatch({ type: "truncateFrom", botId, threadId, messageId: message.id }) : undefined;
   const botMenu = useBotMessageMenu({
     text,

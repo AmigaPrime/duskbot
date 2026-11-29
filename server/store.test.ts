@@ -1722,7 +1722,7 @@ describe("Store", () => {
     const bot = store.createBot();
     const original = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "v1" });
     store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "answer to v1" });
-    const changes: Array<{ type: string; activeLeafId?: string | null; messageId?: string }> = [];
+    const changes: Array<{ type: string; activeLeafId?: string; messageId?: string }> = [];
     store.onChange((change) => {
       if (change.type === "message") changes.push({ type: "message", messageId: change.message.id });
       if (change.type === "thread") changes.push({ type: "thread", activeLeafId: change.activeLeafId });
@@ -1778,16 +1778,32 @@ describe("Store", () => {
     expect(store.truncateFrom(bot.threadId, "nope")).toBeNull();
   });
 
-  it("truncateFrom on the first message leaves an empty visible branch", () => {
+  it("truncateFrom never cuts the first message, whose null leaf would bring the whole branch back", () => {
     const store = new Store(selection);
     const bot = store.createBot({}, { seedMessages: false });
     const first = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "only" });
-    store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "reply" });
+    const reply = store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "reply" });
 
-    expect(store.truncateFrom(bot.threadId, first.id)).toEqual({ activeLeafId: null });
-    expect(store.activeLeaf(bot.threadId)).toBeNull();
-    expect(store.activePath(bot.threadId)).toEqual([]);
-    expect(store.messagesFor(bot.threadId)).toHaveLength(2);
+    expect(store.truncateFrom(bot.threadId, first.id)).toBeNull();
+    expect(store.activeLeaf(bot.threadId)).toBe(reply.id);
+    expect(store.activePath(bot.threadId).map((m) => m.text)).toEqual(["only", "reply"]);
+  });
+
+  it("keeps a cut across a restart, and the old tail stays a version beside the next message", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({}, { seedMessages: false });
+    store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "hi" });
+    const ask = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "old ask" });
+    store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "old answer" });
+    store.truncateFrom(bot.threadId, ask.id);
+    const fresh = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "new ask" });
+    expect(fresh.parentId).toBe(ask.parentId);
+
+    const reloaded = new Store(selection);
+    expect(reloaded.activePath(bot.threadId).map((m) => m.text)).toEqual(["hi", "new ask"]);
+    expect(reloaded.messagesFor(bot.threadId).map((m) => m.text)).toEqual(["hi", "old ask", "old answer", "new ask"]);
+    expect(reloaded.setActiveLeaf(bot.threadId, ask.id)).toBeTruthy();
+    expect(reloaded.activePath(bot.threadId).map((m) => m.text)).toEqual(["hi", "old ask", "old answer"]);
   });
 
   it("persists the branch tree and active leaf across a restart", () => {
