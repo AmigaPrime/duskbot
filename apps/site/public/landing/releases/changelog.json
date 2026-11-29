@@ -7,10 +7,12 @@
       "title": "Side chats, past chats and calls that just work",
       "items": [
         { "text": "/new opens a side chat and your main chat stays put. Star a chat to make it main.", "area": "all", "kind": "new", "icon": "chat" },
+        { "text": "Advanced mode shows every tool call with its terminal output, diffs and timing.", "area": "all", "kind": "new", "icon": "eye" },
+        { "text": "Memory in the bot panel shows what your bot just saved and how full its notes are, with undo on each.", "area": "desktop", "kind": "new", "icon": "file" },
         { "text": "Bots search your past chats by topic and read them back, so 'continue what we did' works.", "area": "server", "kind": "new", "icon": "spark" },
+        { "text": "The Mac app icon follows macOS 26's dark, tinted and clear icon styles.", "area": "all", "kind": "new", "icon": "moon" },
         { "text": "Sessions: a bot can start fresh every day at 4 am, or after 6 or 24 idle hours.", "area": "all", "kind": "new", "icon": "moon" },
         { "text": "Calls fall back to the Mac's or phone's built-in voice, so they need no setup.", "area": "all", "kind": "new", "icon": "phone" },
-        { "text": "Advanced mode shows every tool call with its terminal output, diffs and timing.", "area": "all", "kind": "new", "icon": "eye" },
         { "text": "Enter while a bot works steers it mid-reply. Cmd+Enter queues for after.", "area": "all", "kind": "new", "icon": "bolt" },
         { "text": "Chats compact by themselves at 80% of the model's context, or 50, 70 or 90% per bot.", "area": "all", "kind": "new", "icon": "eraser" },
         { "text": "Chats are titled from your first message, and a bot with several gets a switcher.", "area": "all", "kind": "new", "icon": "chat" },
@@ -20,7 +22,6 @@
         { "text": "Notifications show the bot's reply and picture, and arrive on Android even when the app is closed.", "area": "phone", "kind": "new", "icon": "bell" },
         { "text": "A bot can answer texts on your own Twilio number, next to Telegram and Discord.", "area": "server", "kind": "new", "icon": "chat" },
         { "text": "Delete from here down rewinds a chat, and the bot replies from what's left.", "area": "desktop", "kind": "new", "icon": "eraser" },
-        { "text": "Memory in the bot panel lists what your bot just saved, with undo on each note.", "area": "desktop", "kind": "new", "icon": "eye" },
         { "text": "Show bot-to-bot replies can fold what bots say to each other.", "area": "desktop", "kind": "new", "icon": "chat" },
         { "text": "A group chat's working folder can be changed after it starts.", "area": "server", "kind": "new", "icon": "file" },
         { "text": "dusk cloud Starter runs 12 bots instead of 5.", "area": "server", "kind": "new", "icon": "cloud" },
@@ -35,7 +36,6 @@
         { "text": "Sign-in goes through your computer's own network, so proxies and company certificates work.", "area": "desktop", "kind": "better", "icon": "key" },
         { "text": "Backspace at the start of a message removes the last attachment.", "area": "desktop", "kind": "better", "icon": "file" },
         { "text": ".jsonl, .ndjson, .geojson and rotated .log files attach as text.", "area": "all", "kind": "better", "icon": "file" },
-        { "text": "The Mac icon follows macOS 26's dark, tinted and clear styles; Android gets a themed icon.", "area": "all", "kind": "better", "icon": "moon" },
         { "text": "Antigravity's Google sign-in survives network blips and gives back the same link if you press again.", "area": "all", "kind": "fixed", "icon": "key" },
         { "text": "Claude and Codex logins no longer sign each other out when they renew.", "area": "server", "kind": "fixed", "icon": "key" },
         { "text": "Codex and Copilot can use this computer again.", "area": "server", "kind": "fixed", "icon": "check" },
@@ -63,7 +63,8 @@
         { "text": "Phone notifications open the right place, and reading a chat clears it on your other Android phones.", "area": "phone", "kind": "fixed", "icon": "bell" },
         { "text": "The phone follows its server when it moves, and Android's Back stays inside Settings.", "area": "phone", "kind": "fixed", "icon": "phone" },
         { "text": "On Windows, updates finish unpacking before the app starts, and sites no longer see a headless browser.", "area": "desktop", "kind": "fixed", "icon": "check" },
-        { "text": "On Windows, Keep this computer awake works on Modern Standby PCs.", "area": "desktop", "kind": "fixed", "icon": "moon" }
+        { "text": "On Windows, Keep this computer awake works on Modern Standby PCs.", "area": "desktop", "kind": "fixed", "icon": "moon" },
+        { "text": "Android gets a themed home-screen icon.", "area": "phone", "kind": "better", "icon": "phone" }
       ]
     },
     { "version": "0.2.34", "date": "2026-11-29", "items": [] },
