@@ -19,7 +19,7 @@ describe("ToolActivity", () => {
 
   it("puts a command line with no purpose on the row in the mono face", () => {
     const html = render({ name: "Bash", ok: false, summary: "pnpm test --filter api", input: "pnpm test --filter api" });
-    expect(html).toContain("Run pnpm test --filter api · Failed · tool details");
+    expect(html).toContain("Ran pnpm test --filter api · Failed · tool details");
     expect(html).toContain("adv-target-code");
   });
 

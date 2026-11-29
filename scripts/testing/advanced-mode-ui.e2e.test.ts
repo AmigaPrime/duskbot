@@ -118,6 +118,10 @@ const OPEN_DETAILS = `(async () => {
           await open(scenario.id, skin, viewport);
           await expect.poll(() => evaluate(`document.querySelectorAll('[data-advanced-turn]').length`), { timeout: 20_000 }).toBeGreaterThan(0);
           if (scenario.live && !scenario.stream) expect(await evaluate(`document.querySelector('[data-advanced-turn][data-live] .adv-turn-head')?.getAttribute('aria-expanded')`)).toBe("true");
+          if (scenario.id === "advanced-code") {
+            expect(await evaluate(`document.querySelectorAll('[data-testid="digest-chip"]').length`)).toBe(0);
+            expect(await evaluate(`document.querySelectorAll('[data-advanced-turn] [data-testid="view-trace"]').length`)).toBe(1);
+          }
           await shoot(`${current}-folded`, viewport);
           expect(await evaluate(OPEN_DETAILS)).toBeGreaterThan(0);
           await shoot(`${current}-open`, viewport);
@@ -151,6 +155,25 @@ const OPEN_DETAILS = `(async () => {
       await request("Page.navigate", { url: `${preview.previewUrl}?scenario=advanced-stream&skin=${SKINS[0]}&arriveMs=1100` });
       await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-gallery-ready="advanced-stream"] [data-simple-rows]'))`), { timeout: 60_000, interval: 200 }).toBe(true);
       await evaluate(`new Promise((done) => setTimeout(done, 1200))`);
+      const opening = await evaluate(`(async () => {
+        const region = document.querySelector('.adv-turn .adv-collapse');
+        const seen = [];
+        document.querySelector('.adv-turn-head').click();
+        const start = performance.now();
+        while (performance.now() - start < 320) {
+          await new Promise((done) => requestAnimationFrame(done));
+          seen.push([Math.round(performance.now() - start), Math.round(region.getBoundingClientRect().height), region.querySelectorAll('.adv-note').length, Number(getComputedStyle(region).opacity).toFixed(2)]);
+        }
+        document.querySelector('.adv-turn-head').click();
+        await new Promise((done) => setTimeout(done, 500));
+        return seen;
+      })()`);
+      // the turn eases open over several frames, never shrinking on the way, and nothing inside pops in late
+      const heights = (opening as number[][]).map(([, height]) => height!);
+      const final = heights.at(-1)!;
+      expect(heights.filter((height) => height > 0 && height < final).length).toBeGreaterThanOrEqual(3);
+      expect(heights.every((height, index) => index === 0 || height >= heights[index - 1]!)).toBe(true);
+      expect((opening as number[][]).every(([, , notes]) => notes === 1)).toBe(true);
       await evaluate(`(async () => {
         const pause = (ms) => new Promise((done) => setTimeout(done, ms));
         document.querySelector('.adv-turn-head').click(); await pause(900);

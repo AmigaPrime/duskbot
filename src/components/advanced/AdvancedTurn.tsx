@@ -65,7 +65,7 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
           {(tally.added || tally.removed) ? <LineStats added={tally.added} removed={tally.removed} /> : null}
           {tally.failed > 0 && <span className="adv-meta adv-failed-text">{failedCount(tally.failed)}</span>}
           {live && context && (
-            <span className="adv-meta">{context.window
+            <span className="adv-meta adv-context">{context.window
               ? t("advanced.contextOf", { tokens: formatTokens(context.tokens), window: formatTokens(context.window) })
               : t("advanced.context", { tokens: formatTokens(context.tokens) })}</span>
           )}
@@ -73,6 +73,7 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
         </button>
         {trace && !live && <button type="button" className="adv-trace" onClick={() => setTracing(true)} data-testid="view-trace">{t("advanced.viewTrace")}</button>}
       </div>
+      {now && <p dir="auto" className="adv-turn-now-line">{now}</p>}
       <Collapse open={open} id={id} className="adv-steps">
         {groups.map((group) => (
           <StepGroupRow key={group.kind === "explore" ? group.id : group.message.id} group={group} threadId={threadId}
@@ -85,7 +86,7 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
 }
 
 function StepGroupRow({ group, threadId, liveTail }: { group: StepGroup; threadId: string; liveTail?: readonly string[] }) {
-  if (group.kind === "note") return <p dir="auto" data-mid={group.message.id} className="adv-note">{group.message.text}</p>;
+  if (group.kind === "note") return <div data-mid={group.message.id} className="contents"><p dir="auto" className="adv-note">{group.message.text}</p></div>;
   if (group.kind === "explore") return <ExploreGroup items={group.items} threadId={threadId} />;
   return (
     <div data-mid={group.message.id} className="contents">

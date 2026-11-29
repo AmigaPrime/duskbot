@@ -129,7 +129,7 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { groupTranscript, isStatusActivity, statusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { ActivityRun } from "./ActivityRun";
-import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { traceRootId } from "../../shared/usage-trace"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
+import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { stepsSinceAsk, turnTraces } from "@/lib/advanced-turns"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
 import { BubbleEditor } from "./BubbleEditor";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { webhookMessageView } from "@/lib/webhook-message";
@@ -760,16 +760,6 @@ export function useFirstPaintRows(key: string, rows: Message[], hold: boolean, s
   return useMemo(() => (count >= rows.length ? rows : rows.slice(-count)), [count, rows]);
 }
 
-/** Each finished turn's usage trace, from its digest row, for advanced mode's turn line. */
-function turnTraces(messages: readonly Message[]): Map<string, { id: string; at: number }> {
-  const traces = new Map<string, { id: string; at: number }>();
-  for (const message of messages) {
-    const digest = message.digest;
-    if (digest?.turnId) traces.set(digest.turnId, { id: traceRootId(digest.threadId, digest.turnId), at: digest.at });
-  }
-  return traces;
-}
-
 const transcriptRows = (item: TranscriptItem): readonly Message[] => item.kind === "message" ? [item.message] : item.messages;
 const noneTransparent = () => false;
 const hiddenSteps = (item: TranscriptItem) => item.kind !== "message";
@@ -1208,6 +1198,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
     };
   }, [messages, bot.busy, bot.name]);
   const writing = !stopCut && (streamingReply || live.status?.activity === "reply" || hold.typing);
+  const turnLineSays = showToolCalls && turnBusy && !writing && stepsSinceAsk(messages);
   // the person's Stop, said once and quietly where the working line was, until the next turn
   const stopTail = stoppedTail(messages), stoppedShown = (stopCut || stopTail.stopped) && !(turnBusy && !stopCut) && !presenceVisible;
   const typingPhrases = useMemo(() => poolWords("typing"), [locale]);
@@ -1454,7 +1445,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
           )}
           <TranscriptCardSlot key={transcriptKey}><FailedReplyCard rows={rescuing ? null : trailing} botId={bot.id} threadId={bot.threadId} onRetry={canRegenerate ? regenerate : undefined} routine={routineRetryKnown ?? undefined} /></TranscriptCardSlot>
           <div className={statusSlot ? cn("turn-status-slot h-9 shrink-0", presenceUnderBubble && SIMPLE_STACKED) : "contents"}>
-          {(presenceVisible || presenceShown) && <TurnPresence
+          {(presenceVisible || presenceShown) && !turnLineSays && <TurnPresence
             key={chatKey}
             avatar={(shown) => <WorkingMascot bot={bot} size={phoneApp() ? 24 : 26} seed={presenceSeed} mood={moodOfShownWords(shown)} />}
             wordsAtOnce

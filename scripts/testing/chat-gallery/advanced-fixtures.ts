@@ -73,6 +73,8 @@ function codeRun(): Message[] {
     call(clock, turn, { name: "Bash", ok: true, ms: 3_870, input: json({ command: "pnpm vitest run src/lib/working-time.test.ts", description: "Run the elapsed time tests again" }), output: TEST_PASS }),
     call(clock, turn, { name: "Bash", ok: true, ms: 640, input: json({ command: "git add src/lib/working-time.ts && git commit -m \"elapsed label reads hours past 60 minutes\"", description: "Commit the fix" }), output: "[main 4f2a91c] elapsed label reads hours past 60 minutes\n 1 file changed, 1 insertion(+)" }),
     say(clock, "Fixed. Past an hour the label now reads 1h 30m, all 6 tests pass, and it's committed as 4f2a91c.", turn, true),
+    { id: nid("digest"), role: "bot", kind: "digest", at: clock.at + 500, text: "Worked for 18s",
+      digest: { turnId: turn, botId: "gallery", threadId: "gallery", at: clock.at + 500, durationMs: 18_000, tools: [{ name: "Bash", count: 3 }], toolCalls: 8, memory: [], reply: "Fixed.", hookCoverage: "none" } as unknown as NonNullable<Message["digest"]> },
   ];
 }
 

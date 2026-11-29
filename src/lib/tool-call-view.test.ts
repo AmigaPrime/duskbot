@@ -12,8 +12,8 @@ describe("callView", () => {
     expect(callView({ name: "shell", summary: "ls -la" }, true)).toMatchObject({ kind: "command", state: "running", verb: "Running", target: "ls -la", code: true });
   });
 
-  it("names a failed call in the imperative", () => {
-    expect(callView({ name: "Edit", ok: false, input: json({ file_path: "/r/a.ts", old_string: "a", new_string: "b" }) })).toMatchObject({ state: "failed", verb: "Edit", target: "a.ts" });
+  it("names a failed call in the past tense, like the others, its failure said beside it", () => {
+    expect(callView({ name: "Edit", ok: false, input: json({ file_path: "/r/a.ts", old_string: "a", new_string: "b" }) })).toMatchObject({ state: "failed", verb: "Edited", target: "a.ts" });
   });
 
   it("gives a read its file and line range", () => {
@@ -41,7 +41,7 @@ describe("callView", () => {
   it("words browser steps by what they did", () => {
     expect(callView({ name: "mcp__dusk-browser__agent_browser_open", ok: true, input: json({ url: "https://www.example.com/desk" }) })).toMatchObject({ kind: "browser", verb: "Went to", target: "example.com/desk" });
     expect(callView({ name: "agent_browser_fill", ok: true, input: json({ element: "ZIP", text: "94110" }) })).toMatchObject({ verb: "Typed", target: '"94110"' });
-    expect(callView({ name: "agent_browser_click", ok: false, input: json({ element: "Add to cart" }) })).toMatchObject({ verb: "Click", target: "Add to cart", state: "failed" });
+    expect(callView({ name: "agent_browser_click", ok: false, input: json({ element: "Add to cart" }) })).toMatchObject({ verb: "Clicked", target: "Add to cart", state: "failed" });
     expect(callView({ name: "agent_browser_screenshot", ok: true }).target).toBe("the page");
   });
 

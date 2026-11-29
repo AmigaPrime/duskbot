@@ -129,36 +129,36 @@ const clip = (text: string, max: number) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
-const VERBS: Record<Exclude<CallKind, "browser" | "screen" | "tool">, [LocaleKey, LocaleKey, LocaleKey]> = {
-  command: ["advanced.verb.command.running", "advanced.verb.command.done", "advanced.verb.command.failed"],
-  read: ["advanced.verb.read.running", "advanced.verb.read.done", "advanced.verb.read.failed"],
-  edit: ["advanced.verb.edit.running", "advanced.verb.edit.done", "advanced.verb.edit.failed"],
-  write: ["advanced.verb.write.running", "advanced.verb.write.done", "advanced.verb.write.failed"],
-  delete: ["advanced.verb.delete.running", "advanced.verb.delete.done", "advanced.verb.delete.failed"],
-  search: ["advanced.verb.search.running", "advanced.verb.search.done", "advanced.verb.search.failed"],
-  list: ["advanced.verb.list.running", "advanced.verb.list.done", "advanced.verb.list.failed"],
-  web: ["advanced.verb.web.running", "advanced.verb.web.done", "advanced.verb.web.failed"],
-  fetch: ["advanced.verb.fetch.running", "advanced.verb.fetch.done", "advanced.verb.fetch.failed"],
-  plan: ["advanced.verb.plan.running", "advanced.verb.plan.done", "advanced.verb.plan.failed"],
-  agent: ["advanced.verb.agent.running", "advanced.verb.agent.done", "advanced.verb.agent.failed"],
-  think: ["advanced.verb.think.running", "advanced.verb.think.done", "advanced.verb.think.failed"],
-  memory: ["advanced.verb.memory.running", "advanced.verb.memory.done", "advanced.verb.memory.failed"],
+const VERBS: Record<Exclude<CallKind, "browser" | "screen" | "tool">, [LocaleKey, LocaleKey]> = {
+  command: ["advanced.verb.command.running", "advanced.verb.command.done"],
+  read: ["advanced.verb.read.running", "advanced.verb.read.done"],
+  edit: ["advanced.verb.edit.running", "advanced.verb.edit.done"],
+  write: ["advanced.verb.write.running", "advanced.verb.write.done"],
+  delete: ["advanced.verb.delete.running", "advanced.verb.delete.done"],
+  search: ["advanced.verb.search.running", "advanced.verb.search.done"],
+  list: ["advanced.verb.list.running", "advanced.verb.list.done"],
+  web: ["advanced.verb.web.running", "advanced.verb.web.done"],
+  fetch: ["advanced.verb.fetch.running", "advanced.verb.fetch.done"],
+  plan: ["advanced.verb.plan.running", "advanced.verb.plan.done"],
+  agent: ["advanced.verb.agent.running", "advanced.verb.agent.done"],
+  think: ["advanced.verb.think.running", "advanced.verb.think.done"],
+  memory: ["advanced.verb.memory.running", "advanced.verb.memory.done"],
 };
 
-const BROWSER_VERBS: Record<BrowserAction, [LocaleKey, LocaleKey, LocaleKey]> = {
-  navigate: ["advanced.verb.navigate.running", "advanced.verb.navigate.done", "advanced.verb.navigate.failed"],
-  click: ["advanced.verb.click.running", "advanced.verb.click.done", "advanced.verb.click.failed"],
-  type: ["advanced.verb.type.running", "advanced.verb.type.done", "advanced.verb.type.failed"],
-  press: ["advanced.verb.press.running", "advanced.verb.press.done", "advanced.verb.press.failed"],
-  screenshot: ["advanced.verb.screenshot.running", "advanced.verb.screenshot.done", "advanced.verb.screenshot.failed"],
-  read: ["advanced.verb.readPage.running", "advanced.verb.readPage.done", "advanced.verb.readPage.failed"],
-  wait: ["advanced.verb.wait.running", "advanced.verb.wait.done", "advanced.verb.wait.failed"],
-  tab: ["advanced.verb.browser.running", "advanced.verb.browser.done", "advanced.verb.browser.failed"],
-  script: ["advanced.verb.script.running", "advanced.verb.script.done", "advanced.verb.script.failed"],
-  other: ["advanced.verb.browser.running", "advanced.verb.browser.done", "advanced.verb.browser.failed"],
+const BROWSER_VERBS: Record<BrowserAction, [LocaleKey, LocaleKey]> = {
+  navigate: ["advanced.verb.navigate.running", "advanced.verb.navigate.done"],
+  click: ["advanced.verb.click.running", "advanced.verb.click.done"],
+  type: ["advanced.verb.type.running", "advanced.verb.type.done"],
+  press: ["advanced.verb.press.running", "advanced.verb.press.done"],
+  screenshot: ["advanced.verb.screenshot.running", "advanced.verb.screenshot.done"],
+  read: ["advanced.verb.readPage.running", "advanced.verb.readPage.done"],
+  wait: ["advanced.verb.wait.running", "advanced.verb.wait.done"],
+  tab: ["advanced.verb.browser.running", "advanced.verb.browser.done"],
+  script: ["advanced.verb.script.running", "advanced.verb.script.done"],
+  other: ["advanced.verb.browser.running", "advanced.verb.browser.done"],
 };
 
-const tense = (keys: [LocaleKey, LocaleKey, LocaleKey], state: CallState) => t(keys[state === "running" ? 0 : state === "failed" ? 2 : 1]);
+const tense = (keys: [LocaleKey, LocaleKey], state: CallState) => t(keys[state === "running" ? 0 : 1]);
 
 export function callState(tool: Pick<Tool, "ok">, live: boolean): CallState {
   return tool.ok === undefined ? (live ? "running" : "unknown") : tool.ok ? "done" : "failed";
