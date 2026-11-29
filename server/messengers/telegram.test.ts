@@ -114,6 +114,22 @@ describe("Telegram chat channel", () => {
     expect(after.knocked).toEqual([expect.objectContaining({ id: "777", kind: "person", name: "Mallory" })]);
   });
 
+  it("answers every pairing try while unclaimed, a bare /start and a wrong code after the stranger line too", async () => {
+    const f = await fixture();
+    const status = await f.host.connect("bot-nova", "telegram", TOKEN);
+    const texts = () => f.fake.sent("sendMessage").map((call) => String(call.params.text));
+    f.fake.message({ from: OWNER, text: "hi" });
+    await until(() => texts().some((text) => /private/.test(text)));
+    f.fake.message({ from: OWNER, text: "/start" });
+    await until(() => texts().some((text) => text.startsWith("Nova isn't claimed yet.")));
+    f.fake.message({ from: OWNER, text: "/start WRONGCODE" });
+    await until(() => texts().some((text) => text.startsWith("That code doesn't match Nova's.")));
+    f.fake.message({ from: OWNER, text: status.pairCode! });
+    await until(() => texts().some((text) => text.startsWith("Connected.")));
+    expect(texts().filter((text) => /private/.test(text))).toHaveLength(1);
+    expect(f.sent).toHaveLength(0);
+  });
+
   it("turns the owner's message into a turn and posts the bot's reply, with files both ways", async () => {
     const f = await claimed();
     f.fake.addFile("ph1", Buffer.from("jpeg"), "image/jpeg");

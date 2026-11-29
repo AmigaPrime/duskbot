@@ -367,6 +367,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
     const botName = deps.bot(botId)?.name ?? "this bot";
     const text = message.text.trim();
 
+    let pairingAnswered = false;
     if (message.chatKind === "dm" && link.pairCode && !link.owner) {
       const code = pairCodeIn(text);
       if (code && code === link.pairCode.toUpperCase()) {
@@ -374,7 +375,16 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
         await say(platform, botId, chatId, `Connected. This chat now goes to ${botName} in dusk bot, and only you can talk to it here until you let others in.`);
         return;
       }
-      if (code || /^\/start\b/.test(text)) deps.pairMiss(botId, platform);
+      if (code || /^\/start\b/.test(text)) {
+        deps.pairMiss(botId, platform);
+        // every SMS costs the person money, so a miss there stays unanswered like any stranger's text
+        if (platform !== "sms" && !personLetIn(link, message.sender.id)) {
+          await say(platform, botId, chatId, code
+            ? `That code doesn't match ${botName}'s. Ask ${botName} in dusk bot for its ${MESSENGER_LABELS[platform]} link and open it again.`
+            : `${botName} isn't claimed yet. Open the link ${botName} gave you in dusk bot, or send its pairing code here.`);
+          pairingAnswered = true;
+        }
+      }
     }
 
     const personIn = personLetIn(link, message.sender.id);
@@ -390,7 +400,7 @@ export function createMessengerBridge(deps: MessengerBridgeDeps) {
       const quiet = platform === "sms";
       const told = deps.state.knock(
         { botId, platform, id: group ? chatId : message.sender.id, kind: group ? "chat" : "person", name: (group ? message.chatTitle : message.sender.name) || (group ? chatId : message.sender.id), at: now() },
-        (last) => !quiet && (last === undefined || now() - last >= TELL_STRANGER_EVERY_MS),
+        (last) => !quiet && !pairingAnswered && (last === undefined || now() - last >= TELL_STRANGER_EVERY_MS),
       );
       if (told) await say(platform, botId, chatId, group
         ? `${botName} only answers here once its owner lets this group in from dusk bot.`
