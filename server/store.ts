@@ -1147,6 +1147,13 @@ export class Store {
     return this.thread(threadId).activeLeafId;
   }
 
+  /** The leaf the conversation stored, null when it stored none: activeLeaf then stands on its last row. */
+  storedLeaf(threadId: string): string | null {
+    threadId = this.roomThreadOf(threadId);
+    this.thread(threadId);
+    return mdb.storedLeaf(threadId);
+  }
+
   activePath(threadId: string): Message[] {
     threadId = this.roomThreadOf(threadId);
     const t = this.thread(threadId);
