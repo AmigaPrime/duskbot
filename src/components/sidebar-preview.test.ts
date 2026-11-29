@@ -36,9 +36,12 @@ describe("sidebar previews", () => {
     expect(waitingLine(bot, [closing], [])).toBe("Setup's done. Want me to plan another trip?");
   });
 
-  it("names a pending sign-in, password or app card over every newer bot reply until it is answered", () => {
+  it("names a pending sign-in, password or app card over every newer bot reply until it is answered or written past", () => {
     const signIn = message({ kind: "signin", signIn: { site: "X", url: "https://x.com/login" } } as unknown as Partial<Message>);
-    const later = [message({ text: "Checked the feed." }), message({ role: "user", text: "Anything new?" }), message({ text: "Nothing left for today." })];
+    const later = [message({ text: "Checked the feed." }), message({ text: "Nothing left for today." })];
+    const writtenPast = [message({ role: "user", text: "Anything new?" }), message({ text: "Nothing left for today." })];
+    expect(waitingLine(bot, [signIn, ...writtenPast], [])).toBe("Nothing left for today.");
+    expect(waitingLine({ ...bot, busy: true } as Bot, [signIn, ...writtenPast], [])).toBe("Nothing left for today.");
     expect(waitingLine(bot, [signIn, ...later], [])).toBe("Sign in to X");
     expect(waitingLine({ ...bot, busy: true } as Bot, [signIn, ...later], [])).toBe("Sign in to X");
     const done = { ...signIn, signIn: { site: "X", url: "https://x.com/login", done: true } } as Message;
