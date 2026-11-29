@@ -347,3 +347,22 @@ test("waitForWindowsInstall ignores stale pid records and stops after timeout or
   assert.deepEqual(timedOut, { action: "continue", waited: true, complete: false });
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("a recorded installer pid closes an older copy once and holds a start once, since Windows reuses pids", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dusk-win-wait-"));
+  const res = join(dir, "resources");
+  let clock = 20_000;
+  const base = { resourcesPath: res, exists: () => true, alive: () => true, now: () => clock, dir };
+  writeFileSync(join(dir, TRIED), JSON.stringify({ version: "1.2.0", pid: 8888, startedAt: clock - 5_000 }));
+  assert.equal((await waitForWindowsInstall({ ...base, current: "1.1.0" })).action, "quit");
+  assert.equal(JSON.parse(readFileSync(join(dir, TRIED), "utf8")).version, "1.2.0");
+  assert.deepEqual(await waitForWindowsInstall({ ...base, current: "1.1.0" }), { action: "continue", waited: false, complete: true });
+
+  writeFileSync(join(dir, TRIED), JSON.stringify({ version: "1.2.0", pid: 9999, startedAt: clock }));
+  let polls = 0;
+  const held = await waitForWindowsInstall({ ...base, current: "1.2.0", sleep: async (ms) => { clock += ms; polls += 1; }, pollMs: 1_000, installWaitMs: 3_000 });
+  assert.deepEqual(held, { action: "continue", waited: true, complete: false });
+  assert.equal(polls, 3);
+  assert.deepEqual(await waitForWindowsInstall({ ...base, current: "1.2.0", sleep: async () => assert.fail("waited again") }), { action: "continue", waited: false, complete: true });
+  rmSync(dir, { recursive: true, force: true });
+});

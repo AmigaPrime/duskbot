@@ -61,6 +61,7 @@ function readInstalling(tried, read = (file) => readFileSync(file, "utf8")) {
       version: data.version,
       pid: Number.isInteger(data.pid) && data.pid > 0 ? data.pid : null,
       startedAt: Number.isFinite(data.startedAt) ? data.startedAt : null,
+      settled: Number.isFinite(data.settledAt),
     };
   } catch {
     return null;
@@ -71,7 +72,8 @@ function readInstalling(tried, read = (file) => readFileSync(file, "utf8")) {
  * guards packaged Windows startup while a silent NSIS update is still unpacking `resources\server` and `resources\ui`.
  * returns `{ action: "quit", version }` when an older binary is reopened while a newer installer is still running so
  * Windows does not hold an executable lock, else waits until unpacking finishes (within bounded timeouts) and returns
- * `{ action: "continue", waited, complete }`.
+ * `{ action: "continue", waited, complete }`. Windows reuses pids, so a recorded installer pid causes at most one quit
+ * or one wait: it is marked settled after either, and later starts ignore it.
  */
 export async function waitForWindowsInstall({
   dir,
@@ -82,6 +84,7 @@ export async function waitForWindowsInstall({
   log = () => {},
   exists = existsSync,
   read = (file) => readFileSync(file, "utf8"),
+  write = (file, text) => writeFileSync(file, text),
   alive = isPidAlive,
   now = Date.now,
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -97,6 +100,7 @@ export async function waitForWindowsInstall({
     const age = pending?.startedAt === null || pending?.startedAt === undefined ? null : now() - pending.startedAt;
     const freshPid = Boolean(
       pending?.pid
+      && !pending.settled
       && age !== null
       && age >= -60_000
       && age <= maxAgeMs
@@ -105,10 +109,14 @@ export async function waitForWindowsInstall({
     const resourcesReady = packagedResourcesReady(resourcesPath, exists);
     return { pending, freshPid, resourcesReady };
   };
+  const settle = ({ version, pid, startedAt }) => {
+    try { write(tried, JSON.stringify({ version, pid, startedAt, settledAt: now() })); } catch { /* the age limit still ends it */ }
+  };
 
   const first = readState();
   if (first.freshPid && first.pending && newer(first.pending.version, current)) {
     log(`app update: ${first.pending.version} installer (pid ${first.pending.pid}) is still running; closing older ${current}`);
+    settle(first.pending);
     return { action: "quit", version: first.pending.version, waited: false, complete: false };
   }
   if (!first.freshPid && first.resourcesReady) {
@@ -122,25 +130,29 @@ export async function waitForWindowsInstall({
     + `${targetVersion ? ` (${targetVersion})` : ""}`
     + `${first.freshPid ? ` [installer pid ${first.pending.pid}]` : ""}`,
   );
-  onWaiting(targetVersion);
-
-  while (!isQuitting() && now() < deadline) {
-    await sleep(pollMs);
-    if (isQuitting()) break;
-    const next = readState();
-    if (!next.freshPid && next.resourcesReady) {
-      log("app update: Windows install finished unpacking; continuing startup");
+  const waitUntilReady = async () => {
+    while (!isQuitting() && now() < deadline) {
+      await sleep(pollMs);
+      if (isQuitting()) break;
+      const next = readState();
+      if (!next.freshPid && next.resourcesReady) {
+        log("app update: Windows install finished unpacking; continuing startup");
+        return { action: "continue", waited: true, complete: true };
+      }
+    }
+    const finalState = readState();
+    if (!finalState.freshPid && finalState.resourcesReady) {
       return { action: "continue", waited: true, complete: true };
     }
-  }
-  const finalState = readState();
-  if (!finalState.freshPid && finalState.resourcesReady) {
-    return { action: "continue", waited: true, complete: true };
-  }
-  if (!isQuitting()) {
-    log("app update: timed out waiting for Windows install to finish unpacking; continuing startup");
-  }
-  return { action: "continue", waited: true, complete: false };
+    if (!isQuitting()) {
+      log("app update: timed out waiting for Windows install to finish unpacking; continuing startup");
+    }
+    return { action: "continue", waited: true, complete: false };
+  };
+  onWaiting(targetVersion);
+  const result = await waitUntilReady();
+  if (first.freshPid && !isQuitting()) settle(first.pending);
+  return result;
 }
 
 /**
