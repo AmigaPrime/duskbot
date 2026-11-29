@@ -4694,7 +4694,7 @@
   "settings.botOrder.recent": "Recent activity",
   "settings.botOrder.custom": "Your order",
   "settings.peerReplies.title": "Show bot-to-bot replies",
-  "settings.peerReplies.hint": "When off, a chat keeps the line saying a bot replied and folds the reply itself. Nothing is deleted.",
+  "settings.peerReplies.hint": "When off, replies between bots stay folded under their line until you open one.",
   "settings.sidebarFeedback.title": "Show feedback button in sidebar",
   "settings.sidebarFeedback.hint": "You can still give feedback from your account menu.",
   "engines.found.title": "Found on this computer",

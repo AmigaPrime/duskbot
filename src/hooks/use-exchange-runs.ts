@@ -1,20 +1,20 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Message } from "@/state/store";
-import { exchangeBodyShown, exchangeEntries, exchangeOpenByDefault, exchangeRuns, type ExchangeRun } from "@/lib/peer-exchange";
+import { exchangeEntries, exchangeOpenByDefault, exchangeRuns, type ExchangeRun } from "@/lib/peer-exchange";
 import { useShowPeerReplies } from "@/lib/peer-replies-preference";
 
 export interface ExchangeRows<T> {
   /** The run each folded item belongs to. */
   runAt: ReadonlyMap<number, ExchangeRun<T>>;
   isOpen: (run: ExchangeRun<T>) => boolean;
-  /** The run's rows draw under its line: it is open and the person shows bot-to-bot replies, or it draws no line. */
-  bodyShown: (run: ExchangeRun<T>) => boolean;
   toggle: (run: ExchangeRun<T>) => void;
   /** A closed run ends right above this item. */
   closedAbove: (index: number) => boolean;
   /** A closed run starts right below this item. */
   closedBelow: (index: number) => boolean;
 }
+
+const NONE: ReadonlySet<string> = new Set();
 
 /** Folds a transcript's runs of bot-to-bot rows into one line each; a run opens and closes in place. */
 export function useExchangeRows<T>(
@@ -31,23 +31,24 @@ export function useExchangeRows<T>(
     }
     return at;
   }, [messages, items, rowsOf, transparent, threadBotId]);
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
-  const toggle = useCallback((run: ExchangeRun<T>) => setOpen((was) => {
-    const next = new Set(was);
-    if (!next.delete(run.id)) next.add(run.id);
-    return next;
-  }), []);
-  // a toggled id flips the run from how it starts
-  const isOpen = useCallback((run: ExchangeRun<T>) => open.has(run.id) !== exchangeOpenByDefault(run.summary), [open]);
   const showPeerReplies = useShowPeerReplies();
-  const bodyShown = useCallback((run: ExchangeRun<T>) => exchangeBodyShown(run.summary, isOpen(run), showPeerReplies), [isOpen, showPeerReplies]);
+  const [opened, setOpened] = useState<{ shown: boolean; ids: ReadonlySet<string> }>(() => ({ shown: showPeerReplies, ids: new Set() }));
+  // flips made under the other choice start over, so a run never lands inverted
+  const open = opened.shown === showPeerReplies ? opened.ids : NONE;
+  const toggle = useCallback((run: ExchangeRun<T>) => setOpened((was) => {
+    const next = new Set(was.shown === showPeerReplies ? was.ids : NONE);
+    if (!next.delete(run.id)) next.add(run.id);
+    return { shown: showPeerReplies, ids: next };
+  }), [showPeerReplies]);
+  // a toggled id flips the run from how it starts
+  const isOpen = useCallback((run: ExchangeRun<T>) => open.has(run.id) !== exchangeOpenByDefault(run.summary, showPeerReplies), [open, showPeerReplies]);
   const closedAbove = useCallback((index: number) => {
     const run = runAt.get(index - 1);
-    return run !== undefined && run.end === index - 1 && !bodyShown(run);
-  }, [runAt, bodyShown]);
+    return run !== undefined && run.end === index - 1 && !isOpen(run);
+  }, [runAt, isOpen]);
   const closedBelow = useCallback((index: number) => {
     const run = runAt.get(index + 1);
-    return run !== undefined && run.start === index + 1 && !bodyShown(run);
-  }, [runAt, bodyShown]);
-  return useMemo(() => ({ runAt, isOpen, bodyShown, toggle, closedAbove, closedBelow }), [runAt, isOpen, bodyShown, toggle, closedAbove, closedBelow]);
+    return run !== undefined && run.start === index + 1 && !isOpen(run);
+  }, [runAt, isOpen]);
+  return useMemo(() => ({ runAt, isOpen, toggle, closedAbove, closedBelow }), [runAt, isOpen, toggle, closedAbove, closedBelow]);
 }
