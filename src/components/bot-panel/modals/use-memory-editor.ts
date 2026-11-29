@@ -95,7 +95,7 @@ export function useMemoryEditor(bot: Bot) {
 
   const settleForgotten = () => setForgotten(null);
   return {
-    memoryOn, readError: memory.error, readAgain: memory.reload, notes, index, capacity: memory.capacity,
-    draft, setDraft, saving, error, forget, add, forgotten, settleForgotten, revision, applyOverview: memory.setCapacity,
+    memoryOn, readError: memory.error, readAgain: memory.reload, notes, index, capacity: memory.capacity, mine: memory.mine,
+    draft, setDraft, saving, error, forget, add, forgotten, settleForgotten, revision,
   };
 }

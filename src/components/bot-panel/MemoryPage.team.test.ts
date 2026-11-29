@@ -30,7 +30,6 @@ beforeEach(() => {
     const url = new URL(input, "http://x");
     const method = init?.method ?? "GET";
     calls.push([method, url.pathname]);
-    if (url.pathname.endsWith("/memory/journal")) return reply(200, { entries: [] });
     if (!url.pathname.includes("/memory/mine")) return reply(403, { error: "forbidden: this session lacks the admin scope" });
     const path = url.searchParams.get("path") ?? (init?.body ? JSON.parse(String(init.body)).path : "MEMORY.md");
     if (url.pathname.endsWith("/mine")) {
@@ -59,8 +58,7 @@ it("on a Team Cloud shows what the bot remembers about the person, from their ow
   await settle();
   expect(host.textContent).toContain("Ada's favourite fruit is durian");
   expect(host.textContent).not.toContain("Couldn't read the memory file");
-  expect(calls.filter(([, path]) => !path.includes("/memory/journal")).every(([, path]) => path.includes("/memory/mine"))).toBe(true);
-  expect(calls.some(([, path]) => path.endsWith("/memory/journal"))).toBe(true);
+  expect(calls.every(([, path]) => path.includes("/memory/mine"))).toBe(true);
   const forget = host.querySelector<HTMLButtonElement>("[data-memory-note] button")!;
   await act(async () => forget.click());
   await settle();

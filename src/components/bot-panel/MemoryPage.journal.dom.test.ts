@@ -22,12 +22,14 @@ const capacity = {
 const files: Record<string, string> = {};
 let journal: Array<Record<string, unknown>> = [];
 const reverts: string[] = [];
+let failRevert = false;
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(() => {
   reverts.length = 0;
+  failRevert = false;
   files["MEMORY.md"] = "# Memory\n- Ada likes durian\n";
   journal = [{
     id: "e1", at: Date.now() - 60_000, botId: "scout", path: "MEMORY.md", actor: "bot", via: "task",
@@ -44,6 +46,7 @@ beforeEach(() => {
     const match = url.pathname.match(/\/memory\/journal\/([^/]+)\/revert$/);
     if (match && method === "POST") {
       reverts.push(match[1]!);
+      if (failRevert) return reply(409, { error: "memory changed since this change" });
       journal = [{
         id: "e2", at: Date.now(), botId: "scout", path: "MEMORY.md", actor: "person", via: "revert",
         kind: "edited", beforeHash: "b", afterHash: "a", diff: "", added: 0, removed: 1, canRevert: true,
@@ -82,21 +85,54 @@ afterEach(() => {
 
 const settle = () => act(async () => { for (let i = 0; i < 5; i += 1) await new Promise((resolve) => setTimeout(resolve, 0)); });
 
-it("shows capacity, journal newest first, Undo on revertible rows, and undoing refreshes notes", async () => {
+it("shows how full the main notes are, the newest changes with Undo on the ones that can be undone, and undoing refreshes the notes", async () => {
   await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
   await settle();
-  expect(host.querySelector("[data-memory-capacity]")?.textContent).toContain("2 of 200 lines");
+  expect(host.querySelector("[data-memory-capacity]")?.textContent).toBe("Main notes 1% full");
   const rows = [...host.querySelectorAll("[data-memory-journal-row]")];
   expect(rows.map((row) => row.getAttribute("data-memory-journal-row"))).toEqual(["e1", "e0"]);
   expect(rows[0]?.textContent).toContain("Scout added 1 line to MEMORY.md");
-  expect(rows[0]?.querySelector("[data-memory-journal-undo]")).toBeTruthy();
-  expect(rows[1]?.textContent).toContain("too old to revert");
+  expect(rows[1]?.textContent).toContain("You removed 1 line from MEMORY.md");
+  expect(rows[0]?.querySelector("[data-memory-journal-undo]")?.getAttribute("aria-label")).toBe("Undo: Scout added 1 line to MEMORY.md");
   expect(rows[1]?.querySelector("[data-memory-journal-undo]")).toBeNull();
+  expect(host.textContent).not.toContain("too old to revert");
   expect(host.textContent).toContain("Ada likes durian");
-  await act(async () => host.querySelector<HTMLButtonElement>("[data-memory-journal-undo='e1']")!.click());
+  const undo = host.querySelector<HTMLButtonElement>("[data-memory-journal-undo='e1']")!;
+  await act(async () => { undo.click(); undo.click(); });
   await settle();
   expect(reverts).toEqual(["e1"]);
   expect(host.textContent).not.toContain("Ada likes durian");
-  expect(host.querySelector("[data-memory-capacity]")?.textContent).toContain("1 of 200 lines");
   expect(host.querySelector("[data-memory-journal-row='e2']")?.textContent).toContain("undo");
+});
+
+it("leaves out the daily turn logs and shows nothing when no note has changed", async () => {
+  journal = [{
+    id: "log1", at: Date.now(), botId: "scout", path: "memory/log/2026-11-29.md", actor: "bot", via: "turn",
+    kind: "created", beforeHash: null, afterHash: "x", diff: "", added: 1, removed: 0, canRevert: true,
+  }];
+  await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
+  await settle();
+  expect(host.querySelector("[data-sheet-group='memory-journal']")).toBeNull();
+  expect(host.textContent).not.toContain("Recent changes");
+});
+
+it("says plainly that an undo failed and keeps the server's words out of the panel", async () => {
+  failRevert = true;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  await act(async () => root.render(createElement(MemoryPage, { bot, derived: {} as never })));
+  await settle();
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-memory-journal-undo='e1']")!.click());
+  await settle();
+  expect(host.querySelector("[role='alert']")?.textContent).toBe("Couldn't undo that change.");
+  expect(host.textContent).not.toContain("memory changed since");
+  expect(host.textContent).toContain("Ada likes durian");
+  expect(warn).toHaveBeenCalled();
+  warn.mockRestore();
+});
+
+it("offers no Undo to someone who can only view the bot", async () => {
+  await act(async () => root.render(createElement(MemoryPage, { bot: { ...bot, yourAccess: "view" } as Bot, derived: {} as never })));
+  await settle();
+  expect(host.querySelector("[data-memory-journal-row='e1']")).toBeTruthy();
+  expect(host.querySelector("[data-memory-journal-undo]")).toBeNull();
 });

@@ -1,65 +1,61 @@
 import { capacityStatus, journalSource, journalSummary, relativeTime, type MemoryCapacity, type MemoryJournalRow } from "@/lib/memory";
 import { t } from "@/lib/i18n";
+import { upperFirst } from "@/lib/lower-first";
 import { buttonCls, Card, NoteRow, rowCls } from "./rows";
-import type { useMemoryJournal } from "./use-memory-journal";
+import type { MemoryJournalState } from "./use-memory-journal";
 
-export function MemoryCapacityLine({ capacity }: { capacity: MemoryCapacity | null }) {
-  if (!capacity) return null;
-  const status = capacityStatus(capacity);
-  return (
-    <>
-      <NoteRow data-memory-capacity={status.level}>{status.sentence}</NoteRow>
-      {status.warning && <NoteRow tone="warn" data-memory-capacity-warn="">{status.warning}</NoteRow>}
-    </>
-  );
+/** How full MEMORY.md is, for a notes card's footnote; null when there is nothing in it yet. */
+export function memoryCapacityNote(capacity: MemoryCapacity | null) {
+  if (!capacity || capacity.lines === 0) return null;
+  const { level, lineShare, byteShare } = capacityStatus(capacity);
+  if (level === "over") return null;
+  const percent = Math.max(1, Math.round(Math.max(lineShare, byteShare) * 100));
+  const text = capacity.truncated ? t("botPanel.memory.capacityPartial", { percent }) : t("botPanel.memory.capacity", { percent });
+  return <span data-memory-capacity={level} className={level === "near" ? "text-warning" : undefined}>{text}</span>;
 }
 
-export function MemoryJournalCard({ botName, journal, onReverted }: {
+export function MemoryCapacityWarning({ capacity }: { capacity: MemoryCapacity | null }) {
+  if (!capacity || capacityStatus(capacity).level !== "over") return null;
+  return <NoteRow tone="warn" data-sheet-row="memory-over">{t("botPanel.memory.capacityOver")}</NoteRow>;
+}
+
+export function MemoryJournalCard({ botName, journal, editable, onReverted }: {
   botName: string;
-  journal: ReturnType<typeof useMemoryJournal>;
-  onReverted: (overviewIndex: MemoryCapacity) => void;
+  journal: MemoryJournalState;
+  editable: boolean;
+  onReverted: () => void;
 }) {
   const { entries, error, reverting, revert } = journal;
+  if (!entries?.length) return null;
   const undo = async (row: MemoryJournalRow) => {
-    const overview = await revert(row.id);
-    if (overview?.index) onReverted(overview.index);
+    if (await revert(row.id)) onReverted();
   };
 
   return (
-    <Card data-memory-journal="">
-      <div className="px-2 pt-2.5 pb-0.5 text-[12px] font-medium leading-4 text-ink-secondary">{t("botPanel.memory.journal")}</div>
-      {entries === null && !error ? (
-        <NoteRow>{t("botPanel.ui.commonChecking")}</NoteRow>
-      ) : entries !== null && entries.length === 0 ? (
-        <NoteRow>{t("botPanel.memory.journalEmpty")}</NoteRow>
-      ) : (
-        entries?.map((row) => {
-          const source = journalSource(row);
-          const detail = [relativeTime(row.at), source].filter(Boolean).join(" · ");
-          return (
-            <div key={row.id} data-memory-journal-row={row.id} className={rowCls}>
-              <div className="min-w-0 flex-1">
-                <div className="text-[13px] leading-[1.45] text-ink">{journalSummary(row, botName)}</div>
-                <div className="text-[12px] leading-4 text-ink-secondary">
-                  {detail}
-                  {!row.canRevert && row.revertUnavailableReason ? ` · ${row.revertUnavailableReason}` : ""}
-                </div>
-              </div>
-              {row.canRevert && (
-                <button
-                  type="button"
-                  data-memory-journal-undo={row.id}
-                  disabled={reverting !== null}
-                  onClick={() => void undo(row)}
-                  className={buttonCls}
-                >
-                  {t("common.undo")}
-                </button>
-              )}
+    <Card label={t("botPanel.memory.journal")} data-sheet-group="memory-journal">
+      {entries.map((row) => {
+        const detail = [relativeTime(row.at), journalSource(row)].filter(Boolean).join(" · ");
+        return (
+          <div key={row.id} data-memory-journal-row={row.id} className={rowCls}>
+            <div className="min-w-0 flex-1">
+              <div className="text-[13px] leading-[18px] tracking-[0.015em] text-ink">{upperFirst(journalSummary(row, botName))}</div>
+              <div className="text-[12px] leading-4 text-ink-secondary">{upperFirst(detail)}</div>
             </div>
-          );
-        })
-      )}
+            {editable && row.canRevert && (
+              <button
+                type="button"
+                data-memory-journal-undo={row.id}
+                aria-label={t("botPanel.memory.undoChange", { change: upperFirst(journalSummary(row, botName)) })}
+                disabled={reverting !== null}
+                onClick={() => void undo(row)}
+                className={buttonCls}
+              >
+                {t("common.undo")}
+              </button>
+            )}
+          </div>
+        );
+      })}
       {error && <NoteRow tone="warn">{error}</NoteRow>}
     </Card>
   );
