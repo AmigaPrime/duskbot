@@ -23,6 +23,13 @@ describe("ToolActivity", () => {
     expect(render(false)).toContain('data-state="failed"');
     expect(render(true)).toContain(">notes.md<");
   });
+  it("offers Stop this tool only while a live cancel handler is wired", () => {
+    const live = renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Bash", itemId: "call_1" }, live: true, onCancel: () => {} }));
+    expect(live).toContain('data-testid="tool-cancel"');
+    expect(live).toContain("Stop this tool");
+    const idle = renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Bash", itemId: "call_1" }, live: true }));
+    expect(idle).not.toContain('data-testid="tool-cancel"');
+  });
   it("translates the row in the active locale", () => {
     try {
       setLocale("es");

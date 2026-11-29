@@ -1,7 +1,7 @@
 import { useId, useRef, useState, type ComponentType } from "react";
 import {
   Bot, Brain, Camera, ChevronRight, FilePen, FileText, FileUp, Folder, Globe, Lightbulb, Link, ListChecks,
-  MousePointerClick, Search, SquareTerminal, Trash2, Wrench,
+  MousePointerClick, Search, Square, SquareTerminal, Trash2, Wrench,
 } from "../../icons";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -48,13 +48,14 @@ const statusKey = (view: CallView) => view.state === "running" ? "toolDetail.run
 
 /** One tool call on the row grid: icon, verb and what it worked on, line counts, duration, chevron. Opens to what went in
  * and came out. */
-export function ToolCallRow({ view, source, clipped, place, liveTail }: {
+export function ToolCallRow({ view, source, clipped, place, liveTail, onCancel }: {
   view: CallView;
   source?: MessageAttachmentContext;
   clipped?: boolean;
   place?: Place | null;
   /** A running command's newest output lines: the row opens to them until the person folds it. */
   liveTail?: readonly string[];
+  onCancel?: () => void;
 }) {
   const [picked, setPicked] = useState<boolean | null>(null);
   const open = picked ?? Boolean(liveTail?.length);
@@ -86,6 +87,11 @@ export function ToolCallRow({ view, source, clipped, place, liveTail }: {
         <span className="adv-duration">{formatDuration(view.ms) ?? ""}</span>
         <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
       </button>
+      {onCancel && view.state === "running" && (
+        <button type="button" className="adv-cancel" aria-label={t("toolDetail.stopTool")} title={t("toolDetail.stopTool")} data-testid="tool-cancel" onClick={onCancel}>
+          <Square size={9} aria-hidden="true" className="fill-current" />
+        </button>
+      )}
       <Collapse open={open} id={id}>
         <ToolCallBody view={view} full={full} liveTail={shownTail} frozen={picked === null && !liveTail?.length && Boolean(lastTail.current)} />
       </Collapse>

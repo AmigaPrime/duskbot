@@ -9,7 +9,24 @@
   min-width: 0;
   flex-direction: column;
 }
-.adv-call { min-width: 0; }
+.adv-call { position: relative; min-width: 0; }
+.adv-cancel {
+  position: absolute;
+  top: 14px;
+  inset-inline-end: 21px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--color-ink-tertiary);
+  cursor: pointer;
+  translate: 0 -50%;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.adv-cancel:hover { background: color-mix(in srgb, var(--color-ink) 7%, transparent); color: var(--color-ink); }
+.adv-cancel:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+@media (pointer: coarse) { .adv-cancel { top: 22px; width: 32px; height: 32px; } }
 
 .adv-turn-bar { display: flex; min-width: 0; align-items: center; gap: 4px; }
 .adv-turn-head,
