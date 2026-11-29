@@ -8068,7 +8068,7 @@
   "cloudMac.on": "An. Deine Cloud-Bots können auf diesem Mac Befehle ausführen, Dateien herunterladen und damit arbeiten.",
   "cloudMac.mode": "Wann fragen",
   "cloudMac.mode.auto": "Automatisch (fragt nur bei riskanten Aktionen)",
-  "cloudMac.mode.autoHint": "Normale Arbeit läuft einfach. Bei riskanten Dingen wie sudo, dem Löschen vieler Dateien, Systemeinstellungen, dem Lesen von Schlüsseln oder Force-Pushes wirst du vorher gefragt.",
+  "cloudMac.mode.autoHint": "Normale Arbeit läuft einfach. Bei riskanten Dingen wie sudo, dem Löschen vieler Dateien, Systemeinstellungen, dem Ändern von Schlüsseln oder Force-Pushes wirst du vorher gefragt.",
   "cloudMac.mode.ask": "Vor jeder Aktion fragen",
   "cloudMac.mode.askHint": "Jeder Befehl, jeder Download, jede Dateiänderung und jedes Öffnen wartet, bis du es erlaubst.",
   "cloudMac.mode.never": "Nie fragen",

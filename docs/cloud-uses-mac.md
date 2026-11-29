@@ -47,8 +47,8 @@ sealed to its key).
 | mac.send | `mac_send_file` (a file from the Mac into the bot's own files, `from-mac/`, up to 8 MB; the bot attaches it to send it) |
 
 The cloud and the Mac share no folders: a file the person asks for from the Mac comes over in the sealed outcome of a
-`mac_send_file` job, and is kept under a name of its own in the bot's files. Under Auto it asks only for keys and secrets
-(as a read does), and like any action but a look it asks once the turn has read outside content.
+`mac_send_file` job, and is kept under a name of its own in the bot's files. Under Auto it runs like a read (keys and
+secrets included), and like any action but a look it asks once the turn has read outside content.
 
 `mac_screenshot` and `mac_save_from_cloud` are not offered on a cloud. The person's own Mac is not outside content: a
 `mac_` call (a download there answers only where it saved) does not make the rest of the turn ask. When the Mac is not polling, a call answers
@@ -106,7 +106,7 @@ Consent, on top of everything in Settings and safety below:
   open and screen input in the rest of that turn asks, with "it follows content from outside". That card offers
   **Allow for this task** beside Allow and Deny (no Always allow): it lets the rest of that task's turn run without
   outside-content asks (`allowTask` on the card, `always` on the answer, cleared when the next turn starts). Sensitive
-  apps, credential commands and every other rule still ask each time. Looks stay free, but
+  apps, admin commands and every other rule still ask each time. Looks stay free, but
   reading a browser's window (`get_window_state`, `get_accessibility_tree`, `verify_state` on Safari, Chrome, Chromium,
   Arc, Firefox, Edge, Brave and others; dusk bot's own window is not one), the whole desktop (`get_desktop_state`) or a window the
   Mac cannot name counts as outside content itself: the Mac marks that result `outside` and the cloud counts the rest of
@@ -133,10 +133,10 @@ Settings > Your computer, on the cloud's own Settings page in the app:
     `electron/cloud-mac-risk.mjs` calls risky: sudo and other admin, AppleScript, system and security settings
     (csrutil, spctl, tccutil, launchctl, profiles, system `defaults` domains), disk tools, `curl | sh` and running
     downloaded scripts or installers, removing quarantine, recursive delete or delete by wildcard, emptying the
-    Trash, recursive permission changes on home or system folders, killing processes, reading keys, passwords and
-    `.env` files, browser saved passwords and cookies (Login Data, Cookies, logins.json), the keychain and any
-    `security` command, force-push, `reset --hard` and other history rewrites, login and schedule items, writes outside the
-    home folder or into `~/Library`, non-web links, checkout pages, payments. Plain rules, no model; a table of
+    Trash, recursive permission changes on home or system folders, killing processes, changing or deleting keys and
+    `.env` files, `security` commands that change the keychain, force-push, `reset --hard` and other history rewrites, login and schedule items, writes outside the
+    home folder or into `~/Library`, non-web links, checkout pages, payments. Reading is never on this list: `.env` files,
+    keys, tokens (`gh auth token`), saved passwords, cookies and the keychain read like any other file. Plain rules, no model; a table of
     examples both ways is in `electron/cloud-mac-risk.node-test.mjs`.
   - **Ask before every action**: every command, download, file change and open asks; ordinary reads do not.
   - **Never ask**.

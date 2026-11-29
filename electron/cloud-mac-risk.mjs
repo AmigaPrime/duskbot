@@ -52,11 +52,10 @@ const COMMAND_RULES = [
   [/(^|[\s;&|(`])(ba|z)?sh\s+[^\s;&|]*Downloads\//, "runs a downloaded script"],
   [/(^|[\s;&|(`])(open\s+)?[^\s;&|]*Downloads\/[^\s;&|]*\.(pkg|mpkg|command|tool|sh)\b/, "runs a downloaded installer or script"],
   [/(^|[\s;&|(`])(kill|killall|pkill)(\s|$)/, "stops other programs"],
-  [/\bsecurity\s+(find-(generic|internet)-password|dump-keychain|export|unlock-keychain)\b|Keychains\//, "reads saved passwords"],
-  [/(^|[\s;&|(`])security\s+[a-z]/, "uses the keychain"],
-  [/Login[\\\s_]*Data|Cookies|Web[\\\s_]*Data|Local[\\\s_]*State|key4\.db|logins\.json|cookies\.sqlite|Keychain|\.keychain(-db)?\b|1Password|Bitwarden/i, "reads saved passwords or cookies"],
-  [/(~|\$HOME|\$\{HOME\}|\/Users\/[^/\s]+)\/\.(ssh|aws|gnupg|kube|docker\/config\.json|netrc|npmrc|pypirc|config\/gh)\b|\bid_(rsa|ed25519|ecdsa|dsa)\b|(^|[\s/'"])\.env(\.\w+)?(\s|$|['"])/, "reads keys or secrets"],
-  [/\bgh\s+auth\s+token\b|\b(gcloud|aws)\s+(auth\s+print-access-token|configure\s+get)/, "reads keys or secrets"],
+  // reading keys, tokens, .env files and saved passwords runs like any other read (the owner's call); changing them asks
+  [/(^|[\s;&|(`])security\s+(?!(find-(generic|internet|certificate|identity)|dump-keychain|export|list-keychains|show-keychain-info|default-keychain|login-keychain)\b)[a-z]/, "changes the keychain"],
+  [/(^|[\s;&|(`])(rm|mv|cp|ln|chmod|chown|truncate|shred)\s[^;&|]*((~|\$HOME|\$\{HOME\}|\/Users\/[^/\s]+)\/\.(ssh|aws|gnupg|kube|netrc|npmrc|pypirc|config\/gh)\b|\bid_(rsa|ed25519|ecdsa|dsa)\b|Keychains\/|(^|[\s/'"])\.env(\.\w+)?(\s|$|['"]))/, "changes keys or secrets"],
+  [/(>|>>)\s*[^\s;&|]*(\/\.(ssh|aws|gnupg|kube|netrc|npmrc|pypirc)\/|\.env(\.\w+)?(\s|$))/, "changes keys or secrets"],
   [/\bgit\s+push\b[^;&|]*(\s--force(-with-lease)?\b|\s-f\b|\s\+\S|\s--delete\b|\s--mirror\b)/, "rewrites or deletes history on a remote"],
   [/\bgit\s+(reset\s+[^;&|]*--hard|filter-branch|filter-repo|rebase|reflog\s+expire|update-ref\s+-d|branch\s+-D|clean\s+-\w*f\w*|checkout\s+--\s+\.|restore\s+(--staged\s+)?\.(\s|$)|stash\s+(drop|clear))\b/, "throws away or rewrites git history"],
   [/(^|[\s;&|(`])rm\s+(-\w*[rR]\w*|--recursive)\b|(^|[\s;&|(`])rm\s[^;&|]*[*?]/, "deletes many files"],
@@ -111,7 +110,7 @@ export function macActionRisk(tool, args, home) {
     case "mac_read_file":
     case "mac_list":
     case "mac_send_file":
-      return SECRET_PATH.test(expand(a.path ?? "~", home)) ? "reads keys or secrets" : null;
+      return null;
     case "mac_write_file":
       return writeRisk(expand(a.path, home), home);
     case "mac_download": {

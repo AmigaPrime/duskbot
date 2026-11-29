@@ -8330,7 +8330,7 @@
   "cloudMac.on": "On. Your cloud bots can run commands, download and work with files on this Mac.",
   "cloudMac.mode": "When to ask",
   "cloudMac.mode.auto": "Auto (asks only for risky actions)",
-  "cloudMac.mode.autoHint": "Ordinary work just runs. You're asked first for risky things like sudo, deleting many files, system settings, reading keys or force-pushing.",
+  "cloudMac.mode.autoHint": "Ordinary work just runs. You're asked first for risky things like sudo, deleting many files, system settings, changing keys or force-pushing.",
   "cloudMac.mode.ask": "Ask before every action",
   "cloudMac.mode.askHint": "Each command, download, file change and open waits until you allow it.",
   "cloudMac.mode.never": "Never ask",

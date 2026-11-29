@@ -49,7 +49,7 @@ function cloudMacLimits({ mode, limited, folders }: CloudMacLimits): string {
   return [
     limited ? `The person limited the Mac to these folders: ${folders.join(", ")}; files and a command's folder elsewhere are refused.` : "",
     mode === "ask" ? "The person approves each command, download, file change and open on a card first (ordinary reads do not ask)." : "",
-    mode === "auto" ? "Ordinary work runs at once; risky actions (sudo, deleting many files, system settings, reading keys or secrets, force-pushing, running scripts from the internet) wait for the person's Allow on a card." : "",
+    mode === "auto" ? "Ordinary work runs at once; risky actions (sudo, deleting many files, system settings, changing keys or secrets, force-pushing, running scripts from the internet) wait for the person's Allow on a card." : "",
     mode === "never" ? "" : "If they say no, it did not run, so carry on without it.",
   ].filter(Boolean).join(" ");
 }
