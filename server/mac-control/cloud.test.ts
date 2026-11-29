@@ -16,6 +16,7 @@ import { json, readBody } from "../harness/http.ts";
 import type { RequestAuth } from "../request-auth.ts";
 import { keepFromMac } from "../host/devices.ts";
 import { createMacControl, type MacControl } from "./host.ts";
+import { MAC_ASK_UNANSWERED_TEXT } from "./instructions.ts";
 
 const link = generateKeyPairSync("ed25519");
 const linkPublic = link.publicKey.export({ type: "spki", format: "der" }).toString("base64");
@@ -68,6 +69,15 @@ async function pair(mode: "auto" | "ask" | "never", answer: (reason: string) => 
 
 // mac_exec runs a shell (zsh on a Mac, sh on a Linux runner); Windows has neither, and the feature is for a Mac
 describe.skipIf(process.platform === "win32")("cloud bots use this Mac", () => {
+  it("a card nobody answered comes back as an outcome the bot explains, not a failed step; a No is still a failure", async () => {
+    let answer: string | null = MAC_ASK_UNANSWERED_TEXT;
+    const { home, run } = await pair("auto", () => answer);
+    expect(await run("mac_exec", { command: "rm -rf site", cwd: "~" })).toEqual({ error: false, text: MAC_ASK_UNANSWERED_TEXT });
+    answer = "The person said no.";
+    expect(await run("mac_exec", { command: "rm -rf site", cwd: "~" })).toEqual({ error: true, text: "The person said no." });
+    expect(existsSync(join(home, "site"))).toBe(false);
+  });
+
   it("Auto: ordinary work just runs on the Mac, a risky command asks first, and No stops it", async () => {
     let allow = true;
     const { mac, home, asked, run } = await pair("auto", () => (allow ? null : "The person said no."));

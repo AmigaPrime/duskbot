@@ -26,9 +26,9 @@ describe("a cloud bot's card for the Mac", () => {
     expect(MAC_ASK_UNANSWERED_TEXT).toMatch(/^The person has not answered the card in this chat yet, so it did not run, and the card closed after 5 minutes\./);
   });
 
-  it("waits well inside the device call's own limit, so the bot hears back before the engine gives up", () => {
+  it("a command allowed at the last moment still gets its whole timeout inside the device call's limit", () => {
     expect(MAC_ASK_WAIT_MS).toBe(5 * 60_000);
-    expect(MAC_ASK_WAIT_MS + 150_000).toBeLessThan(DEVICE_PROXY_TIMEOUT_MS);
+    expect(MAC_ASK_WAIT_MS + (600 + 30) * 1000).toBeLessThan(DEVICE_PROXY_TIMEOUT_MS);
   });
 
   it("an answer before the wait ends is the person's", async () => {

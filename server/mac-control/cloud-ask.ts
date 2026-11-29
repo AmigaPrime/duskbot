@@ -26,9 +26,9 @@ export type MacAskAnswer = "allow" | "allow-task" | "deny" | "ended" | "unanswer
 
 export const MAC_DENIED_TEXT = "The person said no to this on their Mac. It did not run. Do not ask again in chat; carry on without it or ask what they would like instead.";
 export const MAC_ASK_ENDED_TEXT = "The request ended before the person answered. It did not run.";
-export const MAC_ASK_UNANSWERED_TEXT = "The person has not answered the card in this chat yet, so it did not run, and the card closed after 5 minutes. Tell them it needs their Allow and that you will ask again when they say so; carry on with what does not need it.";
-/** How long a card waits for the person: well inside every engine's limit on one device call (DEVICE_PROXY_TIMEOUT_MS,
- * and Codex's tool_timeout_sec for the device server), so the bot always hears that it is still unanswered. */
+export { MAC_ASK_UNANSWERED_TEXT } from "./instructions.ts";
+/** How long a card waits for the person. A command allowed at the last moment still gets its whole timeout: the device
+ * call's budget (MAC_CALL_BUDGET_MS) is this wait plus the longest Mac job, and every engine's limit sits above it. */
 export const MAC_ASK_WAIT_MS = 5 * 60_000;
 export const DEFAULT_MAC_FOLDER = "~";
 const KEY_MAX = 300;

@@ -22,7 +22,7 @@ import { argumentOutline, repairToolArguments } from "../tool-argument-repair.ts
 import { fitToolList } from "../mcp-tool-schema.ts";
 import { listsComputerTool } from "../computer-tool-list.ts";
 import { capToolList, shareToolBudget, toolLimitFromEnv } from "../tool-count-limit.ts";
-import { harnessMcpRequest, parseHarnessMcpKind } from "../harness-mcp-request.ts";
+import { harnessMcpRequest, parseHarnessMcpKind } from "../harness-mcp-request.ts"; import { DEVICE_TOOL_TIMEOUT_SECONDS } from "../harness-budget.ts";
 import { harnessMcpTokenEnv } from "../harness-mcp-token.ts";
 import { HOST_SHELL_SERVER } from "../host-shell-mcp.ts";
 import { SPAWNED_PROXIES } from "../proxy-paths.ts";
@@ -769,7 +769,9 @@ export async function mountChatTools(integrations: SendTurnInput["integrations"]
   const run = async (tool: RegisteredTool, args: Record<string, unknown>, callSignal: AbortSignal): Promise<ChatToolResult> => {
     if (stoppedServers.has(tool.server)) return { ok: false, text: serverStoppedEarlier(tool.server) };
     try {
-      const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), callTimeoutMs, true);
+      // a device call may wait on the person's card and then run a long Mac job: never cut it off before its own budget
+      const limit = tool.server === "device" ? Math.max(callTimeoutMs, DEVICE_TOOL_TIMEOUT_SECONDS * 1000) : callTimeoutMs;
+      const result = await tool.client.call("tools/call", { name: tool.name, arguments: args }, AbortSignal.any([signal, callSignal]), limit, true);
       if (signal.aborted || callSignal.aborted) throw aborted();
       if (!object(result) || !Array.isArray(result.content) || (result.isError !== undefined && typeof result.isError !== "boolean")) throw new Error("MCP tool returned an invalid result; execution outcome may be uncertain");
       observers.get(tool.server)?.returned({ name: tool.name, arguments: args }, result);

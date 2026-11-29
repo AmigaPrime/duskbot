@@ -2,7 +2,10 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { DEVICE_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUT_MS } from "./harness-budget.ts";
+import { DEVICE_PROXY_TIMEOUT_MS, HARNESS_PROXY_TIMEOUT_MS, MAC_CALL_BUDGET_MS, PHONE_SEND_BUDGET_MS } from "./harness-budget.ts";
+import { MAC_ASK_WAIT_MS } from "./mac-control/cloud-ask.ts";
+import { MAC_EXEC_MAX_SECONDS, macJobTimeoutMs } from "./mac-control/tools.ts";
+import { CLOUD_MAC_TOOL_NAMES } from "../shared/cloud-mac.ts";
 import { OUTBOUND_HOLD_MS } from "./outbound-hold.ts";
 import { PHONE_RECOVERY } from "./phones/instructions.ts";
 import { PHONE_RECONNECT_WAIT_MS, PHONE_SEND_TIMEOUT_MS } from "./phones/jobs.ts";
@@ -127,12 +130,16 @@ describe("harness MCP capability proxy", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("reports the device call's own timeout, not the default: the send hold, the send's phone job, the reconnect window and a margin", async () => {
-    expect(DEVICE_PROXY_TIMEOUT_MS).toBe(OUTBOUND_HOLD_MS + PHONE_SEND_TIMEOUT_MS + PHONE_RECONNECT_WAIT_MS + 30_000);
+  it("reports the device call's own timeout, not the default: the larger of a phone send's and a late-allowed Mac call's budget", async () => {
+    expect(PHONE_SEND_BUDGET_MS).toBe(OUTBOUND_HOLD_MS + PHONE_SEND_TIMEOUT_MS + PHONE_RECONNECT_WAIT_MS + 30_000);
+    // a card allowed at the last moment still gives the longest Mac job its whole timeout
+    const longest = Math.max(...CLOUD_MAC_TOOL_NAMES.map((name) => macJobTimeoutMs(name, name === "mac_exec" ? { timeoutSeconds: MAC_EXEC_MAX_SECONDS } : {})));
+    expect(MAC_CALL_BUDGET_MS).toBe(MAC_ASK_WAIT_MS + longest + 20_000);
+    expect(DEVICE_PROXY_TIMEOUT_MS).toBe(Math.max(PHONE_SEND_BUDGET_MS, MAC_CALL_BUDGET_MS));
     vi.stubGlobal("fetch", vi.fn(async () => { throw new DOMException("The operation was aborted due to timeout", "TimeoutError"); }));
     try {
       const answer = await harnessMcpRequest(frame("tools/call", { name: "phone_send", arguments: {} }), connection("device")) as { result: { content: Array<{ text: string }> } };
-      expect(answer.result.content[0]!.text).toContain("within 705 seconds");
+      expect(answer.result.content[0]!.text).toContain("within 950 seconds");
     } finally { vi.unstubAllGlobals(); }
   });
 
