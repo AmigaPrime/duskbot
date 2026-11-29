@@ -288,7 +288,7 @@ function SystemSheet({ chrome, open, onClose, title, label, children, full = fal
   // shell's safe areas and styles
   return createPortal(
     <div
-      className={cn("mobile-sheet-layer fixed inset-0 bg-(--m-sheet-page)", layerClassName ?? "z-40")}
+      className={cn("mobile-sheet-layer fixed inset-0 bg-(--m-sheet-page)", layerClassName ?? "z-40", !open && "pointer-events-none")}
       onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}
       onScrollCapture={(event) => { const area = event.target as HTMLElement; if (area.scrollHeight > area.clientHeight + 1) setScrolled(area.scrollTop > 2); }}
     >
@@ -474,8 +474,9 @@ function ModalSheet({ open, onClose, title, label, children, full = false, back,
 
   if (!mounted) return null;
   return (
-    <motion.div className={cn("mobile-sheet-layer fixed inset-0", layerClassName ?? "z-40")} data-sheet-open="" style={{ opacity: fade }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
-      {/* only a press that began on the scrim closes the sheet: the finger that opened it on press lifts over it */}
+    <motion.div className={cn("mobile-sheet-layer fixed inset-0", layerClassName ?? "z-40", !open && "pointer-events-none")} data-sheet-open="" style={{ opacity: fade }} onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+      {/* only a press that began on the scrim closes the sheet: the finger that opened it on press lifts over it; a closing
+          sheet lets taps through to the page at once */}
       <motion.div ref={scrimRef} aria-hidden className={cn("absolute inset-0", full ? "bg-[rgb(12_12_14/0.42)]" : "bg-[rgb(12_12_14/0.30)]")} style={{ opacity: scrim }}
         onPointerDown={() => { scrimPressed.current = true; }}
         onClick={() => { if (scrimPressed.current) onClose(); scrimPressed.current = false; }} />
