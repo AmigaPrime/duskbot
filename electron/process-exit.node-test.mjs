@@ -30,3 +30,11 @@ test("the stderr tail keeps the latest failure line, scrubbed", () => {
   pathy.push("Error: cannot open C:\\Users\\Ravi\\notes.txt for ravi@example.com");
   assert.equal(pathy.problem(), "Error: cannot open ~\\notes.txt for [email]");
 });
+
+test("a raw waitpid status off Windows reads as the exit code it carries", () => {
+  assert.equal(exitCodeText(256, "darwin"), "1");
+  assert.equal(exitCodeText(19968, "darwin"), "78");
+  assert.equal(exitCodeText(1, "darwin"), "1");
+  assert.equal(exitCodeText(15, "linux"), "15");
+  assert.equal(exitCodeText(-36861, "linux"), "-36861");
+});
