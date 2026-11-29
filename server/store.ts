@@ -16,6 +16,8 @@ import { peerAllowKey, type PeerAction } from "./peer-approval-key.ts";
 import { rebaseStoredFolders } from "./own-folders.ts";
 import { DATA_DIR, EVENTS_DIR, NATIVE_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import * as mdb from "./message-db.ts";
+import { pruneScreenFrames } from "./screen-frames.ts";
+import { truncateLeaf } from "./truncate-branch.ts";
 import { forgetBotMemoryJournal, journalFile, rotatedJournalFile } from "./memory-journal.ts";
 import { runCommand, type Command } from "./commands.ts";
 import { workspaceDir } from "./workspace.ts";
@@ -124,7 +126,7 @@ export type StoreChange =
   | { type: "sections" }
   | { type: "message"; threadId: string; message: Message }
   | { type: "message.patch"; threadId: string; message: Message }
-  | { type: "thread"; threadId: string; activeLeafId: string }
+  | { type: "thread"; threadId: string; activeLeafId: string | null }
   | { type: "thread.deleted"; threadId: string }
   | { type: "bot"; botId: string }
   | { type: "bot.deleted"; botId: string }
@@ -1199,7 +1201,7 @@ export class Store {
     t.messages.push(full);
     t.activeLeafId = full.id;
     if (full.kind === "screen") {
-      for (const pruned of this.pruneScreenFrames(t)) {
+      for (const pruned of pruneScreenFrames(t.messages)) {
         mdb.updateMessage(threadId, pruned);
         this.emit({ type: "message.patch", threadId, message: pruned });
       }
@@ -1220,7 +1222,7 @@ export class Store {
     t.messages.push(full);
     mdb.insertMessage(threadId, full);
     if (full.kind === "screen") {
-      for (const pruned of this.pruneScreenFrames(t)) {
+      for (const pruned of pruneScreenFrames(t.messages)) {
         mdb.updateMessage(threadId, pruned);
         this.emit({ type: "message.patch", threadId, message: pruned });
       }
@@ -1240,21 +1242,6 @@ export class Store {
     );
     if (!card?.card) return null;
     return this.patchMessage(threadId, card.id, { card: { ...card.card, dismissed: true } });
-  }
-
-  private pruneScreenFrames(t: { messages: Message[] }, keep = 4): Message[] {
-    const pruned: Message[] = [];
-    let seen = 0;
-    for (let i = t.messages.length - 1; i >= 0 && seen < t.messages.length; i--) {
-      const m = t.messages[i];
-      if (m.kind !== "screen" || !m.png) continue;
-      seen += 1;
-      if (seen > keep) {
-        m.png = undefined;
-        pruned.push(m);
-      }
-    }
-    return pruned;
   }
 
   branchMessage(threadId: string, sourceId: string, text: string, sendId?: string, sender?: Message["sender"], dataContext?: Message["dataContext"]): Message | null {
@@ -1300,6 +1287,20 @@ export class Store {
     mdb.setActiveLeaf(threadId, cur);
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
+  }
+
+  /** Drop this message and everything after it from the visible branch, without descending into siblings. */
+  truncateFrom(threadId: string, messageId: string): { activeLeafId: string | null } | null {
+    threadId = this.roomThreadOf(threadId);
+    const cut = truncateLeaf(this.activePath(threadId), messageId);
+    if (!cut) return null;
+    this.thread(threadId).activeLeafId = cut.activeLeafId;
+    mdb.setActiveLeaf(threadId, cut.activeLeafId);
+    this.emit({ type: "thread", threadId, activeLeafId: cut.activeLeafId });
+    const bot = this.botByThread(threadId);
+    const pin = bot ? this.taskByThread(bot.id, threadId)?.pinnedMessageId : undefined;
+    if (bot && pin && cut.removed.has(pin)) this.patchTask(bot.id, threadId, { pinnedMessageId: "" });
+    return { activeLeafId: cut.activeLeafId };
   }
 
   patchMessage(threadId: string, messageId: string, patch: Partial<Message>, command?: Command): Message | null {

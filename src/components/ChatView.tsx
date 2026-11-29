@@ -2,12 +2,11 @@ import { createContext, memo, startTransition, use, useCallback, useContext, use
 import { usePhoneLayout } from "@/lib/use-media-query";
 import { phoneApp } from "@/lib/store-app";
 import { ThreadLinkContext } from "@/components/ThreadLinkMenu";
-import { ChevronRight, Copy, Monitor, RefreshCw, Square, Webhook } from "../icons";
+import { ChevronRight, Monitor, RefreshCw, Square, Webhook } from "../icons";
 import { WorkingDots } from "@/components/WorkingIndicator";
-import { ACTION_ICON, ChatBusyContext, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction, type MessageMenuItem } from "@/components/MessageActions";
-import { copyMessage } from "@/lib/message-copy";
+import { ChatBusyContext, MESSAGE_ROW, MessageActions, messageActionClass, ReplyAction } from "@/components/MessageActions";
 import { ReactAction, ReactionChips } from "@/components/Reactions";
-import { useBotMessageMenu, userMessageMenu } from "@/components/message-menu";
+import { copyItem, useBotMessageMenu, userMessageMenu } from "@/components/message-menu";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { localSystemVoiceActive } from "@/lib/local-voice";
 import { computerStartLine, useScreensWhile } from "@/lib/computer-start";
@@ -330,11 +329,6 @@ export function FailedTurnRow({ tool, engine, onRetry, botId, threadId }: {
 
 export { MessageBoundary };
 
-/** A message keeps its Copy in its "…" menu, after the reaction and Reply buttons. */
-function copyItem(text: string): MessageMenuItem[] {
-  return text.trim() ? [{ key: "copy", icon: <Copy {...ACTION_ICON} />, label: t("chat.copyMessage"), onSelect: () => { void copyMessage(text); } }] : [];
-}
-
 const Bubble = memo(function Bubble({
   message,
   emerging = false,
@@ -382,6 +376,8 @@ const Bubble = memo(function Bubble({
   const speaking = speech.messageId === message.id && speech.status !== "idle";
   const rawText = peer ? peer.body : (message.text ?? "");
   const text = user ? rawText : botTextForDisplay(rawText);
+  const truncate = canReact && message.kind === "text" && !message.id.startsWith("optimistic-")
+    ? () => dispatch({ type: "truncateFrom", botId, threadId, messageId: message.id }) : undefined;
   const botMenu = useBotMessageMenu({
     text,
     botId,
@@ -391,6 +387,7 @@ const Bubble = memo(function Bubble({
     localVoice,
     canSpeak: message.kind === "text" && !peer,
     onRegenerate: !busy ? onRegenerate : undefined,
+    onTruncate: peer ? undefined : truncate,
     pin: remoteClient ? undefined : {
       pinned,
       onToggle: () => dispatch({ type: "updateTask", botId, threadId, patch: { pinnedMessageId: pinned ? "" : message.id } }),
@@ -491,6 +488,7 @@ const Bubble = memo(function Bubble({
               ...userMessageMenu({
                 onEdit: !speaker && message.kind === "text" && !webhookView && !hasAttachments && !message.id.startsWith("optimistic-")
                   ? () => onStartEdit(message.id) : undefined,
+                onTruncate: !speaker ? truncate : undefined,
                 pin: remoteClient ? undefined : { pinned, onToggle: togglePin },
               }),
             ]}

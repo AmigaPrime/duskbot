@@ -26,6 +26,7 @@ import { dropSentTurn, followSendReceipt, noteSentTurn } from "./sent-turn";
 import { applySendReceipt } from "./send-receipt";
 import { foldSnapshotOntoStreamed, patchedGroups, roomAnswers, snapshotPatch } from "./room-frames";
 import { savedStateAction, type SavedOwner, type SavedSnapshot } from "./saved-state";
+import { reduceSwitchBranch, reduceTruncateFrom } from "./branch-actions";
 import { firstLivePage, heldTranscript, keepBotNavigation, keepGroupNavigation, navigatedSince, openElsewhere, pendingSendFollows, visibleMessages } from "./snapshot-navigation";
 import { createTranscriptCache, indexedDbShelf, reconcileTranscript, type CachedTranscript } from "./transcript-cache";
 import { TranscriptShelfScope } from "./transcript-scope";
@@ -704,7 +705,8 @@ export type Action =
   | { type: "steerGroupQueued"; groupId: string; queueId: string; threadId?: string; onError?: () => void; onSettled?: () => void }
   | { type: "editMessage"; botId: string; messageId: string; text: string; threadId?: string; sendId?: string }
   | { type: "switchBranch"; botId: string; messageId: string; threadId?: string }
-  | { type: "threadActive"; threadId: string; activeLeafId: string }
+  | { type: "truncateFrom"; botId: string; messageId: string; threadId?: string }
+  | { type: "threadActive"; threadId: string; activeLeafId: string | null }
   | { type: "loadOlderMessages"; threadId: string }
   | { type: "olderMessages"; threadId: string; generation: number; messages: Message[]; hasMore: boolean }
   | { type: "answerCard"; botId: string; messageId: string; answer: string; threadId?: string; groupId?: string }
@@ -798,7 +800,7 @@ function reconcileModelVariantSessions(state: AppState): AppState {
 
 export function pinBotThreadAction(action: Action, bots: Bot[]): Action {
   if (!("botId" in action) || ("threadId" in action && action.threadId) ||
-      !["send", "interrupt", "editMessage", "switchBranch", "answerCard", "dismissCard", "cancelQueued", "steerQueued"].includes(action.type)) return action;
+      !["send", "interrupt", "editMessage", "switchBranch", "truncateFrom", "answerCard", "dismissCard", "cancelQueued", "steerQueued"].includes(action.type)) return action;
   const botId = action.botId;
   const threadId = bots.find((bot) => bot.id === botId)?.threadId;
   return { ...action, threadId } as Action;
@@ -1590,17 +1592,10 @@ export function reducer(state: AppState, action: Action): AppState {
         activeLeafId: action.activeLeafId,
       }));
     }
-    case "switchBranch": {
-      const bot = state.bots.find((b) => b.id === action.botId);
-      if (!bot) return state;
-      let cur = action.messageId;
-      for (;;) {
-        const children = bot.messages.filter((m) => m.parentId === cur);
-        if (!children.length) break;
-        cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
-      }
-      return updateBot(bumpTranscriptGeneration(state, bot.threadId), action.botId, (b) => ({ ...b, activeLeafId: cur }));
-    }
+    case "switchBranch":
+      return reduceSwitchBranch(state, action, bumpTranscriptGeneration);
+    case "truncateFrom":
+      return reduceTruncateFrom(state, action, bumpTranscriptGeneration);
     case "patchGroup":
       return {
         ...state,
@@ -2541,10 +2536,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           break;
         }
         case "switchBranch":
-          api(`/api/bots/${action.botId}/active-branch`, {
-            method: "POST",
-            body: JSON.stringify({ messageId: action.messageId, threadId: action.threadId }),
-          }).catch(showError);
+          api(`/api/bots/${action.botId}/active-branch`, { method: "POST", body: JSON.stringify({ messageId: action.messageId, threadId: action.threadId }) }).catch(showError);
+          break;
+        case "truncateFrom":
+          api(`/api/bots/${action.botId}/messages/${action.messageId}/truncate`, { method: "POST", body: JSON.stringify({ threadId: action.threadId }) }).catch(showError);
           break;
         case "decideRequest": {
           const respond = () =>
