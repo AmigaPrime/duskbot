@@ -141,6 +141,9 @@ Settings > Your computer, on the cloud's own Settings page in the app:
     examples both ways is in `electron/cloud-mac-risk.node-test.mjs`.
   - **Ask before every action**: every command, download, file change and open asks; ordinary reads do not.
   - **Never ask**.
+  - A card nobody answers closes after 5 minutes and the bot is told plainly that the person has not answered yet, so
+    it says it is waiting instead of hanging; that wait sits inside every engine's limit on one device call (Codex gets
+    `tool_timeout_sec` 715 for the device server, and device calls skip Node fetch's 300 s headers limit).
   - The card says why it asks. "Always allow" saves an exact plain command (no shell syntax) in its folder, a download
     site, a write folder, an exact open target or a read path, per bot.
 - **Only these folders**: off by default. When on, reads, lists, writes, downloads and a command's folder must resolve

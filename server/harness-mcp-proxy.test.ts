@@ -9,6 +9,14 @@ import { PHONE_RECONNECT_WAIT_MS, PHONE_SEND_TIMEOUT_MS } from "./phones/jobs.ts
 import { harnessMcpRequest } from "./harness-mcp-proxy.ts";
 import { TOOL_SCHEMA_PROFILE_ENV, toolSchemaProfile } from "./tool-schema-profile.ts";
 
+// a device call goes through undici's own fetch with an agent that has no 300 s headers limit; here it hands back to the
+// global fetch, so the stubs below still see it, and records the agent's options
+const agents = vi.hoisted(() => [] as unknown[]);
+vi.mock("undici", () => ({
+  Agent: class { constructor(options: unknown) { agents.push(options); } },
+  fetch: (url: unknown, init: { dispatcher?: unknown }) => { const { dispatcher: _dispatcher, ...rest } = init; return globalThis.fetch(url as string, rest as RequestInit); },
+}));
+
 let server: Server;
 let url = "";
 let status = 200;
@@ -126,6 +134,15 @@ describe("harness MCP capability proxy", () => {
       const answer = await harnessMcpRequest(frame("tools/call", { name: "phone_send", arguments: {} }), connection("device")) as { result: { content: Array<{ text: string }> } };
       expect(answer.result.content[0]!.text).toContain("within 705 seconds");
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it("sends a device call through an agent without Node fetch's 300 s headers limit, so a card waiting on the person is not cut off", async () => {
+    const answer = await harnessMcpRequest(frame("tools/call", { name: "mac_exec", arguments: { command: "true" } }), connection("device"));
+    expect(answer).toMatchObject({ result: expect.anything() });
+    expect(agents).toContainEqual({ headersTimeout: 0, bodyTimeout: 0 });
+    const before = agents.length;
+    await harnessMcpRequest(frame("tools/call"), connection("browser"));
+    expect(agents.length, "a browser call keeps the plain fetch").toBe(before);
   });
 
   it("fails closed with an MCP tool refusal, but tools/list uses an RPC error", async () => {

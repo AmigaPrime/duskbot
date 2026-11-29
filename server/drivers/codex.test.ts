@@ -1851,6 +1851,19 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(thread.params.config["shell_environment_policy.exclude"]).toContain("ELECTRON_RUN_AS_NODE");
   });
 
+  it("gives the device server room for a call that waits on the person's card, past Codex's 60 s default", async () => {
+    await create();
+    const dump = join(scratch, "device.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    const proxy = (kind: string) => ({ command: process.execPath, args: ["/tmp/harness-mcp-proxy.js", kind], env: { DUSK_HARNESS_URL: "http://127.0.0.1:8799" } });
+    await instance.adapter.sendTurn({ threadId: "t-device", text: "run it on my Mac", approvalMode: "auto",
+      integrations: { device: proxy("device"), email: proxy("email") } });
+    await recorder.until((event) => event.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.argv, "a card waits up to 5 min, then the job runs").toContain("mcp_servers.device.tool_timeout_sec=715");
+    expect(seen.argv).toContain("mcp_servers.email.tool_timeout_sec=140");
+  });
+
   it.each(["ask", "auto"] as const)("pre-allows peer-agent comms without exposing its token in %s mode", async (approvalMode) => {
     await create();
     const dump = join(scratch, "agents.json");
