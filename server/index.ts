@@ -798,7 +798,7 @@ bindSafetyFloor(() => cfg);
 const decider = createDecider({ config: () => cfg, dataDir: DATA_DIR }); const extractor = createExtractor({ config: () => cfg, timeZone: () => proactive.brief.timeZone() });
 const customDomainVerifier = createCustomDomainVerifier({ environmentId: ENVIRONMENT_ID });
 const emailSignIn = createEmailSignIn({
-  allow: signInAllowList,
+  allow: signInAllowList, version: serverVersion(),
 });
 let customDomainRevision = 0;
 function savedCustomDomain(): string | null {

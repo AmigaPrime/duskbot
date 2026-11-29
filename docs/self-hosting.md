@@ -636,6 +636,12 @@ decided only by your allow-list. Wrong codes count against the same lockout
 as pairing codes. Sessions from a sign-in show the email in
 `duskbot sessions` and can be revoked the same way.
 
+Your server needs outbound HTTPS to `dusk.bot` for this. The code is
+the same one the dusk bot apps use to sign in, so an address with no dusk bot
+account gets a plain account it never has to use; your server ends that
+account sign-in as soon as the code checks out. When the code cannot be sent,
+the page says so in one sentence and the server log has the cause.
+
 ### Inviting people
 
 **Settings → People** lists who may sign in, their role, when they were last
