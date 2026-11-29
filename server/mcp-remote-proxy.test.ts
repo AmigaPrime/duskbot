@@ -173,8 +173,7 @@ describe("scoped remote MCP subprocess", () => {
 
   it("stops waiting for a call the remote server never answers, with an error the model can act on", async () => {
     fixture = await remoteFixture("http");
-    const gated = gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] } })!;
-    start({ ...gated, env: { ...gated.env, DUSK_REMOTE_MCP_CALL_MS: "1500" } });
+    start(gateServer({ name: "notes", server: fixture.spec, budget: 0, threadId: "fixture", toolScope: { allow: ["mcp:notes:read"] }, sourceEnv: { DUSK_REMOTE_MCP_CALL_MS: "1500" } })!);
     await initialize();
     const cancelled = once(fixture.events, "cancelled");
     send({ id: 2, method: "tools/call", params: { name: "read", arguments: { hold: true } } });

@@ -7,7 +7,7 @@ import type { SendTurnInput } from "./contracts.ts";
 import { unbridgedServer } from "./drivers/agents-bridge.ts";
 import { GATE_APPS_ENV, REMOTE_MCP_APPS_ENV, type AppMount } from "./mcp-app-observer.ts";
 import { DEFAULT_RESULT_BUDGET, QUERY_TOOL_NAME } from "./mcp-trim.ts";
-import { REMOTE_MCP_CONFIG_ENV, remoteMcpSpec } from "./mcp-http.ts";
+import { REMOTE_MCP_CALL_MS_ENV, REMOTE_MCP_CONFIG_ENV, remoteMcpSpec } from "./mcp-http.ts";
 import { SPAWNED_PROXIES } from "./proxy-paths.ts";
 import { TOOL_SCHEMA_PROFILE_ENV, type ToolSchemaProfileId } from "./tool-schema-profile.ts";
 
@@ -93,6 +93,11 @@ function networkEnv(source: NodeJS.ProcessEnv | Record<string, string | undefine
   return env;
 }
 
+function callTimeoutEnv(source: NodeJS.ProcessEnv | Record<string, string | undefined>): Record<string, string> {
+  const value = source[REMOTE_MCP_CALL_MS_ENV];
+  return value ? { [REMOTE_MCP_CALL_MS_ENV]: value } : {};
+}
+
 export interface StdioServerOptions {
   nodeEnv?: Record<string, string>;
   execPath?: string;
@@ -131,6 +136,7 @@ export function mcpStdioServer(server: unknown, options: StdioServerOptions = {}
     env: {
       ...options.nodeEnv,
       ...networkEnv(options.sourceEnv ?? process.env, remote.url),
+      ...callTimeoutEnv(options.sourceEnv ?? process.env),
       ...(options.configEnvName ? { [options.configEnvName]: JSON.stringify(settings) } : settings),
     },
   };
