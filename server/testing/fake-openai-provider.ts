@@ -4,7 +4,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 
-export interface FakeProviderRequest { body: Record<string, any>; n: number; path: string }
+export interface FakeProviderRequest { body: Record<string, any>; n: number; path: string; headers: IncomingMessage["headers"] }
 export type FakeProviderReply =
   | { status: number; json: unknown; headers?: Record<string, string> }
   | { stream: string[]; delayMs?: number }
@@ -36,7 +36,7 @@ export async function startFakeOpenAIProvider(reply: (request: FakeProviderReque
         res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ data: [] }));
         return;
       }
-      const request = { body: raw ? JSON.parse(raw) : {}, n: requests.length + 1, path };
+      const request = { body: raw ? JSON.parse(raw) : {}, n: requests.length + 1, path, headers: req.headers };
       requests.push(request);
       const answer = reply(request);
       if ("destroy" in answer) { req.socket.destroy(); return; }

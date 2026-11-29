@@ -14,6 +14,8 @@ export type ChatCompletion = (request: {
   /** "required": the reply must call a tool; a model whose provider refused that once is sent none. */
   toolChoice?: "required";
   onDelta: (text: string, kind: "assistant_text" | "reasoning_text") => void;
+  /** The conversation's stable id, for a gateway that routes and caches by it. */
+  session?: string;
 }) => Promise<Completion>;
 
 /** Another chat-completions AI the bot may fall back to: it is sent the turn's own messages, the tool calls already run

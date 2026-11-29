@@ -21,6 +21,8 @@ process.env.DUSK_COMPANION_DIR = join(home, ".duskbot-companion");
 
 // OpenCode Zen's live model list is a network read; fakes never make one.
 process.env.DUSK_ZEN_LIVE_MODELS = "0";
+// Fake OpenCode copies report an old version; the pinned build is never downloaded for one.
+process.env.DUSK_OPENCODE_AUTO_INSTALL = "0";
 // cursor-agent 2026.06.04 probes the macOS login keychain (`cursor-keychain-probe`) on startup when SSH env vars are set,
 // popping a "Keychain Not Found" dialog under the throwaway HOME above.
 process.env.CURSOR_AGENT_CLI_ASSUME_SSH = "0";
