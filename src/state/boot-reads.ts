@@ -16,8 +16,11 @@ export function chatSnapshotPath(selected: string): string {
 const reads = new Map<string, { at: number; response: Promise<Response> }>();
 
 function startRead(path: string, init: RequestInit, fetchImpl: typeof fetch, now: number): void {
-  const response = fetchImpl(path, { ...init, signal: AbortSignal.timeout(BOOT_READ_MS) });
-  response.catch(() => {});
+  // a timer rather than AbortSignal.timeout, so it stops once the read settles (and a test's fake clock moves it)
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(new DOMException("The boot read timed out.", "TimeoutError")), BOOT_READ_MS);
+  const response = fetchImpl(path, { ...init, signal: stop.signal });
+  response.then(() => clearTimeout(timer), () => clearTimeout(timer));
   reads.set(path, { at: now, response });
 }
 

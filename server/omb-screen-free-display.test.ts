@@ -24,7 +24,8 @@ def serve(port):
 
 function run(body: string): string {
   const script = `${definitions}\n${SERVE}\n${body}`;
-  return execFileSync("python3", ["-I", "-c", script], { encoding: "utf8", timeout: 30_000 }).trim();
+  // on stdin: windows refuses a command line as long as the script
+  return execFileSync("python3", ["-I", "-"], { input: script, encoding: "utf8", timeout: 30_000 }).trim();
 }
 
 it("waits for a port that closes within its wait, then frees the display", () => {
