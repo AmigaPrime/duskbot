@@ -59,7 +59,7 @@ import {
   replyTargetTakesFocus,
   isImageFile, isLongPaste,
   optimisticImageAttachment,
-  attachedPaste, pasteAttachment,
+  attachedPaste, attachmentBackspaced, pasteAttachment,
   pastedTextFile,
   pendingFileAttachment,
   releaseAttachmentImagePreview,
@@ -1096,6 +1096,8 @@ export const Composer = memo(function Composer({
               onEditLast();
               return;
             }
+            const backspaced = attachmentBackspaced(e.nativeEvent, e.currentTarget, attachments);
+            if (backspaced) { e.preventDefault(); removeAttachment(backspaced.id); return; }
             const field = e.currentTarget, markdownKey = markdownKeyOf(e.nativeEvent, sendsMessage(e.nativeEvent, sendKey));
             const markdown = markdownKey && markdownKeyEdit(field.value, field.selectionStart, field.selectionEnd, markdownKey);
             if (markdown) { e.preventDefault(); applyTextEdit(field, markdown); setCaret(markdown.caret); return; }
