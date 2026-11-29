@@ -23,6 +23,8 @@ export interface GalleryScenario {
   openExchanges?: boolean;
   /** The turn is running: its live status and context frames are played in (advanced-fixtures.ts liveEvents). */
   live?: true;
+  /** The rows land one by one (?arriveMs=, default 900) with the bot busy until the last, the newest step still running. */
+  stream?: true;
 }
 
 let clock = 0;

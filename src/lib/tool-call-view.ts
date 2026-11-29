@@ -5,7 +5,7 @@ import { toolStepLabel } from "@/lib/tool-step-label";
 
 type Tool = NonNullable<Message["tool"]>;
 
-export type CallKind = "command" | "read" | "edit" | "write" | "delete" | "search" | "list" | "web" | "fetch" | "browser" | "screen" | "plan" | "agent" | "think" | "tool";
+export type CallKind = "command" | "read" | "edit" | "write" | "delete" | "search" | "list" | "web" | "fetch" | "browser" | "screen" | "plan" | "agent" | "think" | "memory" | "tool";
 export type CallState = "running" | "done" | "failed" | "unknown";
 export type BrowserAction = "navigate" | "click" | "type" | "press" | "screenshot" | "read" | "wait" | "tab" | "script" | "other";
 
@@ -56,6 +56,7 @@ const NAMES: Record<string, CallKind> = {
   todowrite: "plan", update_plan: "plan",
   task: "agent", agent: "agent", invoke_subagent: "agent", manage_subagents: "agent", browser_subagent: "agent",
   think: "think",
+  memory_update: "memory", memory_log: "memory", memory_search: "memory", memory_recall: "memory", remember: "memory", recall: "memory",
 };
 
 export function bareToolName(name: string): string {
@@ -141,6 +142,7 @@ const VERBS: Record<Exclude<CallKind, "browser" | "screen" | "tool">, [LocaleKey
   plan: ["advanced.verb.plan.running", "advanced.verb.plan.done", "advanced.verb.plan.failed"],
   agent: ["advanced.verb.agent.running", "advanced.verb.agent.done", "advanced.verb.agent.failed"],
   think: ["advanced.verb.think.running", "advanced.verb.think.done", "advanced.verb.think.failed"],
+  memory: ["advanced.verb.memory.running", "advanced.verb.memory.done", "advanced.verb.memory.failed"],
 };
 
 const BROWSER_VERBS: Record<BrowserAction, [LocaleKey, LocaleKey, LocaleKey]> = {
@@ -224,8 +226,9 @@ export function callView(tool: Tool, live = false): CallView {
     }
     case "plan":
     case "agent":
-    case "think": {
-      const what = field(fields, "description", "title", "task", "thought");
+    case "think":
+    case "memory": {
+      const what = field(fields, "description", "title", "task", "thought", "query", "fact", "note");
       return { ...base, verb: tense(VERBS[kind], state), target: what ? clip(what, 70) : undefined };
     }
     default: {

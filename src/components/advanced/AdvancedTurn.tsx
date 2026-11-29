@@ -1,16 +1,17 @@
 import { use, useEffect, useId, useMemo, useState } from "react";
-import { ChevronRight } from "../../icons";
+import { ChevronRight, CircleAlert, CircleCheck, FolderOpen, LoaderCircle } from "../../icons";
 import type { Message } from "@/state/store";
 import { useTurnLive } from "@/state/turn-status";
 import { useThreadContext } from "@/state/thread-context";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { advancedLayout, type AdvancedLayout } from "@/lib/advanced-layout";
 import { formatElapsed } from "@/lib/working-time";
 import { exploreParts, failedCount, formatDuration, formatTokens, groupCalls, stepCount, tallyCalls, type CallView, type StepGroup } from "@/lib/tool-call-view";
 import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
 import { ChatBusyContext } from "../MessageActions";
-import { ToolCallRow } from "./ToolCallRow";
+import { TraceDialog } from "../lazy-screens";
+import { Collapse } from "./Collapse";
+import { LineStats, ToolCallRow } from "./ToolCallRow";
 import "./advanced.css";
 
 /** Elapsed time that counts up once a second while `on`. */
@@ -24,26 +25,23 @@ function useElapsed(since: number, on: boolean): number {
   return Math.max(0, now - since);
 }
 
-const offsetOf = (at: number, since: number) => {
-  const seconds = Math.max(0, Math.round((at - since) / 1_000));
-  return `+${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-};
-
 /** A turn's tool calls behind one line: "Working for 42s" and what it is doing while it runs, "Worked for 2m 13s" and
  * what it came to once it ends. Open while it runs, folded once it ends unless the person opened it. */
-export function AdvancedTurn({ messages, label, startedAt, unended = false, threadId, forceOpen = false, layout = advancedLayout() }: {
+export function AdvancedTurn({ messages, label, startedAt, unended = false, threadId, forceOpen = false, trace }: {
   messages: Message[];
   label: string;
   startedAt: number;
   unended?: boolean;
   threadId: string;
   forceOpen?: boolean;
-  layout?: AdvancedLayout;
+  /** The finished turn's usage trace, opened from the line. */
+  trace?: { id: string; at: number };
 }) {
   const liveIds = use(LiveToolsContext);
   const busy = use(ChatBusyContext);
   const live = unended && busy;
   const [picked, setPicked] = useState<boolean | null>(forceOpen ? true : null);
+  const [tracing, setTracing] = useState(false);
   useEffect(() => { if (forceOpen) setPicked(true); }, [forceOpen]);
   const open = picked ?? live;
   const id = useId();
@@ -55,52 +53,49 @@ export function AdvancedTurn({ messages, label, startedAt, unended = false, thre
   const title = live ? t("advanced.workingFor", { elapsed: formatElapsed(elapsed) }) : label;
   const now = live ? status.label : undefined;
   const tail = status.status?.activity === "command" && "tail" in status.status ? status.status.tail : undefined;
+  const Mark = live ? LoaderCircle : tally.failed ? CircleAlert : CircleCheck;
   return (
-    <section className="adv-turn" data-layout={layout} data-live={live ? "" : undefined} data-advanced-turn="">
-      <button type="button" className="adv-turn-head" aria-expanded={open} aria-controls={id} onClick={() => setPicked(!open)}>
-        <span className={cn("adv-turn-title", live && "adv-shimmer")} data-text={title}>{title}</span>
-        {now && <span dir="auto" className="adv-turn-now">{now}</span>}
-        <span className="adv-meta">{stepCount(tally.steps)}</span>
-        {(tally.added || tally.removed) ? (
-          <span className="adv-stats" aria-label={t("advanced.lineStats", { added: tally.added, removed: tally.removed })}>
-            {tally.added ? <span className="adv-add">+{tally.added}</span> : null}
-            {tally.removed ? <span className="adv-del">−{tally.removed}</span> : null}
-          </span>
-        ) : null}
-        {tally.failed > 0 && <span className="adv-meta adv-failed-text">{failedCount(tally.failed)}</span>}
-        {live && context && (
-          <span className="adv-meta adv-context">{context.window
-            ? t("advanced.contextOf", { tokens: formatTokens(context.tokens), window: formatTokens(context.window) })
-            : t("advanced.context", { tokens: formatTokens(context.tokens) })}</span>
-        )}
-        <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
-      </button>
-      {layout === "ledger" && <StepStrip messages={messages} liveIds={liveIds} />}
-      <div id={id} hidden={!open} className="adv-steps">
-        {open && (layout === "ledger" ? groups.flatMap((group) => group.kind === "explore" ? group.items.map((item) => ({ kind: "call" as const, ...item })) : [group]) : groups).map((group) => (
-          <StepGroupRow key={group.kind === "explore" ? group.id : group.message.id} group={group} layout={layout} threadId={threadId} startedAt={startedAt}
+    <section className="adv-turn" data-live={live ? "" : undefined} data-advanced-turn="">
+      <div className="adv-turn-bar">
+        <button type="button" className="adv-turn-head" aria-expanded={open} aria-controls={id} onClick={() => setPicked(!open)}>
+          <Mark size={14} aria-hidden="true" className={cn("adv-icon", live && "adv-spin", !live && tally.failed > 0 && "adv-failed-text")} />
+          <span className={cn("adv-turn-title", live && "adv-shimmer")}>{title}</span>
+          {now && <span dir="auto" className="adv-turn-now">{now}</span>}
+          <span className="adv-meta">{stepCount(tally.steps)}</span>
+          {(tally.added || tally.removed) ? <LineStats added={tally.added} removed={tally.removed} /> : null}
+          {tally.failed > 0 && <span className="adv-meta adv-failed-text">{failedCount(tally.failed)}</span>}
+          {live && context && (
+            <span className="adv-meta">{context.window
+              ? t("advanced.contextOf", { tokens: formatTokens(context.tokens), window: formatTokens(context.window) })
+              : t("advanced.context", { tokens: formatTokens(context.tokens) })}</span>
+          )}
+          <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
+        </button>
+        {trace && !live && <button type="button" className="adv-trace" onClick={() => setTracing(true)} data-testid="view-trace">{t("advanced.viewTrace")}</button>}
+      </div>
+      <Collapse open={open} id={id} className="adv-steps">
+        {groups.map((group) => (
+          <StepGroupRow key={group.kind === "explore" ? group.id : group.message.id} group={group} threadId={threadId}
             liveTail={group.kind === "call" && group.view.kind === "command" && group.view.state === "running" ? tail : undefined} />
         ))}
-      </div>
+      </Collapse>
+      {tracing && trace && <TraceDialog id={trace.id} at={trace.at} onClose={() => setTracing(false)} />}
     </section>
   );
 }
 
-function StepGroupRow({ group, layout, threadId, startedAt, liveTail }: { group: StepGroup; layout: AdvancedLayout; threadId: string; startedAt: number; liveTail?: readonly string[] }) {
+function StepGroupRow({ group, threadId, liveTail }: { group: StepGroup; threadId: string; liveTail?: readonly string[] }) {
   if (group.kind === "note") return <p dir="auto" data-mid={group.message.id} className="adv-note">{group.message.text}</p>;
-  if (group.kind === "call") {
-    return (
-      <div data-mid={group.message.id} className="contents">
-        <ToolCallRow view={group.view} layout={layout} source={{ threadId, messageId: group.message.id }} clipped={group.message.tool?.clipped}
-          offset={offsetOf(group.message.at, startedAt)} liveTail={liveTail} />
-      </div>
-    );
-  }
-  return <ExploreGroup items={group.items} layout={layout} threadId={threadId} startedAt={startedAt} />;
+  if (group.kind === "explore") return <ExploreGroup items={group.items} threadId={threadId} />;
+  return (
+    <div data-mid={group.message.id} className="contents">
+      <ToolCallRow view={group.view} source={{ threadId, messageId: group.message.id }} clipped={group.message.tool?.clipped} liveTail={liveTail} />
+    </div>
+  );
 }
 
 /** A run of reads, searches and fetches as one line, "Explored 4 files, 2 searches", that opens to each call. */
-function ExploreGroup({ items, layout, threadId, startedAt }: { items: Array<{ message: Message; view: CallView }>; layout: AdvancedLayout; threadId: string; startedAt: number }) {
+function ExploreGroup({ items, threadId }: { items: Array<{ message: Message; view: CallView }>; threadId: string }) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const running = items.some((item) => item.view.state === "running");
@@ -108,34 +103,24 @@ function ExploreGroup({ items, layout, threadId, startedAt }: { items: Array<{ m
   const total = items.reduce((sum, item) => sum + (item.view.ms ?? 0), 0);
   const duration = items.some((item) => item.view.ms !== undefined) ? formatDuration(total) : undefined;
   return (
-    <div className="adv-call adv-explore" data-layout={layout} data-state={running ? "running" : "done"}>
+    <div className="adv-call adv-explore" data-state={running ? "running" : "done"}>
       <button type="button" className="adv-row" aria-expanded={open} aria-controls={id} onClick={() => setOpen((value) => !value)}>
-        {layout === "timeline" && <span className="adv-offset" aria-hidden="true">{offsetOf(items[0]!.message.at, startedAt)}</span>}
-        {layout === "timeline" && <span className="adv-node" data-state={running ? "running" : "done"} aria-hidden="true" />}
-        <span className={cn("adv-verb", running && "adv-shimmer")} data-text={verb}>{verb}</span>
-        <span className="adv-target">{exploreParts(items.map((item) => item.view))}</span>
-        <span className="adv-fill" />
-        {duration && <span className="adv-duration">{duration}</span>}
+        <FolderOpen size={14} aria-hidden="true" className="adv-icon" />
+        <span className="adv-main">
+          <span className={cn("adv-verb", running && "adv-shimmer")}>{verb}</span>
+          <span className="adv-target">{exploreParts(items.map((item) => item.view))}</span>
+        </span>
+        <span className="adv-stats" />
+        <span className="adv-duration">{duration ?? ""}</span>
         <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
       </button>
-      <div id={id} hidden={!open} className="adv-nested">
-        {open && items.map((item) => (
+      <Collapse open={open} id={id} className="adv-nested">
+        {items.map((item) => (
           <div key={item.message.id} data-mid={item.message.id} className="contents">
-            <ToolCallRow view={item.view} layout={layout} source={{ threadId, messageId: item.message.id }} clipped={item.message.tool?.clipped}
-              offset={offsetOf(item.message.at, startedAt)} />
+            <ToolCallRow view={item.view} source={{ threadId, messageId: item.message.id }} clipped={item.message.tool?.clipped} />
           </div>
         ))}
-      </div>
-    </div>
-  );
-}
-
-/** The ledger's run at a glance: one tick a call, in order, a failed one marked. */
-function StepStrip({ messages, liveIds }: { messages: Message[]; liveIds: ReadonlySet<string> }) {
-  const views = useMemo(() => groupCalls(messages, liveIds).flatMap((group) => group.kind === "explore" ? group.items.map((item) => item.view) : group.kind === "call" ? [group.view] : []), [messages, liveIds]);
-  return (
-    <div className="adv-strip" aria-hidden="true">
-      {views.map((view, index) => <span key={index} data-state={view.state} data-kind={view.kind} />)}
+      </Collapse>
     </div>
   );
 }

@@ -111,7 +111,6 @@ import { CallRecordRow } from "./CallRecordRow";
 import { AttachmentGallery, collectMessageFiles, replyAttachmentGroup, splitMessageAttachments } from "./AttachmentGallery";
 import { ScreenFrame } from "./ScreenFrame";
 import { noteMediaSizes } from "@/lib/image-cache";
-import { DigestChip } from "./DigestChip";
 import { WeeklyLimitLine } from "./usage/WeeklyLimitLine";
 import { ChatHeadRole, chiefOfStaffBadge } from "./BotRole";
 import { ChatHeadPill } from "./ChatHeadPill"; import { useStoreRef } from "@/state/store-ref";
@@ -130,7 +129,7 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { groupTranscript, isStatusActivity, statusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { ActivityRun } from "./ActivityRun";
-import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
+import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { traceRootId } from "../../shared/usage-trace"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
 import { BubbleEditor } from "./BubbleEditor";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { webhookMessageView } from "@/lib/webhook-message";
@@ -761,6 +760,16 @@ export function useFirstPaintRows(key: string, rows: Message[], hold: boolean, s
   return useMemo(() => (count >= rows.length ? rows : rows.slice(-count)), [count, rows]);
 }
 
+/** Each finished turn's usage trace, from its digest row, for advanced mode's turn line. */
+function turnTraces(messages: readonly Message[]): Map<string, { id: string; at: number }> {
+  const traces = new Map<string, { id: string; at: number }>();
+  for (const message of messages) {
+    const digest = message.digest;
+    if (digest?.turnId) traces.set(digest.turnId, { id: traceRootId(digest.threadId, digest.turnId), at: digest.at });
+  }
+  return traces;
+}
+
 const transcriptRows = (item: TranscriptItem): readonly Message[] => item.kind === "message" ? [item.message] : item.messages;
 const noneTransparent = () => false;
 const hiddenSteps = (item: TranscriptItem) => item.kind !== "message";
@@ -774,6 +783,7 @@ function hiddenChatRow(message: Message, botId: string, showToolCalls: boolean):
     case "compaction":
       return !showToolCalls && !compactionShown(message);
     case "digest":
+      return true;
     case "screen":
       return !showToolCalls;
     case "secret":
@@ -842,6 +852,7 @@ const MessagesList = memo(function MessagesList({
   const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle } = useChatRows(), busy = use(ChatBusyContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
   const items = useMemo(() => groupTranscript(messages, { advanced: showToolCalls }), [messages, locale, showToolCalls]);
+  const traces = useMemo(() => turnTraces(messages), [messages]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -898,7 +909,7 @@ const MessagesList = memo(function MessagesList({
               {dividerRow}
               {stamp}
               {item.kind === "turn"
-                ? <AdvancedTurn messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} />
+                ? <AdvancedTurn messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} trace={traces.get(item.turnId)} />
                 : <ActivityRun messages={item.messages} forceOpen={forceOpen}>{steps}</ActivityRun>}
             </div>
           );
@@ -942,8 +953,6 @@ const MessagesList = memo(function MessagesList({
               }
               return <ActivityChip message={m} place={place} />;
             }
-            case "digest":
-              return <DigestChip message={m} />;
             case "compaction":
               return showToolCalls ? <AdvancedCompaction message={m} /> : <CompactionNote message={m} />;
             case "screen":

@@ -85,18 +85,16 @@ function settledTurnFolds(messages: Message[], folded: (message: Message, turnId
   return { byAnchorId, hiddenIds };
 }
 
-/** Advanced mode folds every tool step of a turn, failed and running ones too, the bot's lines between its first and
- * last step, and a turn no reply has ended yet. */
+/** Advanced mode folds every tool step of a turn, failed and running ones too, the bot's lines from its first step on
+ * (so a line that lands mid-turn never moves when the next step comes), and a turn no reply has ended yet. */
 function advancedTurnFolds(messages: Message[]) {
-  const span = new Map<string, { first: number; last: number }>();
+  const span = new Map<string, { first: number }>();
   messages.forEach((message, index) => {
-    if (!message.turnId || !isToolStep(message)) return;
-    const known = span.get(message.turnId);
-    span.set(message.turnId, { first: known?.first ?? index, last: index });
+    if (message.turnId && isToolStep(message) && !span.has(message.turnId)) span.set(message.turnId, { first: index });
   });
   const inFold = (message: Message, index: number) => {
     const turn = message.turnId ? span.get(message.turnId) : undefined;
-    if (!turn || index < turn.first || index > turn.last) return false;
+    if (!turn || index < turn.first) return false;
     return isToolStep(message) || (message.role === "bot" && message.kind === "text" && !message.turnTerminal && !message.attachments?.length);
   };
   const folded = new Set(messages.filter(inFold).map((message) => message.id));

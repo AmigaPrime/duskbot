@@ -1,15 +1,15 @@
 import { useId, useState, type ComponentType } from "react";
 import {
-  Bot, Camera, ChevronRight, Circle, FilePen, FileText, FileUp, Folder, Globe, Lightbulb, Link, ListChecks,
-  MousePointerClick, Search, SquareTerminal, Trash2, Wrench, X,
+  Bot, Brain, Camera, ChevronRight, FilePen, FileText, FileUp, Folder, Globe, Lightbulb, Link, ListChecks,
+  MousePointerClick, Search, SquareTerminal, Trash2, Wrench,
 } from "../../icons";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { AdvancedLayout } from "@/lib/advanced-layout";
 import { formatDuration, type CallKind, type CallView } from "@/lib/tool-call-view";
 import { placeLabelKey, type Place } from "@/lib/place";
 import type { MessageAttachmentContext } from "../AttachmentPreview";
 import { PlaceIcon } from "../PlaceIcon";
+import { Collapse } from "./Collapse";
 import { ToolCallBody, useFullOutput } from "./ToolCallBody";
 import "./advanced.css";
 
@@ -17,56 +17,41 @@ type IconComponent = ComponentType<{ size?: number; className?: string; "aria-hi
 
 const KIND_ICON: Record<CallKind, IconComponent> = {
   command: SquareTerminal, read: FileText, edit: FilePen, write: FileUp, delete: Trash2, search: Search, list: Folder, web: Globe,
-  fetch: Link, browser: MousePointerClick, screen: Camera, plan: ListChecks, agent: Bot, think: Lightbulb, tool: Wrench,
+  fetch: Link, browser: MousePointerClick, screen: Camera, plan: ListChecks, agent: Bot, think: Lightbulb, memory: Brain, tool: Wrench,
 };
 
-export function KindIcon({ view, size = 14 }: { view: CallView; size?: number }) {
-  const Glyph = KIND_ICON[view.kind];
-  return <Glyph size={size} aria-hidden="true" className="adv-kind" />;
+export function KindIcon({ kind }: { kind: CallKind }) {
+  const Glyph = KIND_ICON[kind];
+  return <Glyph size={14} aria-hidden="true" className="adv-icon" />;
 }
 
-/** The status a row's words do not already say: running and failed are in the verb, a call with no result says so. */
-function StatusWord({ view }: { view: CallView }) {
-  if (view.state === "unknown") return <span className="adv-meta">{t("advanced.noResult")}</span>;
-  if (view.state === "running") return <span className="sr-only">{t("toolDetail.running")}</span>;
-  if (view.state === "failed") return <span className="adv-meta adv-failed-text">{t("advanced.failed")}</span>;
-  return null;
-}
-
-export function CallLine({ view, layout, offset, place }: { view: CallView; layout: AdvancedLayout; offset?: string; place?: Place | null }) {
-  const duration = formatDuration(view.ms);
+export function LineStats({ added, removed }: { added?: number; removed?: number }) {
+  if (!added && !removed) return <span className="adv-stats" />;
   return (
-    <>
-      {layout === "timeline" && <span className="adv-offset" aria-hidden="true">{offset ?? ""}</span>}
-      {layout === "timeline" && <span className="adv-node" data-state={view.state} aria-hidden="true" />}
-      {layout === "ledger" && (view.state === "failed" ? <X size={14} aria-hidden="true" className="adv-kind adv-failed-mark" /> : <KindIcon view={view} />)}
-      {place && <PlaceIcon place={place} size={13} className="shrink-0 opacity-70" role="img" aria-label={t(placeLabelKey(place))} data-testid="tool-place" />}
-      <span className={cn("adv-verb", view.state === "running" && "adv-shimmer")} data-text={view.verb}>{view.verb}</span>
-      {view.target && <span dir="auto" className={cn("adv-target", view.code && "adv-target-code")}>{view.target}</span>}
-      {(view.added || view.removed) ? (
-        <span className="adv-stats" aria-label={t("advanced.lineStats", { added: view.added ?? 0, removed: view.removed ?? 0 })}>
-          {view.added ? <span className="adv-add">+{view.added}</span> : null}
-          {view.removed ? <span className="adv-del">−{view.removed}</span> : null}
-        </span>
-      ) : null}
-      <StatusWord view={view} />
-      <span className="adv-fill" />
-      {layout === "ledger" && view.state === "running" && <Circle size={8} aria-hidden="true" className="adv-live-dot" />}
-      {duration && <span className="adv-duration">{duration}</span>}
-      <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
-    </>
+    <span className="adv-stats" aria-label={t("advanced.lineStats", { added: added ?? 0, removed: removed ?? 0 })}>
+      {added ? <span className="adv-add">+{added}</span> : null}
+      {removed ? <span className="adv-del">−{removed}</span> : null}
+    </span>
   );
 }
 
-/** One tool call: a single line (verb, what it worked on, line counts, duration) that opens to what went in and came out. */
-export function ToolCallRow({ view, layout, source, clipped, place, offset, liveTail }: {
+/** The status a row's words do not already say: running is in the verb, a failure and a call with no result say so. */
+function StatusWord({ view }: { view: CallView }) {
+  if (view.state === "unknown") return <span className="adv-meta">{t("advanced.noResult")}</span>;
+  if (view.state === "failed") return <span className="adv-meta adv-failed-text">{t("advanced.failed")}</span>;
+  if (view.state === "running") return <span className="sr-only">{t("toolDetail.running")}</span>;
+  return null;
+}
+
+const statusKey = (view: CallView) => view.state === "running" ? "toolDetail.running" : view.state === "failed" ? "toolDetail.failed" : view.state === "unknown" ? "toolDetail.unverified" : "toolDetail.completed";
+
+/** One tool call on the row grid: icon, verb and what it worked on, line counts, duration, chevron. Opens to what went in
+ * and came out. */
+export function ToolCallRow({ view, source, clipped, place, liveTail }: {
   view: CallView;
-  layout: AdvancedLayout;
   source?: MessageAttachmentContext;
   clipped?: boolean;
   place?: Place | null;
-  /** The timeline's "+0:04": when the call started, from the turn's start. */
-  offset?: string;
   /** A running command's newest output lines: the row opens to them until the person folds it. */
   liveTail?: readonly string[];
 }) {
@@ -75,18 +60,29 @@ export function ToolCallRow({ view, layout, source, clipped, place, offset, live
   const full = useFullOutput(open && clipped ? source : undefined, view.output);
   const id = useId();
   return (
-    <div className="adv-call" data-layout={layout} data-state={view.state} data-kind={view.kind} data-testid="tool-activity">
+    <div className="adv-call" data-state={view.state} data-kind={view.kind} data-testid="tool-activity">
       <button
         type="button"
         className="adv-row"
         aria-expanded={open}
         aria-controls={id}
-        aria-label={t("toolDetail.label", { name: [view.verb, view.target].filter(Boolean).join(" "), status: t(view.state === "running" ? "toolDetail.running" : view.state === "failed" ? "toolDetail.failed" : view.state === "unknown" ? "toolDetail.unverified" : "toolDetail.completed") })}
+        aria-label={t("toolDetail.label", { name: [view.verb, view.target].filter(Boolean).join(" "), status: t(statusKey(view)) })}
         onClick={() => setPicked(!open)}
       >
-        <CallLine view={view} layout={layout} offset={offset} place={place} />
+        <KindIcon kind={view.kind} />
+        <span className="adv-main">
+          {place && <PlaceIcon place={place} size={13} className="shrink-0 opacity-70" role="img" aria-label={t(placeLabelKey(place))} data-testid="tool-place" />}
+          <span className={cn("adv-verb", view.state === "running" && "adv-shimmer")}>{view.verb}</span>
+          {view.target && <span dir="auto" className={cn("adv-target", view.code && "adv-target-code")}>{view.target}</span>}
+          <StatusWord view={view} />
+        </span>
+        <LineStats added={view.added} removed={view.removed} />
+        <span className="adv-duration">{formatDuration(view.ms) ?? ""}</span>
+        <ChevronRight size={13} aria-hidden="true" className="adv-chevron rtl:-scale-x-100" />
       </button>
-      <div id={id} hidden={!open}>{open && <ToolCallBody view={view} full={full} liveTail={liveTail} />}</div>
+      <Collapse open={open} id={id}>
+        <ToolCallBody view={view} full={full} liveTail={liveTail} />
+      </Collapse>
     </div>
   );
 }

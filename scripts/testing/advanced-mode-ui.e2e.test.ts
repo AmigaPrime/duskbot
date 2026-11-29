@@ -1,9 +1,10 @@
 // Advanced mode in the real ChatView: the chat gallery's advanced scenarios with the setting off (normal chat, no tool
-// steps) and on, in each layout, desktop and phone, light and dark, folded and opened. Screenshots go to
-// DUSK_ADVANCED_DIR (default .dusk-scratch/verify-evidence/advanced-mode).
+// steps) and on, desktop and phone, light and dark, folded and opened, plus a frame recording of a turn playing in
+// (frames/ and frames.json, the screencast with its timestamps). Evidence goes to DUSK_ADVANCED_DIR (default
+// .dusk-scratch/verify-evidence/advanced-mode).
 //
 //   DUSK_UI_E2E=1 pnpm exec vitest run scripts/testing/advanced-mode-ui.e2e.test.ts
-//   DUSK_ADVANCED_LAYOUTS=lines DUSK_ADVANCED_SKINS=grok narrows the run.
+//   DUSK_ADVANCED_SKINS=grok narrows the run.
 import { spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -24,7 +25,6 @@ const VIEWPORTS = [
   { id: "phone", width: 390, height: 844, touch: true },
 ] as const;
 const SKINS = (process.env.DUSK_ADVANCED_SKINS ?? "grok,grok-dark").split(",");
-const LAYOUTS = (process.env.DUSK_ADVANCED_LAYOUTS ?? "lines,ledger,timeline").split(",");
 
 // opens every turn, the first explore group, each failed call, the first edit and the running call, so one picture shows each body
 const OPEN_DETAILS = `(async () => {
@@ -35,10 +35,11 @@ const OPEN_DETAILS = `(async () => {
   const edit = document.querySelector('.adv-call[data-kind="edit"] > .adv-row[aria-expanded="false"], .adv-call[data-kind="write"] > .adv-row[aria-expanded="false"]'); if (edit) { edit.click(); await pause(); }
   const summary = document.querySelector('.adv-compaction > .adv-row[aria-expanded="false"]'); if (summary) { summary.click(); await pause(); }
   const running = document.querySelector('.adv-call[data-state="running"] > .adv-row[aria-expanded="false"]'); if (running) { running.click(); await pause(); }
-  return document.querySelectorAll('.adv-body, .adv-nested:not([hidden])').length;
+  await new Promise((done) => setTimeout(done, 400));
+  return document.querySelectorAll('.adv-collapse[data-open]').length;
 })()`;
 
-(enabled ? it : it.skip)("draws tool calls only in advanced mode, in every layout, folded and opened", async () => {
+(enabled ? it : it.skip)("draws tool calls only in advanced mode, desktop and phone, light and dark, folded and opened, with its motion recorded", async () => {
   let fixture: VerificationServer | undefined;
   let preview: MountedPreview | undefined;
   let chrome: ChildProcess | undefined;
@@ -76,7 +77,7 @@ const OPEN_DETAILS = `(async () => {
     };
     await request("Page.enable");
     await request("Runtime.enable");
-    await request("Page.addScriptToEvaluateOnNewDocument", { source: `try { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); localStorage.setItem("dusk.advancedLayout", new URLSearchParams(location.search).get("layout") || "lines"); } catch {}` });
+    await request("Page.addScriptToEvaluateOnNewDocument", { source: `try { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); } catch {}` });
     const errors: string[] = [];
     let current = "";
     cdp.on((method, params) => {
@@ -93,9 +94,9 @@ const OPEN_DETAILS = `(async () => {
       const { data } = await request("Page.captureScreenshot", { format: "png" });
       writeFileSync(join(evidence, `${shot}.png`), Buffer.from(data, "base64"));
     };
-    const open = async (scenario: string, skin: string, layout: string, viewport: typeof VIEWPORTS[number]) => {
+    const open = async (scenario: string, skin: string, viewport: typeof VIEWPORTS[number], extra = "") => {
       await request("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 2, mobile: viewport.touch });
-      await request("Page.navigate", { url: `${preview!.previewUrl}?scenario=${scenario}&skin=${skin}&layout=${layout}` });
+      await request("Page.navigate", { url: `${preview!.previewUrl}?scenario=${scenario}&skin=${skin}${extra}` });
       await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-gallery-ready="${scenario}"] [data-simple-rows]'))`), { timeout: 120_000, interval: 300 }).toBe(true);
       await evaluate(`document.fonts.ready.then(() => new Promise((done) => setTimeout(done, 500)))`);
     };
@@ -106,24 +107,60 @@ const OPEN_DETAILS = `(async () => {
         await api("PATCH", "/api/config", { features: { advancedMode: false } });
         for (const scenario of ADVANCED_SCENARIOS) {
           current = `normal-${scenario.id}-${viewport.id}-${skin}`;
-          await open(scenario.id, skin, "lines", viewport);
+          await open(scenario.id, skin, viewport);
           expect(await evaluate(`document.querySelectorAll('[data-advanced-turn], [data-testid="tool-activity"]').length`)).toBe(0);
           await shoot(current, viewport);
         }
         const config = await api("PATCH", "/api/config", { features: { advancedMode: true } });
         expect(config.features).toMatchObject({ advancedMode: true, showToolCalls: true });
-        for (const layout of LAYOUTS) for (const scenario of ADVANCED_SCENARIOS) {
-          current = `${layout}-${scenario.id}-${viewport.id}-${skin}`;
-          await open(scenario.id, skin, layout, viewport);
+        for (const scenario of ADVANCED_SCENARIOS) {
+          current = `advanced-${scenario.id}-${viewport.id}-${skin}`;
+          await open(scenario.id, skin, viewport);
           await expect.poll(() => evaluate(`document.querySelectorAll('[data-advanced-turn]').length`), { timeout: 20_000 }).toBeGreaterThan(0);
-          if (scenario.live) expect(await evaluate(`document.querySelector('[data-advanced-turn][data-live] .adv-turn-head')?.getAttribute('aria-expanded')`)).toBe("true");
+          if (scenario.live && !scenario.stream) expect(await evaluate(`document.querySelector('[data-advanced-turn][data-live] .adv-turn-head')?.getAttribute('aria-expanded')`)).toBe("true");
           await shoot(`${current}-folded`, viewport);
           expect(await evaluate(OPEN_DETAILS)).toBeGreaterThan(0);
           await shoot(`${current}-open`, viewport);
           const overflow = await evaluate(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
           expect(overflow, `${current} runs out of the window sideways`).toBeLessThanOrEqual(0);
+          // every row puts its duration in the same column: one right edge for all of them
+          const edges = await evaluate(`[...new Set([...document.querySelectorAll('.adv-row .adv-duration')].filter((one) => one.getClientRects().length && one.closest('.adv-collapse:not([data-open])') === null && one.closest('.adv-nested') === null).map((one) => Math.round(one.getBoundingClientRect().right)))]`);
+          expect(edges.length, `${current} durations line up`).toBeLessThanOrEqual(1);
         }
       }
+    }
+
+    // the motion, as real frames: a turn playing in (each step lands running, then finishes; the turn folds at the
+    // reply), then a row and the turn opened and closed again
+    if (process.env.DUSK_ADVANCED_RECORD !== "0") {
+      if (VIEWPORTS[1].touch) await request("Emulation.setTouchEmulationEnabled", { enabled: false });
+      await api("PATCH", "/api/config", { features: { advancedMode: true } });
+      const frames = join(evidence, "frames");
+      mkdirSync(frames, { recursive: true });
+      const shots: Array<{ file: string; at: number }> = [];
+      let pending = Promise.resolve();
+      cdp.on((method, params) => {
+        if (method !== "Page.screencastFrame") return;
+        const file = `frame-${String(shots.length).padStart(4, "0")}.jpg`;
+        shots.push({ file, at: params.metadata.timestamp });
+        writeFileSync(join(frames, file), Buffer.from(params.data, "base64"));
+        pending = pending.then(() => request("Page.screencastFrameAck", { sessionId: params.sessionId })).catch(() => undefined);
+      });
+      await request("Emulation.setDeviceMetricsOverride", { width: 900, height: 760, deviceScaleFactor: 2, mobile: false });
+      await request("Page.startScreencast", { format: "jpeg", quality: 88, maxWidth: 1800, maxHeight: 1520, everyNthFrame: 1 });
+      await request("Page.navigate", { url: `${preview.previewUrl}?scenario=advanced-stream&skin=${SKINS[0]}&arriveMs=1100` });
+      await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-gallery-ready="advanced-stream"] [data-simple-rows]'))`), { timeout: 60_000, interval: 200 }).toBe(true);
+      await evaluate(`new Promise((done) => setTimeout(done, 1200))`);
+      await evaluate(`(async () => {
+        const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+        document.querySelector('.adv-turn-head').click(); await pause(900);
+        const failed = document.querySelector('.adv-call[data-state="failed"] > .adv-row'); failed.click(); await pause(1100);
+        failed.click(); await pause(700);
+        document.querySelector('.adv-turn-head').click(); await pause(900);
+      })()`);
+      await request("Page.stopScreencast");
+      writeFileSync(join(evidence, "frames.json"), JSON.stringify(shots));
+      expect(shots.length).toBeGreaterThan(30);
     }
     expect(errors).toEqual([]);
   } finally {

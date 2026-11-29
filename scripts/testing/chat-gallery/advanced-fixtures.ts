@@ -110,11 +110,19 @@ const LONG_STEPS: Array<[string, Record<string, unknown>, string, number]> = [
   ["Bash", { command: "pnpm build", description: "Build for production" }, "vite v6.1.0 building for production...\n✓ 412 modules transformed.\ndist/index.html  0.46 kB\ndist/assets/index-4f2a.js  182.10 kB │ gzip: 58.33 kB\n✓ built in 3.12s", 4_100],
 ];
 
+const MODULES = ["cart", "catalog", "search", "checkout", "account", "orders", "wishlist", "reviews", "shipping"];
+const SWEEP: Array<[string, Record<string, unknown>, string, number]> = MODULES.flatMap((name): Array<[string, Record<string, unknown>, string, number]> => [
+  ["Read", { file_path: `/Users/ada/code/shop/src/${name}.ts` }, READ_OUT, 90 + name.length * 7],
+  ["Edit", { file_path: `/Users/ada/code/shop/src/${name}.ts`, old_string: "export function load() {\n  return fetch(url).then((r) => r.json());\n}", new_string: "export async function load() {\n  const response = await fetch(url, { cache: \"force-cache\" });\n  return response.json();\n}" }, "updated", 40],
+]);
+
 function longRun(): Message[] {
   const clock = { at: Date.UTC(2026, 10, 14, 14, 0, 0) };
   const turn = nid("turn");
-  const rows: Message[] = [user(clock, "Clear the perf TODOs in the shop, then typecheck, test and build.")];
-  for (const [name, input, output, ms] of LONG_STEPS) rows.push(call(clock, turn, { name, ok: true, ms, input: json(input), output }));
+  const rows: Message[] = [user(clock, "Clear the perf TODOs in the shop, cache every loader, then typecheck, test and build.")];
+  for (const [name, input, output, ms] of [...LONG_STEPS.slice(0, 7), ...SWEEP, ...LONG_STEPS.slice(7)]) rows.push(call(clock, turn, { name, ok: true, ms, input: json(input), output }));
+  rows.push(call(clock, turn, { name: "mcp__agents__memory_update", ok: true, ms: 120, input: json({ fact: "Ada wants every loader cached with force-cache" }), output: "saved" }));
+  rows.push(call(clock, turn, { name: "Bash", ok: true, ms: 2_300, input: json({ command: "pnpm lint --fix && pnpm prettier --write src", description: "Run the linter with automatic fixes on every changed module and then format the whole source tree so the diff stays readable" }), output: "✓ 0 problems" }));
   rows.push(say(clock, "All four perf TODOs are done: the cart total is one reduce, search no longer copies its results, and typing in the search box is debounced. Typecheck, 128 tests and the build pass.", turn, true));
   return rows;
 }
@@ -134,6 +142,25 @@ function liveRun(): Message[] {
   return rows;
 }
 
+/** A whole turn played in as it happened, for watching the motion: each step lands running, finishes, and the turn
+ * folds once the reply comes. Stamped against the real clock. */
+function streamRun(): Message[] {
+  const clock = { at: Date.now() - 2_000 };
+  const turn = "turn-adv-live";
+  const step = (tool: Tool): Message => ({ ...call(clock, turn, tool), at: (clock.at += 300) });
+  return [
+    user(clock, "The elapsed label still says 90m 00s after an hour and a half. Can you fix it and run the tests?"),
+    say(clock, "On it. Looking at how the label is formatted first.", turn),
+    step({ name: "Grep", ok: true, ms: 310, input: json({ pattern: "formatElapsed", path: "src" }), output: GREP_OUT }),
+    step({ name: "Read", ok: true, ms: 120, input: json({ file_path: "/Users/ada/code/clock/src/lib/working-time.ts" }), output: READ_OUT }),
+    step({ name: "Bash", ok: false, ms: 4_230, input: json({ command: "pnpm vitest run src/lib/working-time.test.ts", description: "Run the elapsed time tests" }), output: TEST_FAIL }),
+    say(clock, "One test fails the way you saw. Adding an hours branch.", turn),
+    step({ name: "Edit", ok: true, ms: 60, input: json({ file_path: "/Users/ada/code/clock/src/lib/working-time.ts", old_string: BEFORE, new_string: AFTER }), output: "updated" }),
+    step({ name: "Bash", ok: true, ms: 3_870, input: json({ command: "pnpm vitest run src/lib/working-time.test.ts", description: "Run the elapsed time tests again" }), output: TEST_PASS }),
+    say(clock, "Fixed. Past an hour the label now reads 1h 30m and all 6 tests pass.", turn, true),
+  ];
+}
+
 export function liveEvents(threadId: string): RuntimeEvent[] {
   const base = { threadId, turnId: "turn-adv-live", at: Date.now(), driver: "claude" } as const;
   return [
@@ -143,11 +170,12 @@ export function liveEvents(threadId: string): RuntimeEvent[] {
   ] as unknown as RuntimeEvent[];
 }
 
-export interface AdvancedScenario { id: string; title: string; messages: () => Message[]; busy?: boolean; live?: true }
+export interface AdvancedScenario { id: string; title: string; messages: () => Message[]; busy?: boolean; live?: true; stream?: true }
 
 export const ADVANCED_SCENARIOS: AdvancedScenario[] = [
   { id: "advanced-code", title: "Advanced mode: a context summary, then search, read, a failed test, an edit and a passing rerun", messages: codeRun },
   { id: "advanced-browser", title: "Advanced mode: web search, a page and browser steps, one of them failed", messages: browserRun },
-  { id: "advanced-long", title: "Advanced mode: a long run of thirteen steps with edits and a new file", messages: longRun },
+  { id: "advanced-long", title: "Advanced mode: a long run of 33 steps with edits, a new file, a memory note and a long purpose", messages: longRun },
   { id: "advanced-live", title: "Advanced mode: a turn still running, its test suite live", messages: liveRun, busy: true, live: true },
+  { id: "advanced-stream", title: "Advanced mode: a turn played in step by step, each landing running, folding at the reply", messages: streamRun, live: true, stream: true },
 ];

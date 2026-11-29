@@ -42,16 +42,19 @@ function Gallery() {
   }, [churn, round]);
   const all = useMemo(() => base ? scenario.messages(base.id, base.threadId) : [], [base?.id, round]);
   // ?arrive=1: the chat opens on the first rows, then the rest land one by one while it follows, as a live turn's do
-  const live = params.has("arrive");
+  const live = params.has("arrive") || Boolean(scenario.stream);
   const [count, setCount] = useState(live ? 2 : Infinity);
   useEffect(() => {
     if (!live || !all.length || count >= all.length) return;
-    const timer = setTimeout(() => setCount((value) => value + 1), 350);
+    const timer = setTimeout(() => setCount((value) => value + 1), scenario.stream ? Number(params.get("arriveMs") ?? 900) : 350);
     return () => clearTimeout(timer);
   }, [live, all.length, count]);
-  const messages = useMemo(() => all.slice(0, count), [all, count]);
-  const bot = useMemo(() => base && { ...base, messages, hasMore: false, transcriptLoaded: true, busy: scenario.busy ?? false,
-    ...(scenario.busy ? busyTurn(base, messages.findLast((one) => one.role === "user")?.at ?? Date.now()) : {}) }, [base, messages]);
+  const streaming = Boolean(scenario.stream) && count < all.length;
+  const messages = useMemo(() => all.slice(0, count).map((one, index, shown) =>
+    streaming && index === shown.length - 1 && one.tool ? { ...one, tool: { name: one.tool.name, input: one.tool.input } } : one), [all, count, streaming]);
+  const busy = (scenario.busy ?? false) || streaming;
+  const bot = useMemo(() => base && { ...base, messages, hasMore: false, transcriptLoaded: true, busy,
+    ...(busy ? busyTurn(base, messages.findLast((one) => one.role === "user")?.at ?? Date.now()) : {}) }, [base, messages, busy]);
   useEffect(() => {
     if (!scenario.live || !base) return;
     for (const event of liveEvents(base.threadId)) { noteTurnEvent(event); noteContextEvent(event); }

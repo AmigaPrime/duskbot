@@ -10361,6 +10361,10 @@
   "advanced.verb.think.running": "Thinking",
   "advanced.verb.think.done": "Thought",
   "advanced.verb.think.failed": "Think",
+  "advanced.verb.memory.running": "Updating memory",
+  "advanced.verb.memory.done": "Updated memory",
+  "advanced.verb.memory.failed": "Update memory",
+  "advanced.viewTrace": "View trace",
   "advanced.verb.tool.running": "{tool}…",
   "advanced.failed": "Failed"
 }

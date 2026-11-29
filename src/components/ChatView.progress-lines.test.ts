@@ -80,7 +80,7 @@ describe("a finished turn in a conversation", () => {
     const { container, unmount } = mount(true);
     try {
       expect(rows(container)).toEqual(["ask", "ack", "answer"]);
-      const heads = [...transcript(container).querySelectorAll<HTMLButtonElement>("[data-advanced-turn] > button")];
+      const heads = [...transcript(container).querySelectorAll<HTMLButtonElement>("[data-advanced-turn] .adv-turn-head")];
       expect(heads.map((head) => head.textContent)).toEqual(["Worked for 29s3 steps"]);
       flushSync(() => heads[0]!.click());
       expect(rows(container)).toEqual(["ask", "ack", "helper", "fetch-2", "answer"]);
