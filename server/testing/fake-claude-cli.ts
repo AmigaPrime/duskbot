@@ -43,6 +43,7 @@
 //     (default 30000) as 2.1.306 does; hold "busy" | "idle" | "network" also keeps a stand-in child process that burns CPU,
 //     sleeps, or holds a loopback TCP connection, as the call's command would
 //   FAKE_CLAUDE_TOOL_CALLS_FILE  path of the same JSON, read again each turn (a warm process's turns differ); missing: none
+//   FAKE_CLAUDE_TOOL_RESULTS  JSON-lines file every scripted MCP call's full, uncut result is appended to
 //   FAKE_CLAUDE_TOOL_CALLS_BY_TURN  JSON array, one FAKE_CLAUDE_TOOL_CALLS list per reply of FAKE_CLAUDE_REPLIES (by its REPLY_STATE)
 //   FAKE_CLAUDE_SCRIPT  JSON array of steps each happy turn plays in order instead of its replies and tool calls:
 //     {"text": "..."} is an assistant message of its own, {"tool": {name, input?, ok?, output?}} a tool_use answered by its
@@ -761,7 +762,9 @@ const mcpToolCall = (serverName: string, name: string, input: Record<string, unk
     });
   let reply: { result?: { isError?: boolean; content?: unknown }; error?: { message?: string } } = {};
   try { reply = JSON.parse(ran.stdout.trim().split("\n")[0] ?? ""); } catch { reply = { error: { message: ran.stderr || "no answer" } }; }
-  return { ok: !reply.error && !reply.result?.isError, content: reply.result?.content ?? reply.error?.message ?? "" };
+  const result = { ok: !reply.error && !reply.result?.isError, content: reply.result?.content ?? reply.error?.message ?? "" };
+  if (process.env.FAKE_CLAUDE_TOOL_RESULTS) appendFileSync(process.env.FAKE_CLAUDE_TOOL_RESULTS, `${JSON.stringify({ server: serverName, name, input, ...result })}\n`);
+  return result;
 };
 
 /** COMPOSIO_MANAGE_CONNECTIONS through the launched connected-apps server, if

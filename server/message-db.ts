@@ -174,6 +174,11 @@ export function memoryStoreDb(): DatabaseSync {
   return db();
 }
 
+/** The open database for reads over whole conversations (past-chats.ts). */
+export function conversationsDb(): DatabaseSync {
+  return db();
+}
+
 /** One prepared statement per SQL text for the life of the open database. */
 function prepared(sql: string): StatementSync {
   const database = db();

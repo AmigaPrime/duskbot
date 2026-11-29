@@ -247,7 +247,7 @@ import { createOneOnOneGoals } from "./host/one-on-one-goals.ts";
 
 import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
-import { openCardRows, readMessageText, recallMessages, recentMessages, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, logNotification, recentNotificationLog, lastRowAt, threadsWithCardsSince, optionCardsForTools } from "./message-db.ts";
+import { openCardRows, readMessageText, recallMessages, recentMessages, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, logNotification, recentNotificationLog, lastRowAt, threadsWithCardsSince, optionCardsForTools } from "./message-db.ts"; import { createPastChats } from "./host/past-chats-host.ts";
 import { briefCrossingLabel, claimRecallCrossings, recallCrossingLabel } from "./recall-disclosure.ts";
 import { standingRulesNote } from "./standing-rules.ts"; import { correctedChatTitles, parseSince, parseUntil, recentWork, recentWorkPrompt, turnOutcomeLine } from "./recent-work.ts";
 import { createFailureNotices } from "./host/failure-notices.ts";
@@ -1151,7 +1151,7 @@ function aboutOwnerFor(botId: string, threadId: string): string {
 const heldKey = (botId: string, threadId: string) => `${botId}\n${threadId}`;
 /** Hermes Agent's pre-compression flush: the turns a summary is about to fold are queued for capture first, and the next
  * turn reads memory fresh, with whatever this conversation saved. */
-function beforeCompaction(botId: string, threadId: string): void { memoryUpkeep.flushThread(threadId); releaseHeldMemory(heldKey(botId, threadId)); } const { leftForNewChat, startNewChat } = createNewChat({ store: () => store, flushMemory: (threadId) => memoryUpkeep.flushThread(threadId), newSessionLine: (threadId) => serverLine(threadLanguage(threadId), "server.newChat.started"), appendLine: (threadId, name) => void store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true, newSession: true } }) }); const startFreshSession = createStartFreshSession({ store: () => store, isContextMessage, beforeCompaction, timeZone: () => personTimeZone(proactive.brief.timeZone()) });
+function beforeCompaction(botId: string, threadId: string): void { memoryUpkeep.flushThread(threadId); releaseHeldMemory(heldKey(botId, threadId)); } const { leftForNewChat, startNewChat } = createNewChat({ store: () => store, flushMemory: (threadId) => memoryUpkeep.flushThread(threadId), newSessionLine: (threadId) => serverLine(threadLanguage(threadId), "server.newChat.started"), appendLine: (threadId, name) => void store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name, ok: true, newSession: true } }) }); const startFreshSession = createStartFreshSession({ store: () => store, isContextMessage, beforeCompaction, timeZone: () => personTimeZone(proactive.brief.timeZone()) }); const pastChats = createPastChats({ store: { taskByThread: (botId, threadId) => store.taskByThread(botId, threadId), groupByThread: (threadId) => store.groupByThread(threadId), activePath: (threadId) => store.activePath(threadId) } });
 
 /** About me and the core notes this turn's system prompt carries, held for the conversation so its cached prefix holds. */
 function heldMemoryParts(bot: BotRecord, threadId: string, turnShape: Parameters<typeof memorySystemPrompt>[1] & object): { about: string; core: string } {
@@ -14804,16 +14804,15 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         const until = untilRaw ? parseUntil(untilRaw, now) : null;
         if (sinceRaw && since === null) return json(res, 400, { error: "since must be a date, or a span like 24h, 3d, today, yesterday" });
         if (untilRaw && until === null) return json(res, 400, { error: "until must be a date, or a span like 24h, 3d, today, yesterday" });
-        if (!q && since === null) return json(res, 400, { error: "q or since is required" });
         const range = since !== null || until !== null
           ? { ...(since !== null ? { since } : {}), ...(until !== null ? { until } : {}) }
           : undefined;
         const rawLimit = Number(url.searchParams.get("limit"));
-        const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), 25) : 12;
         const scope = url.searchParams.get("scope") ?? "all";
-        if (scope !== "all" && scope !== "conversations" && scope !== "memory") {
-          return json(res, 400, { error: "scope must be all, conversations, or memory" });
-        }
+        if (scope !== "all" && scope !== "conversations" && scope !== "memory" && scope !== "chats") return json(res, 400, { error: "scope must be all, conversations, memory, or chats" });
+        if (scope === "chats") { const listed = pastChats.list({ botId: from.id, fromThreadId, other: other ?? null, recall: () => recallThreads(from, internalCapability), q, ...(range ? { range } : {}), limit: rawLimit, disclose: (ids) => discloseRecall(from, fromThreadId, ids) }); return json(res, listed.status, listed.body); }
+        if (!q && since === null) return json(res, 400, { error: "q or since is required" });
+        const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), 25) : 12;
         const memoryHits = other || scope === "conversations" || !q || from.memoryEnabled === false ? [] : teamHost.memoryIds(from.id, fromThreadId).flatMap((id) => searchMemoryFiles(id, q, limit)).slice(0, limit);
         if (scope === "memory") return json(res, 200, { hits: [], memoryHits });
         if (other) return json(res, 200, { otherBot: other.bot.name, memoryHits: [], hits: (q ? recallMessages(q, other.threads, limit, range) : recentMessages(other.threads, range ?? {}, limit)).map((hit) => ({ ...hit, task: store.taskByThread(other.bot.id, hit.threadId)?.title, current: false, crossed: false })) });
@@ -14848,8 +14847,9 @@ const handleRequestInner = async (req: IncomingMessage, res: ServerResponse) => 
         }
         const threadId = String(url.searchParams.get("threadId") ?? "").trim();
         const messageId = String(url.searchParams.get("messageId") ?? "").trim();
-        if (!threadId || !messageId) return json(res, 400, { error: "threadId and messageId are required" });
+        if (!threadId) return json(res, 400, { error: "threadId is required" });
         const other = otherChats(from); if (other && "error" in other) return json(res, other.status, { error: other.error });
+        if (!messageId) { const page = pastChats.read({ botId: from.id, fromThreadId, threadId, other: other ?? null, recall: () => recallThreads(from, internalCapability), params: url.searchParams, disclose: (ids) => discloseRecall(from, fromThreadId, ids) }); return json(res, page.status, page.body); }
         const read = other && other.threads.includes(threadId) ? readMessageText(threadId, messageId) : null;
         if (other) return read ? json(res, 200, { ...read, otherBot: other.bot.name, crossed: false, text: read.text.length > SESSION_READ_MAX_CHARS ? `${read.text.slice(0, SESSION_READ_MAX_CHARS)}…` : read.text,
           task: store.taskByThread(other.bot.id, threadId)?.title }) : json(res, 404, { error: `no such message in ${other.bot.name}'s chats` });

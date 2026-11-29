@@ -12081,7 +12081,19 @@ describe("bot memory API", () => {
         text: "The site audit found three broken links on the pricing page",
       });
       expect((await read(other.threadId, theirs.hits[0]!.messageId)).status).toBe(404);
-      expect((await read(firstThreadId, "")).status).toBe(400);
+      // no message id: the conversation read in order, and only the bot's own
+      const page = await read(firstThreadId, "");
+      expect(page.status).toBe(200);
+      const body = await page.json() as { lines: Array<{ text: string }>; total: number; first: number };
+      expect(body.first).toBe(1);
+      expect(body.lines.map((line) => line.text)).toContain("The site audit found three broken links on the pricing page");
+      expect((await read(other.threadId, "")).status).toBe(404);
+      expect((await read("", "")).status).toBe(400);
+      const chats = await (await fetch(
+        `${BASE}/api/internal/session-search?fromBotId=${encodeURIComponent(bot.id)}&fromThreadId=${encodeURIComponent(laterThreadId)}&scope=chats&q=audit`,
+        { headers: { authorization: `Bearer ${await mintTestCapability(BASE, bot.id, laterThreadId)}` } },
+      )).json() as { chats: Array<{ threadId: string }> };
+      expect(chats.chats.map((chat) => chat.threadId)).toEqual([firstThreadId]);
 
       expect((await search("audit", other.threadId)).status).toBe(403);
       expect((await search("")).status).toBe(400);
