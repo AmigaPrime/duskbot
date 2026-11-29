@@ -373,7 +373,7 @@ describe("calling a bot wherever it runs", () => {
     press(callButton());
     expect(text()).not.toContain("Call unavailable");
     expect(currentCall()).toBe("ada");
-    await vi.waitFor(() => expect(invoked).toContainEqual({ channel: "speech:start", args: [{ endpointMs: 850 }] }));
+    await vi.waitFor(() => expect(invoked).toContainEqual({ channel: "speech:start", args: [{ endpointMs: 1_200 }] }));
     flushSync(() => server.say({ text: "what is on today", partial: false }));
     expect(sent()).toEqual([expect.objectContaining({ botId: "ada", threadId: "thread-ada", text: "what is on today" })]);
     expect(requests.filter((request) => request.method !== "GET")).toEqual([]);
@@ -396,7 +396,7 @@ describe("calling a bot wherever it runs", () => {
     press(callButton());
     expect(text()).not.toContain("Call unavailable");
     expect(currentCall()).toBe("ada");
-    await vi.waitFor(() => expect(speechStart).toHaveBeenCalledWith({ endpointMs: 850 }));
+    await vi.waitFor(() => expect(speechStart).toHaveBeenCalledWith({ endpointMs: 1_200 }));
     flushSync(() => heard?.({ text: "remind me at five", partial: false }));
     expect(sent()).toEqual([expect.objectContaining({ botId: "ada", threadId: "thread-ada", text: "remind me at five" })]);
   });
