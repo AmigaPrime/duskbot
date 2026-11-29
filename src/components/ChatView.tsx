@@ -1493,7 +1493,7 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
         {/* grok says what went wrong, or a passing note, in one quiet line just above the message box; at the top it ran
             into the transcript's first time stamp */}
         <div className="pointer-events-auto"><ChatNotice notice={state.notice} /></div>
-        <div className="pointer-events-auto"><ChatErrorBanner message={state.error} onDismiss={() => dispatch({ type: "error", message: null })} /><CompactBusyCard bot={bot} /></div>
+        <div className="pointer-events-auto"><ChatErrorBanner message={state.error} botId={bot.id} onDismiss={() => dispatch({ type: "error", message: null })} /><CompactBusyCard bot={bot} /></div>
         <div className="pointer-events-auto">{canWrite !== false && !trailing?.failures.length && !trailing?.notices.length && <ComposerSignInNotice bot={bot} />}</div>
         <div className="pointer-events-auto">{!trailing?.failures.length && <ScreenAccessNotice bot={bot} />}</div>
       </ComposerNoticeSlot>
