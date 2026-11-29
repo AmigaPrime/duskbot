@@ -6,27 +6,24 @@ import { setLocale } from "@/lib/i18n";
 const { ToolActivity } = await import("./ToolActivity");
 
 describe("ToolActivity", () => {
-  it("starts collapsed with an accessible status and escaped input/output", () => {
-    const html = renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Bash", ok: true, input: "echo hi", output: "<script>unsafe()</script>" } }));
-    expect(html).toContain("<details");
-    expect(html).not.toContain(" open=");
-    expect(html).toContain("Run a command · Completed · tool details");
-    expect(html).toContain('role="button"');
+  it("starts folded as one line with an accessible status, its body left out until opened", () => {
+    const html = renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Bash", ok: true, input: JSON.stringify({ command: "echo hi", description: "Say hi" }), output: "<script>unsafe()</script>", ms: 1_240 } }));
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain("echo hi");
-    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain("Ran say hi · Completed · tool details");
+    expect(html).toContain("1.2s");
+    expect(html).not.toContain("unsafe()");
     expect(html).not.toContain("<script>");
   });
-  it("distinguishes pending, failed and unrecorded output", () => {
-    const render = (ok?: boolean, live = false) => renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Read", ok }, live }));
-    expect(render(undefined, true)).toContain("Waiting for the tool to finish");
+  it("says running and failed in the verb, and an unrecorded call has no result", () => {
+    const render = (ok?: boolean, live = false) => renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Read", ok, input: JSON.stringify({ file_path: "/a/b/notes.md" }) }, live }));
+    expect(render(undefined, true)).toContain("Reading");
+    expect(render(undefined, true)).toContain("adv-shimmer");
     expect(render()).toContain("No result");
-    expect(render()).not.toContain("Waiting for the tool to finish");
     expect(render(false)).toContain("Failed");
-    expect(render(false)).toContain("No output was recorded");
-    expect(render(true)).toContain("No output was recorded");
+    expect(render(false)).toContain('data-state="failed"');
+    expect(render(true)).toContain(">notes.md<");
   });
-  it("translates unverified status in active locale", () => {
+  it("translates the row in the active locale", () => {
     try {
       setLocale("es");
       const html = renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Read" } }));

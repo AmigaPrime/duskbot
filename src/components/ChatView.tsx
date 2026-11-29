@@ -130,7 +130,7 @@ import { COMPACT_BUBBLE } from "@/lib/compact-chip";
 import { groupTranscript, isStatusActivity, statusActivity, type TranscriptItem } from "@/lib/activity-runs";
 import { StatusActivityRow } from "@/components/StatusActivityRow";
 import { ActivityRun } from "./ActivityRun";
-import { TurnNarrationRun } from "./TurnNarrationRun";
+import { AdvancedTurn } from "./advanced/AdvancedTurn"; import { AdvancedCompaction } from "./advanced/AdvancedCompaction";
 import { BubbleEditor } from "./BubbleEditor";
 import { ReplyBlocks } from "./ReplyBlocks";
 import { webhookMessageView } from "@/lib/webhook-message";
@@ -782,7 +782,7 @@ function hiddenChatRow(message: Message, botId: string, showToolCalls: boolean):
     case "activity":
       return Boolean(message.peerResume) || (!message.dataResult && !isStatusActivity(message) && quietRow(message, showToolCalls));
     case "compaction":
-      return !compactionShown(message);
+      return !showToolCalls && !compactionShown(message);
     case "digest":
     case "screen":
       return !showToolCalls;
@@ -851,7 +851,7 @@ const MessagesList = memo(function MessagesList({
 }) {
   const { botId, threadId, botName, botColor, bots, hasMore, focus, showToolCalls, locale, bubbleStyle } = useChatRows(), busy = use(ChatBusyContext);
   // A finished turn keeps the bot's progress lines and folds only its tool steps under "Worked for", in both modes.
-  const items = useMemo(() => groupTranscript(messages), [messages, locale]);
+  const items = useMemo(() => groupTranscript(messages, { advanced: showToolCalls }), [messages, locale, showToolCalls]);
   const newestMessageId = messages.at(-1)?.id;
   let newestUserMessageId: string | undefined;
   for (let i = messages.length - 1; i >= 0 && !newestUserMessageId; i--) {
@@ -908,7 +908,7 @@ const MessagesList = memo(function MessagesList({
               {dividerRow}
               {stamp}
               {item.kind === "turn"
-                ? <TurnNarrationRun label={item.label} title={t("chat.run.showSteps")} forceOpen={forceOpen}>{steps}</TurnNarrationRun>
+                ? <AdvancedTurn messages={item.messages} label={item.label} startedAt={item.startedAt} unended={item.unended} threadId={threadId} forceOpen={forceOpen} />
                 : <ActivityRun messages={item.messages} forceOpen={forceOpen}>{steps}</ActivityRun>}
             </div>
           );
@@ -955,7 +955,7 @@ const MessagesList = memo(function MessagesList({
             case "digest":
               return <DigestChip message={m} />;
             case "compaction":
-              return <CompactionNote message={m} />;
+              return showToolCalls ? <AdvancedCompaction message={m} /> : <CompactionNote message={m} />;
             case "screen":
               return <ScreenFrame threadId={threadId} message={m} />;
             default: {
@@ -1464,8 +1464,8 @@ export function ChatView({ bot: profile }: { bot: Bot }) {
             label={networkWait ? t("mobile.chat.waitingForConnection") : compacting ? t("chat.compacting") : teammatesWorking ? t("chat.teammatesWorking") : importing && !turnBusy ? importing : undefined}
             visible={presenceVisible}
             {...now}
-            // grok shows no steps in the chat: the list under the line only with tool calls shown
-            card={showToolCalls ? now.card : undefined}
+            // advanced mode lists the running turn's steps in the chat itself, so the line unfolds nothing
+            card={undefined}
             phrases={networkWait || compacting || teammatesWorking || (importing && !turnBusy) ? undefined : writing ? typingPhrases : turnLabel ? [turnLabel] : now.phrases}
             phase={writing ? TYPING_PHASE : turnLabel ? `label:${turnLabel}` : now.phase}
             seed={presenceSeed}

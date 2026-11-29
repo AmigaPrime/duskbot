@@ -111,7 +111,7 @@ describe("Settings, drawn as Grok Bot's", () => {
     expect(html).toContain("Play sound for notifications");
     expect(html).toContain('aria-label="Notification sound"');
     expect(html).toContain("Chime B");
-    expect(html).not.toContain("Advanced mode");
+    expect(html).toContain('aria-label="Advanced mode"');
   });
 
   it("hides the ping picker while notification sounds are off", () => {

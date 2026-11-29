@@ -27,6 +27,7 @@ import { cacheUntilConfigChanges,
   threadEventLogMaxBytes,
   threadEventLogRetentionDays,
   showToolCallsEnabled,
+  advancedModeEnabled,
   saveConfig,
   skillAuthoringEnabled,
   builtInBrowserEnabled,
@@ -652,6 +653,15 @@ describe("configuration boundaries", () => {
       features: { showToolCalls: true },
     });
     expect(showToolCallsEnabled({ features: { showToolCalls: true } })).toBe(false);
+  });
+
+  it("shows tool steps only in advanced mode, which is off until switched on", () => {
+    expect(advancedModeEnabled({})).toBe(false);
+    expect(parseConfigPatch({ features: { advancedMode: true } })).toEqual({ features: { advancedMode: true } });
+    expect(() => parseConfigPatch({ features: { advancedMode: "yes" } })).toThrow("features.advancedMode");
+    expect(advancedModeEnabled({ features: { advancedMode: true } })).toBe(true);
+    expect(showToolCallsEnabled({ features: { advancedMode: true } })).toBe(true);
+    expect(showToolCallsEnabled({ features: { advancedMode: false, showToolCalls: true } })).toBe(false);
   });
 
   it.each([0, 1.5, 9, "2", null])("rejects an invalid per-bot VM limit: %j", (maxInstances) => {

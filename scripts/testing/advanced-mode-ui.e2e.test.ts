@@ -1,0 +1,135 @@
+// Advanced mode in the real ChatView: the chat gallery's advanced scenarios with the setting off (normal chat, no tool
+// steps) and on, in each layout, desktop and phone, light and dark, folded and opened. Screenshots go to
+// DUSK_ADVANCED_DIR (default .dusk-scratch/verify-evidence/advanced-mode).
+//
+//   DUSK_UI_E2E=1 pnpm exec vitest run scripts/testing/advanced-mode-ui.e2e.test.ts
+//   DUSK_ADVANCED_LAYOUTS=lines DUSK_ADVANCED_SKINS=grok narrows the run.
+import { spawn, type ChildProcess } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { expect, it } from "vitest";
+import { launchVerificationServer, runControlDusk, type VerificationServer } from "../control-dusk.ts";
+import { waitForExit } from "../../server/testing/cleanup.ts";
+import { ensureUiBrowser } from "./control-dusk-ui.ts";
+import { fixtureApi, mountPreview, REPO_ROOT, type MountedPreview } from "./preview-fixture.ts";
+import { ADVANCED_SCENARIOS } from "./chat-gallery/advanced-fixtures.ts";
+import { connect } from "./chat-gallery/cdp.ts";
+import { NOTICES } from "../../src/lib/notices.ts";
+
+const enabled = process.env.DUSK_UI_E2E === "1";
+if (!enabled) console.log("skipping advanced mode: set DUSK_UI_E2E=1 for isolated browser qualification");
+
+const VIEWPORTS = [
+  { id: "desktop", width: 1100, height: 900, touch: false },
+  { id: "phone", width: 390, height: 844, touch: true },
+] as const;
+const SKINS = (process.env.DUSK_ADVANCED_SKINS ?? "grok,grok-dark").split(",");
+const LAYOUTS = (process.env.DUSK_ADVANCED_LAYOUTS ?? "lines,ledger,timeline").split(",");
+
+// opens every turn, the first explore group, each failed call, the first edit and the running call, so one picture shows each body
+const OPEN_DETAILS = `(async () => {
+  const pause = () => new Promise((done) => setTimeout(done, 60));
+  for (const head of document.querySelectorAll('.adv-turn-head[aria-expanded="false"]')) { head.click(); await pause(); }
+  const explore = document.querySelector('.adv-explore > .adv-row[aria-expanded="false"]'); if (explore) { explore.click(); await pause(); }
+  for (const row of document.querySelectorAll('.adv-call[data-state="failed"] > .adv-row[aria-expanded="false"]')) { row.click(); await pause(); }
+  const edit = document.querySelector('.adv-call[data-kind="edit"] > .adv-row[aria-expanded="false"], .adv-call[data-kind="write"] > .adv-row[aria-expanded="false"]'); if (edit) { edit.click(); await pause(); }
+  const summary = document.querySelector('.adv-compaction > .adv-row[aria-expanded="false"]'); if (summary) { summary.click(); await pause(); }
+  const running = document.querySelector('.adv-call[data-state="running"] > .adv-row[aria-expanded="false"]'); if (running) { running.click(); await pause(); }
+  return document.querySelectorAll('.adv-body, .adv-nested:not([hidden])').length;
+})()`;
+
+(enabled ? it : it.skip)("draws tool calls only in advanced mode, in every layout, folded and opened", async () => {
+  let fixture: VerificationServer | undefined;
+  let preview: MountedPreview | undefined;
+  let chrome: ChildProcess | undefined;
+  let cdp: Awaited<ReturnType<typeof connect>> | undefined;
+  const evidence = process.env.DUSK_ADVANCED_DIR || join(REPO_ROOT, ".dusk-scratch", "verify-evidence", "advanced-mode");
+  mkdirSync(evidence, { recursive: true });
+  try {
+    const tools = await ensureUiBrowser();
+    if (!tools.chrome) throw new Error("advanced mode needs the pinned Chrome for Testing");
+    fixture = await launchVerificationServer(process.env);
+    const api = fixtureApi(fixture.info.url);
+    await api("PATCH", "/api/config", { language: "en" });
+    const { bots } = await api("GET", "/api/bots");
+    for (const bot of bots.filter((bot: { defaultBot?: unknown }) => bot.defaultBot)) await api("PATCH", `/api/bots/${bot.id}`, { welcomed: true });
+    await runControlDusk(["new-bot", "--name", "Pepper", "--url", fixture.info.url]);
+    for (const one of (await api("GET", "/api/bots")).bots) await api("PATCH", `/api/bots/${one.id}`, { color: one.name === "Pepper" ? "orange" : "silver" });
+    preview = await mountPreview(fixture, { entry: "/scripts/testing/chat-gallery-preview.tsx", route: "/__chat-gallery.html", title: "Advanced mode", logLevel: "warn", hmr: false });
+    const profile = join(fixture.info.dataDir, "chrome");
+    mkdirSync(profile, { recursive: true });
+    const mouse = "--blink-settings=primaryPointerType=4,availablePointerTypes=4,primaryHoverType=2,availableHoverTypes=2";
+    chrome = spawn(tools.chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--no-default-browser-check", "--disable-background-networking", "--password-store=basic", "--use-mock-keychain", "--hide-scrollbars", mouse, "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"], {
+      env: { PATH: process.env.PATH, HOME: fixture.info.dataDir, USERPROFILE: fixture.info.dataDir, ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}) }, stdio: "ignore",
+    });
+    const portFile = join(profile, "DevToolsActivePort");
+    await expect.poll(() => existsSync(portFile), { timeout: 30_000 }).toBe(true);
+    const [port, endpoint] = readFileSync(portFile, "utf8").trim().split("\n");
+    cdp = await connect(`ws://127.0.0.1:${port}${endpoint}`);
+    const target = await cdp.request("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await cdp.request("Target.attachToTarget", { targetId: target.targetId, flatten: true });
+    const request = (method: string, params: unknown = {}) => cdp!.request(method, params, sessionId);
+    const evaluate = async (expression: string) => {
+      const response = await request("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+      if (response.exceptionDetails) throw new Error(response.exceptionDetails.exception?.description || response.exceptionDetails.text);
+      return response.result.value;
+    };
+    await request("Page.enable");
+    await request("Runtime.enable");
+    await request("Page.addScriptToEvaluateOnNewDocument", { source: `try { for (const notice of ${JSON.stringify(NOTICES)}) localStorage.setItem(notice, "1"); localStorage.setItem("dusk.advancedLayout", new URLSearchParams(location.search).get("layout") || "lines"); } catch {}` });
+    const errors: string[] = [];
+    let current = "";
+    cdp.on((method, params) => {
+      if (method === "Runtime.exceptionThrown") errors.push(`${current}: ${params.exceptionDetails?.exception?.description?.split("\n")[0] ?? params.exceptionDetails?.text}`);
+      if (method === "Runtime.consoleAPICalled" && params.type === "error") {
+        const text = params.args?.map((arg: any) => arg.value ?? arg.description ?? "").join(" ") ?? "";
+        if (/error occurred in|Maximum update depth|Each child in a list|Encountered two children/.test(text)) errors.push(`${current}: ${text.split("\n")[0]}`);
+      }
+    });
+    const shoot = async (shot: string, viewport: typeof VIEWPORTS[number]) => {
+      const tall = await evaluate(`(() => { const s = document.querySelector('.glass-scroller'); return s ? Math.ceil(s.scrollHeight + (innerHeight - s.clientHeight)) : innerHeight; })()`);
+      await request("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: Math.min(Math.max(viewport.height, tall), 9_000), deviceScaleFactor: 2, mobile: viewport.touch });
+      await evaluate(`new Promise((done) => setTimeout(done, 300))`);
+      const { data } = await request("Page.captureScreenshot", { format: "png" });
+      writeFileSync(join(evidence, `${shot}.png`), Buffer.from(data, "base64"));
+    };
+    const open = async (scenario: string, skin: string, layout: string, viewport: typeof VIEWPORTS[number]) => {
+      await request("Emulation.setDeviceMetricsOverride", { width: viewport.width, height: viewport.height, deviceScaleFactor: 2, mobile: viewport.touch });
+      await request("Page.navigate", { url: `${preview!.previewUrl}?scenario=${scenario}&skin=${skin}&layout=${layout}` });
+      await expect.poll(() => evaluate(`Boolean(document.querySelector('[data-gallery-ready="${scenario}"] [data-simple-rows]'))`), { timeout: 120_000, interval: 300 }).toBe(true);
+      await evaluate(`document.fonts.ready.then(() => new Promise((done) => setTimeout(done, 500)))`);
+    };
+
+    for (const viewport of VIEWPORTS) {
+      if (viewport.touch) await request("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+      for (const skin of SKINS) {
+        await api("PATCH", "/api/config", { features: { advancedMode: false } });
+        for (const scenario of ADVANCED_SCENARIOS) {
+          current = `normal-${scenario.id}-${viewport.id}-${skin}`;
+          await open(scenario.id, skin, "lines", viewport);
+          expect(await evaluate(`document.querySelectorAll('[data-advanced-turn], [data-testid="tool-activity"]').length`)).toBe(0);
+          await shoot(current, viewport);
+        }
+        const config = await api("PATCH", "/api/config", { features: { advancedMode: true } });
+        expect(config.features).toMatchObject({ advancedMode: true, showToolCalls: true });
+        for (const layout of LAYOUTS) for (const scenario of ADVANCED_SCENARIOS) {
+          current = `${layout}-${scenario.id}-${viewport.id}-${skin}`;
+          await open(scenario.id, skin, layout, viewport);
+          await expect.poll(() => evaluate(`document.querySelectorAll('[data-advanced-turn]').length`), { timeout: 20_000 }).toBeGreaterThan(0);
+          if (scenario.live) expect(await evaluate(`document.querySelector('[data-advanced-turn][data-live] .adv-turn-head')?.getAttribute('aria-expanded')`)).toBe("true");
+          await shoot(`${current}-folded`, viewport);
+          expect(await evaluate(OPEN_DETAILS)).toBeGreaterThan(0);
+          await shoot(`${current}-open`, viewport);
+          const overflow = await evaluate(`document.documentElement.scrollWidth - document.documentElement.clientWidth`);
+          expect(overflow, `${current} runs out of the window sideways`).toBeLessThanOrEqual(0);
+        }
+      }
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    cdp?.close();
+    if (chrome && chrome.exitCode === null) { chrome.kill(); await waitForExit(chrome).catch(() => undefined); }
+    await preview?.close();
+    await fixture?.close();
+  }
+}, 900_000);
