@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import {
+  ComposerStopTab,
   QueuedComposerMessages,
   composerCanSteerQueuedMessages,
 } from "./ComposerQueuedMessages";
@@ -215,5 +216,20 @@ describe("QueuedComposerMessages", () => {
       createElement(QueuedComposerMessages, { items: [], onCancel: () => undefined }),
     );
     expect(markup).toBe("");
+  });
+});
+
+describe("the queued row's words", () => {
+  it("carry no tooltip of their own while they fit, so no stray bubble sits on the composer's edge", () => {
+    const markup = renderToStaticMarkup(createElement(QueuedComposerMessages, { items: [{ queueId: "q", text: "a" }], onCancel: () => {} }));
+    expect(markup).not.toMatch(/<span[^>]*title="a"/);
+  });
+});
+
+describe("ComposerStopTab", () => {
+  it("is one named Stop button", () => {
+    const markup = renderToStaticMarkup(createElement(ComposerStopTab, { onStop: () => {} }));
+    expect(markup).toContain('aria-label="Stop this turn"');
+    expect(markup).toContain(">Stop</button>");
   });
 });

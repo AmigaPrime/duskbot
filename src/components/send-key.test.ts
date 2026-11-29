@@ -233,21 +233,34 @@ describe("a message sent while a one-to-one bot works", () => {
     expect(sends().slice(-2).map((action) => [action.text, action.followUp])).toEqual([["clicked", "steer"], ["ctrl-clicked", "queue"]]);
   });
 
-  it("queues on Enter and steers with Ctrl/⌘ until the person picks otherwise, and says so beside Send", () => {
+  it("steers on Enter and queues with Ctrl/⌘ until the person picks otherwise, and says so beside Send", () => {
     fixture.instances = [steers];
     render(createElement(Composer, { bot: working }));
     globalThis.localStorage?.removeItem(FOLLOW_UP_KEY);
     flushSync(() => window.dispatchEvent(new StorageEvent("storage", { key: FOLLOW_UP_KEY })));
     const hint = () => host.querySelector("[data-composer-follow-up-hint]");
     expect(hint()).toBeNull();
-    type(textarea(), "later");
-    expect(hint()?.querySelector("[aria-hidden]")?.textContent).toMatch(/^↵ Queue · (⌘|Ctrl )↵ Steer$/);
-    expect(textarea().getAttribute("aria-describedby")).toBe(hint()?.querySelector(".sr-only")?.id);
-    expect(sendButton().dataset.composerSend).toBe("waits");
-    press(textarea());
     type(textarea(), "now");
+    expect(hint()?.querySelector("[aria-hidden]")?.textContent).toMatch(/^↵ Steer · (⌘|Ctrl )↵ Queue$/);
+    expect(textarea().getAttribute("aria-describedby")).toBe(hint()?.querySelector(".sr-only")?.id);
+    expect(sendButton().dataset.composerSend).toBe("");
+    press(textarea());
+    type(textarea(), "later");
     press(textarea(), { ctrlKey: true });
-    expect(followUps()).toEqual(["queue", "steer"]);
+    expect(followUps()).toEqual(["steer", "queue"]);
+  });
+
+  it("steers on Enter even where the running engine cannot take input mid-turn: the server runs it next", () => {
+    fixture.instances = [];
+    globalThis.localStorage?.removeItem(FOLLOW_UP_KEY);
+    flushSync(() => window.dispatchEvent(new StorageEvent("storage", { key: FOLLOW_UP_KEY })));
+    render(createElement(Composer, { bot: working }));
+    type(textarea(), "now");
+    expect(sendButton().dataset.composerSend).toBe("");
+    press(textarea());
+    type(textarea(), "later");
+    press(textarea(), { ctrlKey: true });
+    expect(followUps()).toEqual(["steer", "queue"]);
   });
 
   it("shows no Enter hint for an idle bot or a room", () => {
@@ -278,6 +291,29 @@ describe("a message sent while a one-to-one bot works", () => {
       flushSync(() => button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
       flushSync(() => button.click());
       expect(sends().map((action) => [action.text, action.followUp])).toEqual([["tapped", "queue"], ["held", "steer"]]);
+    } finally {
+      vi.useRealTimers();
+      delete document.documentElement.dataset.mobileApp;
+    }
+  });
+
+  it("on a phone a tap steers by default and a held Send queues, even where the engine cannot take input mid-turn", () => {
+    fixture.instances = [];
+    globalThis.localStorage?.removeItem(FOLLOW_UP_KEY);
+    flushSync(() => window.dispatchEvent(new StorageEvent("storage", { key: FOLLOW_UP_KEY })));
+    document.documentElement.dataset.mobileApp = "ios";
+    vi.useFakeTimers();
+    try {
+      render(createElement(Composer, { bot: working }));
+      type(textarea(), "tapped");
+      flushSync(() => sendButton().click());
+      type(textarea(), "held");
+      const button = sendButton();
+      flushSync(() => button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" })));
+      flushSync(() => vi.advanceTimersByTime(HOLD_ALTERNATE_MS));
+      flushSync(() => button.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" })));
+      flushSync(() => button.click());
+      expect(sends().map((action) => [action.text, action.followUp])).toEqual([["tapped", "steer"], ["held", "queue"]]);
     } finally {
       vi.useRealTimers();
       delete document.documentElement.dataset.mobileApp;

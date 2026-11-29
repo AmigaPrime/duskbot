@@ -1,4 +1,5 @@
-import { Clock, CornerDownRight, Pencil, Trash2 } from "../icons";
+import { useLayoutEffect, useRef, useState } from "react";
+import { Clock, CornerDownRight, Pencil, Square, Trash2 } from "../icons";
 
 import type { SteerQueueReason } from "../../shared/wire";
 import { t } from "@/lib/i18n";
@@ -9,6 +10,26 @@ const ATTACHMENT_TAG = /<attached-(?:image|file)\s/;
 
 function queuedMessageLabel(text: string): string {
   return withoutCitationMarkers(text) !== text || ATTACHMENT_TAG.test(text) ? replySnippet(text, 500) : text;
+}
+
+/** The full words show as a tooltip only when the row cuts them short. */
+function QueuedLabel({ label }: { label: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [cut, setCut] = useState(false);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => setCut(el.scrollWidth > el.clientWidth + 1);
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    observer?.observe(el);
+    return () => observer?.disconnect();
+  }, [label]);
+  return (
+    <span ref={ref} dir="auto" className="min-w-0 flex-1 truncate text-[14px] text-ink" title={cut ? label : undefined}>
+      {label}
+    </span>
+  );
 }
 
 export function composerCanSteerQueuedMessages(
@@ -92,9 +113,7 @@ export function QueuedComposerMessages({
               className="shrink-0 text-ink-secondary"
               aria-hidden="true"
             />
-            <span dir="auto" className="min-w-0 flex-1 truncate text-[14px] text-ink" title={label}>
-              {label}
-            </span>
+            <QueuedLabel label={label} />
             {index === 0 && onSteer && (
               <button
                 type="button"
@@ -136,6 +155,23 @@ export function QueuedComposerMessages({
           </li>;
         })}
       </ul>
+    </div>
+  );
+}
+
+/** Advanced mode's Stop, on the composer's top edge where queued messages sit, above them when both show. */
+export function ComposerStopTab({ onStop }: { onStop: () => void }) {
+  return (
+    <div data-composer-stop-tab="" className="relative z-[1] mx-3 -mb-3 flex min-h-10 items-center rounded-t-2xl border-[0.5px] border-b-0 border-ink/10 bg-composer px-1.5 pb-3 pt-1.5">
+      <button
+        type="button"
+        onClick={onStop}
+        aria-label={t("chat.stopTurn")}
+        className="composer-press flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-ink-secondary outline-none hover:bg-raised-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <Square size={10} fill="currentColor" aria-hidden="true" />
+        {t("chat.stop")}
+      </button>
     </div>
   );
 }
