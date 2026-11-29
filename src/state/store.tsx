@@ -60,6 +60,7 @@ import type { WebhookAttempt, WebhookIngressStatus, WebhookTrigger } from "@/lib
 import { duplicateBotProfile, duplicateCreateRequest } from "@/lib/bot-duplicate";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { firstUnreadMessageId, threadOpensUnread, threadReadCursor } from "@/lib/unread-divider";
+import { botDividerPending, openedBot, reopensBot } from "./open-bot";
 import type { ComputerStart } from "@/lib/computer-start";
 import { browserPartFromFrame, type BrowserPart } from "@/lib/browser-part";
 import { parseComputerHelp } from "@/lib/computer-control";
@@ -1109,15 +1110,14 @@ export function reducer(state: AppState, action: Action): AppState {
             unreadDivider: opened
               ? openedUnreadDivider(state, opened.threadId, threadOpensUnread(opened), visibleMessages(opened), threadReadCursor(opened))
               : state.unreadDivider,
-            unreadDividerPending: (opened?.transcriptLoaded === false || opened?.transcriptStale) && threadOpensUnread(opened) && awayFromChat(opened.threadId) ? opened.threadId : undefined,
+            unreadDividerPending: botDividerPending(opened, reopensBot(state, action.id)),
             activeView: "chat",
             selectedId: action.id,
           },
-          action.id,
-          "switch",
+          action.id, "switch",
         ),
         action.id,
-        (b) => ({ ...b, unread: Boolean(b.tasks?.some((task) => task.threadId !== b.threadId && task.unread)), tasks: b.tasks?.map((task) => task.threadId === b.threadId ? { ...task, unread: false } : task) }),
+        (b) => openedBot(b, reopensBot(state, action.id)),
       );
     }
     case "answerCard": {
