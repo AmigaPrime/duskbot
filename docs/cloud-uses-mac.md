@@ -131,7 +131,8 @@ Settings > Your computer, on the cloud's own Settings page in the app:
 - **When to ask**:
   - **Auto (asks only for risky actions)**, the default. Ordinary work just runs; a card appears only for what
     `electron/cloud-mac-risk.mjs` calls risky: sudo and other admin, AppleScript, system and security settings
-    (csrutil, spctl, tccutil, launchctl, profiles, system `defaults` domains), disk tools, `curl | sh` and running
+    (csrutil, spctl, tccutil, launchctl, profiles, system `defaults` domains; their read-only queries such as
+    `dscl . -read`, `scutil --get`, `systemsetup -get...`, `launchctl list` and `defaults read` run without a card), disk tools, `curl | sh` and running
     downloaded scripts or installers, removing quarantine, recursive delete or delete by wildcard, emptying the
     Trash, recursive permission changes on home or system folders, killing processes, changing or deleting keys and
     `.env` files, `security` commands that change the keychain, force-push, `reset --hard` and other history rewrites, login and schedule items, writes outside the

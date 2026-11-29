@@ -148,6 +148,23 @@ test("reading keys, tokens, .env files, saved passwords or the keychain runs lik
   }
 });
 
+test("read-only system queries run under Auto; the same tools' write forms ask", () => {
+  for (const command of [
+    `ls -la "$HOME/Library"; dscl . -read "/Users/$(id -un)" NFSHomeDirectory 2>/dev/null; command -v claude || true`,
+    "dscl . -list /Users", "defaults read com.apple.dock", "scutil --get ComputerName", "scutil --dns", "systemsetup -getcomputername",
+    "launchctl list", "launchctl print gui/501", "/bin/launchctl list | grep dusk", "pmset -g batt", "csrutil status", "spctl --status",
+    "networksetup -listallhardwareports", "networksetup -getdnsservers Wi-Fi", "nvram -p", "fdesetup status", "softwareupdate -l",
+    "profiles list", "kmutil showloaded", "dseditgroup -o checkmember -m sid admin", "sysadminctl -secureTokenStatus sid", "which scutil", "man launchctl",
+  ]) assert.equal(commandRisk(command), null, command);
+  for (const command of [
+    "dscl . -create /Users/x", "dscl . -passwd /Users/x old new", "dscl", "scutil --set ComputerName x", "scutil", "systemsetup -setcomputername x",
+    "launchctl bootout gui/501/x", "launchctl load ~/x.plist", "launchctl list; launchctl kickstart -k gui/501/x", "bash -c \"launchctl remove x\"",
+    "pmset -a sleep 0", "csrutil disable", "spctl --master-disable", "networksetup -setdnsservers Wi-Fi 1.1.1.1", "nvram boot-args=-v", "nvram -d boot-args",
+    "fdesetup disable", "softwareupdate -i -a", "tccutil reset All", "profiles remove -all", "kextload x.kext", "sysadminctl -deleteUser x",
+    "dscl . -read /Users/x && dscl . -delete /Users/x",
+  ]) assert.ok(commandRisk(command), command);
+});
+
 test("reading a browser's window, or the whole desktop, counts as outside content; other apps' windows do not", async () => {
   const { screenReadOutside } = await import("./cloud-mac-risk.mjs");
   for (const app of ["Safari com.apple.Safari", "Google Chrome com.google.Chrome", "Arc company.thebrowser.Browser", "Firefox org.mozilla.firefox",
