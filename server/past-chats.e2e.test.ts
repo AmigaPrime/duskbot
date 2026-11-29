@@ -121,7 +121,7 @@ it("after /new the old chat's facts are in memory, and the bot finds, reads and 
     expect(all!.output).toContain(chat1);
     expect(all!.output).toContain("(this conversation)");
     expect(all!.output).toContain("opened with \"Let's plan the launch.");
-    expect(about!.output).toMatch(/Your conversations about "banner", 2 chats, most matches first:\n- #Let's plan the launch/);
+    expect(about!.output).toMatch(new RegExp(`Your conversations about "banner", 2 chats, most matches first:\\n- #[^\\n]*thread ${chat1}`));
     expect(about!.output).toContain(`thread ${chat1}`);
     expect(hit!.output).toContain("#0FA3A3");
     expect(read!.output).toContain("For the banner, use teal #0FA3A3");
