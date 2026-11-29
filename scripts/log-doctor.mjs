@@ -189,6 +189,12 @@ export function rank(groups, seen = null) {
   return groups.sort((a, b) => b.score - a.score || b.last - a.last);
 }
 
+/** push(...many) overflows the call stack past ~100k items (two weeks of a busy log) */
+export function append(into, items) {
+  for (const item of items) into.push(item);
+  return into;
+}
+
 function linesOf(text, parse, source, since, extra = () => ({})) {
   const out = [];
   for (const raw of text.split("\n")) {
@@ -205,7 +211,7 @@ export async function readLocal(dirs, since) {
     const names = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
     for (const name of names.filter((one) => /^(?:server|desktop-crashes|main)\.log(?:\.\d+)?$/.test(one))) {
       const text = fs.readFileSync(path.join(dir, name), "utf8");
-      lines.push(...linesOf(text, parseBracketed, `mac:${name.replace(/\.\d+$/, "")}`, since));
+      append(lines, linesOf(text, parseBracketed, `mac:${name.replace(/\.\d+$/, "")}`, since));
     }
     for (const event of await readTrail(dir, { sinceMs: since, untilMs: Infinity }).catch(() => [])) {
       const line = trailLine(event);
@@ -242,7 +248,7 @@ export async function readContabo(since, run = ssh) {
     const at = part.indexOf("\n");
     const name = part.slice(0, at).trim(), body = part.slice(at + 1);
     const parse = name === "nginx-error" ? parseNginxError : name === "nginx-access" ? parseNginxAccess : parseProzessor;
-    lines.push(...linesOf(body, parse, `contabo:${name}`, since));
+    append(lines, linesOf(body, parse, `contabo:${name}`, since));
   }
   return lines;
 }
@@ -288,7 +294,7 @@ async function main() {
   if (args.contabo) sources.push(["contabo", () => readContabo(since)]);
   const lines = [];
   const read = await Promise.all(sources.map(async ([name, load]) => {
-    try { const got = await load(); lines.push(...got); return `${name}: ${got.length} lines`; }
+    try { const got = await load(); append(lines, got); return `${name}: ${got.length} lines`; }
     catch (error) { return `${name}: could not be read (${String(error?.message ?? error).split("\n")[0].slice(0, 120)})`; }
   }));
   const stateFile = args.state ?? DEFAULT_STATE();

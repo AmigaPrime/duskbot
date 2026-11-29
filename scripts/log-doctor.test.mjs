@@ -114,4 +114,11 @@ describe("scripts/log-doctor.mjs", () => {
     expect(contabo.map((line) => line.source)).toEqual(["contabo:dusk-account", "contabo:dusk-account", "contabo:nginx-error", "contabo:nginx-access"]);
     expect(group(contabo)).toHaveLength(3);
   });
+
+  it("reads a log too long to spread into one push (two weeks of a busy service)", async () => {
+    const since = Date.parse("2026-11-12T00:00:00Z");
+    const many = Array.from({ length: 200_000 }, (_, n) => `2026-11-13T00:00:00.000Z OUT line ${n}`);
+    const contabo = await readContabo(since, async () => ["@@ dusk-account-prod", ...many, ""].join("\n"));
+    expect(contabo).toHaveLength(200_000);
+  });
 });
