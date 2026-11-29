@@ -27,6 +27,7 @@
 		D05E7A3B11C0FFEE00000001 /* AppearancePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05D7A3B11C0FFEE00000001 /* AppearancePlugin.swift */; };
 		D05E7A3C11C0FFEE00000002 /* NativeDialogPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05D7A3C11C0FFEE00000002 /* NativeDialogPlugin.swift */; };
 		D05C000D2F00000100B07D05 /* GlassChromePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C000E2F00000100B07D05 /* GlassChromePlugin.swift */; };
+		D05C00A12F00000100B07D05 /* KeyboardLanding.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C00A22F00000100B07D05 /* KeyboardLanding.swift */; };
 		D05C000F2F00000100B07D05 /* NativeMenuPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C00102F00000100B07D05 /* NativeMenuPlugin.swift */; };
 		D05C00F12F00000100B07D05 /* HapticsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D05C00F22F00000100B07D05 /* HapticsPlugin.swift */; };
 		AB5100012F00000100B07D05 /* ShortcutsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB5100022F00000100B07D05 /* ShortcutsPlugin.swift */; };
@@ -124,6 +125,7 @@
 		D05D7A3B11C0FFEE00000001 /* AppearancePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppearancePlugin.swift; sourceTree = "<group>"; };
 		D05D7A3C11C0FFEE00000002 /* NativeDialogPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeDialogPlugin.swift; sourceTree = "<group>"; };
 		D05C000E2F00000100B07D05 /* GlassChromePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlassChromePlugin.swift; sourceTree = "<group>"; };
+		D05C00A22F00000100B07D05 /* KeyboardLanding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardLanding.swift; sourceTree = "<group>"; };
 		D05C00102F00000100B07D05 /* NativeMenuPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NativeMenuPlugin.swift; sourceTree = "<group>"; };
 		D05C00F22F00000100B07D05 /* HapticsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HapticsPlugin.swift; sourceTree = "<group>"; };
 		AB5100022F00000100B07D05 /* ShortcutsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsPlugin.swift; sourceTree = "<group>"; };
@@ -252,6 +254,7 @@
 				D05D7A3B11C0FFEE00000001 /* AppearancePlugin.swift */,
 				D05D7A3C11C0FFEE00000002 /* NativeDialogPlugin.swift */,
 				D05C000E2F00000100B07D05 /* GlassChromePlugin.swift */,
+				D05C00A22F00000100B07D05 /* KeyboardLanding.swift */,
 				D05C00102F00000100B07D05 /* NativeMenuPlugin.swift */,
 				D05C00F22F00000100B07D05 /* HapticsPlugin.swift */,
 				AB5100022F00000100B07D05 /* ShortcutsPlugin.swift */,
@@ -508,6 +511,7 @@
 				D05E7A3B11C0FFEE00000001 /* AppearancePlugin.swift in Sources */,
 				D05E7A3C11C0FFEE00000002 /* NativeDialogPlugin.swift in Sources */,
 				D05C000D2F00000100B07D05 /* GlassChromePlugin.swift in Sources */,
+				D05C00A12F00000100B07D05 /* KeyboardLanding.swift in Sources */,
 				D05C000F2F00000100B07D05 /* NativeMenuPlugin.swift in Sources */,
 				D05C00F12F00000100B07D05 /* HapticsPlugin.swift in Sources */,
 				AB5100012F00000100B07D05 /* ShortcutsPlugin.swift in Sources */,
