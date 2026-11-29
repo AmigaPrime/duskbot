@@ -335,10 +335,10 @@ export function ComputerTab({ bot, derived, onOpen, cloudFor }: {
           {cloudOffer}
         </>}
       </>}
-      <div className="mt-3">
+      {addComputer && <div className="mt-3">
         <NavRow data-panel-page="where" title={t("botPanel.ui.computerSimpleWhereWorks", { name: bot.name })}
           value={currentLabel ?? t("computer.simple.dest.letItChoose")} onClick={() => onOpen("where")} />
-      </div>
+      </div>}
       {cloudDesktop && stage === "manage" && <Card><CloudDesktopListRow cloudDesktop={cloudDesktop} /></Card>}
       {warning}
     </div>

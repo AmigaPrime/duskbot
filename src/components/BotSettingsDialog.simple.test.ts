@@ -843,13 +843,22 @@ describe("the Computer tab", () => {
     expect(has(rendered, "data-local-browser-first")).toBe(false);
   });
 
-  it("has a Where it works row naming the bot's place, which opens the Where it works sheet", () => {
+  it("on dusk cloud has a Where it works row naming the bot's place, which opens the Where it works sheet", () => {
+    fixture.otherServer = null;
+    fixture.storeState = { ...fixture.storeState, config: { ...(fixture.storeState.config as object), cloudHome: true } };
     const rendered = computer(makeBot());
     const row = find(rendered, "data-panel-page", "where");
     expect(row.props).toMatchObject({ title: "Where Scout works", value: "Let it choose" });
     click(row);
     expect(onOpen).toHaveBeenCalledWith("where");
     expect(find(computer(makeBot({ computer: "vm" })), "data-panel-page", "where").props.value).toBe("Private desktop");
+  });
+
+  it.each([["this computer", null], ["a server", "Studio VPS"]] as const)("on %s has no Where it works row, only the browser and the cloud card", (_where, server) => {
+    fixture.otherServer = server;
+    for (const bot of [makeBot(), makeBot({ computer: "vm" }), makeBot({ computer: "browser" })]) {
+      expect(has(computer(bot), "data-panel-page", "where"), bot.computer ?? "auto").toBe(false);
+    }
   });
 
   it("on this computer follows an Auto bot's conversation onto the Private desktop and shows its screen", () => {
