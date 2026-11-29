@@ -59,14 +59,16 @@ const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|eddy
  * Edge, Google's voices in Chrome, else the voice the person chose in their system settings while it speaks that
  * language. */
 export function bestSystemVoice(voices: readonly SpeechSynthesisVoice[], language = globalThis.navigator?.language ?? "en-US"): SpeechSynthesisVoice | null {
-  const base = language.split("-")[0]!.toLowerCase();
+  const wanted = language.replace("_", "-").toLowerCase();
+  const base = wanted.split("-")[0]!;
+  const langOf = (voice: SpeechSynthesisVoice) => voice.lang.replace("_", "-").toLowerCase();
   const usable = voices.filter((voice) => !NOVELTY.test(voice.name));
-  const matching = usable.filter((voice) => voice.lang.replace("_", "-").toLowerCase().startsWith(base));
+  const matching = usable.filter((voice) => langOf(voice).startsWith(base));
   const pool = matching.length ? matching : usable.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
   const score = (voice: SpeechSynthesisVoice) =>
     (/premium/i.test(voice.name) ? 40 : 0) + (/natural/i.test(voice.name) ? 35 : 0) + (/enhanced/i.test(voice.name) ? 30 : 0)
     + (/siri/i.test(voice.name) ? 20 : 0) + (/^google/i.test(voice.name) ? 10 : 0)
-    + (voice.default ? 8 : 0) + (voice.lang.replace("_", "-") === language ? 5 : 0) + (voice.localService ? 2 : 0);
+    + (voice.default ? 8 : 0) + (langOf(voice) === wanted ? 5 : 0) + (voice.localService ? 2 : 0);
   return [...pool].sort((a, b) => score(b) - score(a))[0] ?? null;
 }
 

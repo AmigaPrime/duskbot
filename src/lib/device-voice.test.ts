@@ -83,6 +83,12 @@ describe("the most natural voice", () => {
     expect(bestSystemVoice([voice("Zarvox", "en-US", { default: true }), voice("Samantha", "en-US")], "en-US")?.name).toBe("Samantha");
     expect(bestSystemVoice([voice("Anna", "de_DE"), voice("Samantha", "en-US")], "de-DE")?.name).toBe("Anna");
   });
+
+  it("hears the region in a lower-case language tag", () => {
+    const voices = [voice("Joana", "pt-PT"), voice("Luciana", "pt_BR")];
+    expect(bestSystemVoice(voices, "pt-br")?.name).toBe("Luciana");
+    expect(bestSystemVoice(voices, "pt-PT")?.name).toBe("Joana");
+  });
 });
 
 describe("a browser's own voice", () => {
