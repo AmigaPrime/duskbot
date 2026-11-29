@@ -1,3 +1,7 @@
+import { bestSystemVoice, deviceVoiceAvailable } from "./device-voice";
+
+export { bestSystemVoice };
+
 export type RemoteVoiceProvider = "host" | "system";
 
 type Preferences = {
@@ -96,23 +100,12 @@ export function setRemoteSystemVoice(botId: string, voiceId: string): void {
   });
 }
 
-/** The page speaks with this computer's own voice: picked for a remote dusk bot, or because the window's server has no
- * voice that can speak (a dusk cloud, a Windows PC) and this computer has one, so nobody has to set one up first. */
+/** The device speaks with its own voice: picked for a remote dusk bot, or because the window's server has no voice that
+ * can speak (a dusk cloud, a Windows PC) and this device has one (the desktop app, the phone app, a browser), so nobody
+ * has to set one up first. */
 export function localSystemVoiceActive(tts: HostVoice = hostVoice, voiceId?: string): boolean {
   if (localSystemVoicesAvailable() && remoteVoiceProvider() === "system") return true;
-  return desktopSystemVoicesAvailable() && !hostSpeaks(tts, voiceId);
-}
-
-/** The most natural voice installed for a language: a Premium or Enhanced one when there is one, else the voice the
- * person chose in their system settings while it speaks that language. */
-export function bestSystemVoice(voices: readonly SpeechSynthesisVoice[], language = globalThis.navigator?.language ?? "en-US"): SpeechSynthesisVoice | null {
-  const base = language.split("-")[0]!.toLowerCase();
-  const matching = voices.filter((voice) => voice.lang.toLowerCase().startsWith(base));
-  const pool = matching.length ? matching : voices.filter((voice) => voice.lang.toLowerCase().startsWith("en"));
-  const score = (voice: SpeechSynthesisVoice) =>
-    (/premium/i.test(voice.name) ? 40 : 0) + (/enhanced/i.test(voice.name) ? 30 : 0) + (/siri/i.test(voice.name) ? 20 : 0)
-    + (voice.default ? 8 : 0) + (voice.lang === language ? 5 : 0) + (voice.localService ? 2 : 0);
-  return [...pool].sort((a, b) => score(b) - score(a))[0] ?? null;
+  return !hostSpeaks(tts, voiceId) && deviceVoiceAvailable();
 }
 
 export type LocalSystemVoice = {

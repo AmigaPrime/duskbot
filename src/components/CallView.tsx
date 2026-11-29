@@ -15,6 +15,7 @@ import { dismissStartPrompt, hangUpLiveCall, isLiveCallRunning, startLiveCall, u
 import { t } from "@/lib/i18n";
 import { speaker } from "@/lib/tts";
 import { localSystemVoiceActive } from "@/lib/local-voice";
+import { primeDeviceVoice, useDeviceVoiceAvailable } from "@/lib/device-voice";
 import { useSpeech } from "@/lib/tts/useSpeech";
 import { pushToTalkKeys, usePushToTalk } from "@/lib/push-to-talk";
 import { BotAvatar } from "./Avatar";
@@ -25,7 +26,7 @@ import { isRoutineApproval, isSkillApproval, pendingApprovals, spokenApprovalPro
 import { callStarted } from "@/lib/product-events";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { callCapabilityHelp, type CallCapabilityHelp } from "@/lib/call-capability";
-import { phoneListener, serverListeningReady, listensHere, speechBridge } from "@/lib/speech";
+import { browserListener, phoneListener, serverListeningReady, listensHere, speechBridge } from "@/lib/speech";
 import { VoiceSetupDialog } from "./lazy-screens";
 import { useLocalVoiceCall } from "@/lib/voice-call/availability";
 import { VoiceCall } from "./VoiceCallBar";
@@ -101,13 +102,14 @@ export function CallTargetButton({
   const onCall = useOnCall() === targetId;
   const active = onCall || onLiveCall;
   const remoteClient = globalThis.window?.duskDesktop?.remoteClient?.active === true;
-  const capabilityHelp = phoneListener() ? null : capabilitiesReady
+  const capabilityHelp = phoneListener() || browserListener() ? null : capabilitiesReady
     ? callCapabilityHelp(capabilities, Boolean(speechBridge()?.speechStart), serverListeningReady(state.config))
     : null;
   const builtInVoice = useLocalVoiceCall() === true;
   const supported = builtInVoice || (capabilitiesReady && !capabilityHelp);
   const everyTargetHasVoice = voices.length > 0 && voices.every((voice) => Boolean(voice));
-  // a provider picked without its key, or a server with no voice (a dusk cloud, a Windows PC): this computer's voice speaks
+  useDeviceVoiceAvailable();
+  // a provider picked without its key, or a server with no voice (a dusk cloud, a Windows PC): this device's voice speaks
   const localVoice = builtInVoice || state.config?.tts?.standIn === "system" || localSystemVoiceActive(state.config?.tts, everyTargetHasVoice ? voices[0] : undefined);
   const configured = localVoice || Boolean(state.config?.tts?.configured);
   const voiceReady =
@@ -190,6 +192,7 @@ export function CallTargetButton({
       setHelpOpen(true);
       return;
     }
+    if (localVoice) primeDeviceVoice();
     onStart("turns");
     startCall(targetId);
   };

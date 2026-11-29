@@ -13,6 +13,7 @@ import {
   setRemoteSystemVoice,
   setRemoteVoiceProvider,
 } from "./local-voice";
+import { registerPhoneVoice } from "./voice-input/device";
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -45,6 +46,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   noteHostVoice(undefined);
+  registerPhoneVoice(null);
 });
 
 describe("paired desktop voice preferences", () => {
@@ -108,11 +110,24 @@ describe("the computer's voice when the window's server has none", () => {
     expect(localSystemVoiceActive()).toBe(false);
   });
 
-  it("is never used outside the desktop app or on Linux", () => {
+  it("is never used in the desktop app on Linux, which lists no voices", () => {
     desktop("linux");
     expect(localSystemVoiceActive(silent)).toBe(false);
+  });
+
+  it("speaks with a browser's own voice when the server cannot", () => {
     vi.stubGlobal("window", { SpeechSynthesisUtterance: class {}, speechSynthesis: { getVoices: () => voices } });
+    expect(localSystemVoiceActive(silent)).toBe(true);
+    expect(localSystemVoiceActive({ configured: true, ready: true })).toBe(false);
+  });
+
+  it("speaks with the phone app's own voice when the server cannot, and never with its web view's", () => {
+    vi.stubGlobal("window", { SpeechSynthesisUtterance: class {}, speechSynthesis: { getVoices: () => voices } });
+    registerPhoneVoice({ os: "ios", secrets: { get: async () => null, set: async () => {}, remove: async () => {} } });
     expect(localSystemVoiceActive(silent)).toBe(false);
+    registerPhoneVoice({ os: "ios", voice: { speak: async () => "done", stop: () => {} }, secrets: { get: async () => null, set: async () => {}, remove: async () => {} } });
+    expect(localSystemVoiceActive(silent)).toBe(true);
+    expect(localSystemVoiceActive({ configured: true, ready: true })).toBe(false);
   });
 
   it("picks the best installed voice when none was chosen, and keeps a chosen one", () => {

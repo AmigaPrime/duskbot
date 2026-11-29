@@ -1,6 +1,7 @@
 // Where voice input runs: the desktop app, the phone app, or a browser tab. The phone registers itself when it boots
 // (src/mobile/MobileApp.tsx), so shared code never imports the native plugins.
 import { desktopCapabilitiesNow } from "../desktop";
+import type { DeviceSpeaker } from "../device-voice";
 import type { VoiceBridge } from "./bridge";
 import type { SystemEngine, VoiceDevice } from "./engines";
 
@@ -14,6 +15,8 @@ export interface PhoneVoice {
   os: "ios" | "android";
   /** The phone's own recognizer through the app's native plugin; absent in a build without it. */
   speech?: VoiceBridge;
+  /** The phone's own voice through the app's native plugin; absent in a build without it. */
+  voice?: DeviceSpeaker;
   /** Keychain or Keystore. */
   secrets: PhoneSecrets;
   /** Opens the app's page in the phone's Settings, for a refused microphone. */

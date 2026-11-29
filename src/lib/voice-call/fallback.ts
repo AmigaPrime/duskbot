@@ -1,41 +1,31 @@
 // What a call uses until the built-in voice's models are on this computer: the computer's own voice and recognizer.
 // Neither goes through the page's echo canceller, so while they are in use the call takes turns.
-import { bestSystemVoice } from "../local-voice";
+import { bestSystemVoice, deviceSpeaker, deviceVoiceAvailable, speakableChunks } from "../device-voice";
 import { speechBridge } from "../speech";
 
 export { bestSystemVoice };
 
-function synth(): SpeechSynthesis | null {
-  return typeof window !== "undefined" && typeof window.speechSynthesis !== "undefined" ? window.speechSynthesis : null;
-}
-
 export function systemVoiceAvailable(): boolean {
-  return synth() !== null && typeof window.SpeechSynthesisUtterance !== "undefined";
+  return deviceVoiceAvailable();
 }
 
-/** Says one sentence with the computer's voice; resolves when it is done or stopped. */
-export function systemSpeak(text: string, { speed, signal, onStart, language }: { speed: number; signal: AbortSignal; onStart?: () => void; language?: string }): Promise<void> {
-  const speech = synth();
-  if (!speech || signal.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const utterance = new window.SpeechSynthesisUtterance(text);
-    const voice = bestSystemVoice(speech.getVoices(), language);
-    if (voice) utterance.voice = voice;
-    utterance.rate = speed;
-    const done = () => {
-      signal.removeEventListener("abort", stop);
-      resolve();
-    };
-    const stop = () => {
-      speech.cancel();
-      done();
-    };
-    utterance.onstart = () => onStart?.();
-    utterance.onend = done;
-    utterance.onerror = done;
-    signal.addEventListener("abort", stop, { once: true });
-    speech.speak(utterance);
-  });
+/** Says one sentence with the device's voice; resolves when it is done or stopped. */
+export async function systemSpeak(text: string, { speed, signal, onStart, language }: { speed: number; signal: AbortSignal; onStart?: () => void; language?: string }): Promise<void> {
+  const device = deviceSpeaker();
+  if (!device || signal.aborted) return;
+  const stop = () => device.stop();
+  signal.addEventListener("abort", stop, { once: true });
+  try {
+    let first = true;
+    for (const chunk of speakableChunks(text, language)) {
+      if (signal.aborted) return;
+      const result = await device.speak(chunk, { rate: speed, language, onStart: first ? onStart : undefined });
+      first = false;
+      if (result !== "done") return;
+    }
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
 }
 
 /** Whether this computer has a recognizer of its own the call can lean on. */
