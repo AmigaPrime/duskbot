@@ -8425,6 +8425,8 @@
   "mobile.chat.copyChat": "Copy chat",
   "mobile.chat.shareChat": "Share chat",
   "mobile.home.chats": "Chats",
+  "mobile.home.reorder": "Reorder chats",
+  "mobile.home.reorderHint": "Hold a chat for a moment, then drag it.",
   "mobile.settings.textSize": "Text size",
   "mobile.settings.textSize.system": "Same as this phone",
   "mobile.settings.textSize.small": "Small",
