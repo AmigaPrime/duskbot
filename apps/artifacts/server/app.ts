@@ -49,6 +49,7 @@ export interface AppOptions {
 const TYPES: Record<string, string> = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
   ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff",
   ".txt": "text/plain; charset=utf-8", ".map": "application/json", ".webmanifest": "application/manifest+json" };
+const USERCONTENT_PLACEHOLDER = "__DUSK_USERCONTENT__";
 const SPA_PATHS = /^\/(?:$|a\/|p\/|auth\/|trash$|shared$)/;
 const BOT_BODY_PREVIEW = 2 * 1024 * 1024 + 64 * 1024;
 
@@ -67,6 +68,8 @@ export function createArtifactsApp(options: AppOptions) {
   const shellHost = new URL(config.publicUrl).host;
   const usercontentHost = new URL(config.usercontentOrigin).host;
   const staticRoot = config.staticDir ? resolve(config.staticDir) : null;
+  // the web app reads where to frame artifacts from its page: "<mode> <origin>"
+  const usercontentMeta = `${config.usercontentMode} ${config.usercontentOrigin}`.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
   function context(req: IncomingMessage, res: ServerResponse, url: URL): Ctx {
     const ipHash = createHmac("sha256", config.sessionSecret).update(`ip:${rateIp(clientIp(req, config.trustProxy))}`).digest("base64url").slice(0, 22);
@@ -128,7 +131,9 @@ export function createArtifactsApp(options: AppOptions) {
     const type = TYPES[extname(target)] ?? "application/octet-stream";
     setShellHeaders(res, csp);
     const immutable = path.startsWith("/assets/");
-    sendBytes(res, 200, req.method === "HEAD" ? Buffer.alloc(0) : await readFile(target), { "content-type": type,
+    let body = req.method === "HEAD" ? Buffer.alloc(0) : await readFile(target);
+    if (extname(target) === ".html" && body.length) body = Buffer.from(body.toString("utf8").replaceAll(USERCONTENT_PLACEHOLDER, usercontentMeta));
+    sendBytes(res, 200, body, { "content-type": type,
       ...(immutable ? { "cache-control": "public, max-age=31536000, immutable" } : {}) });
     return true;
   }

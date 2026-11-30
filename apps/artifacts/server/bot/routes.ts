@@ -32,7 +32,7 @@ export function botRoutes(deps: Deps): Route<Ctx>[] {
     route<Ctx>("GET", R.botOne, async (ctx, { id }) => {
       const viewer = await ctx.bot();
       const { record, role, member } = await service.open(id!, viewer);
-      const { version, content } = await service.contentOf(record, service.viewVersion(record, role));
+      const { version, content } = await service.contentOf(record, service.viewVersion(record, role), service.writerOf(viewer, role));
       const answer: Record<string, unknown> = { artifact: await service.meta(record, role, member), version, content };
       const format = ctx.url.searchParams.get("export");
       if (format) {

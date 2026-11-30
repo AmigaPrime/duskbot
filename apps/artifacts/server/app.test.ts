@@ -1,3 +1,6 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { MongoClient } from "mongodb";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ARTIFACT_ID } from "../../../shared/artifacts.ts";
@@ -381,6 +384,38 @@ describe("docs through the live documents service", () => {
   beforeEach(async () => { f = await startFixture({ live: true }); });
   afterEach(async () => { await f.close(); });
 
+  it("keeps what a person typed after the bot read the doc when the bot writes on that read", async () => {
+    const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
+    const bot = client(f);
+    const made = await bot.call("POST", "/v1/bot/artifacts", { body: { title: "Plan", kind: "doc", content: "# Plan\n\nAlpha.\n\nBeta.\n", botName: "Nova" }, headers: auth, origin: null });
+    const id = made.body.artifact.id;
+    const read = await bot.call("GET", `/v1/bot/artifacts/${id}`, { headers: auth });
+    expect(read.body.content).toContain("Alpha.");
+    // a person types a new line in the live editor after the bot's read
+    const human = await f.live!.docStore.readPm(id);
+    human.content = [...(human.content ?? []), { type: "paragraph", content: [{ type: "text", text: "Human line." }] }];
+    await f.live!.docStore.applyPm(id, human, { accountId: "acct_friend" }, { via: "editor" });
+    const wrote = await bot.call("PUT", `/v1/bot/artifacts/${id}`, { body: { content: "# Plan\n\nAlpha edited by bot.\n\nBeta.\n", baseVersion: read.body.version, botName: "Nova" }, headers: auth, origin: null });
+    expect(wrote.status).toBe(200);
+    const after = await f.live!.docStore.readMarkdown(id);
+    expect(after).toContain("Alpha edited by bot.");
+    expect(after).toContain("Human line.");
+    expect(after).not.toMatch(/^Alpha\.$/m);
+  });
+
+  it("purges a doc so a late store cannot bring it back", async () => {
+    const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
+    const bot = client(f);
+    const made = await bot.call("POST", "/v1/bot/artifacts", { body: { title: "Gone", kind: "doc", content: "# Gone\n", botName: "Nova" }, headers: auth, origin: null });
+    const id = made.body.artifact.id;
+    const person = client(f);
+    await person.signIn("acct_owner");
+    await person.call("DELETE", `/v1/artifacts/${id}`);
+    expect((await person.call("DELETE", `/v1/artifacts/${id}`)).body).toEqual({ purged: true });
+    expect(await f.repo.getArtifact(id)).toBeNull();
+    expect(f.purged).toEqual([id]);
+  });
+
   it("stores every version the live doc store cuts, restores one, and refuses a document past its size limit", async () => {
     const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
     const bot = client(f);
@@ -405,5 +440,22 @@ describe("docs through the live documents service", () => {
     expect(huge.status).toBe(413);
     const docx = await person.call("GET", `/v1/artifacts/${id}/export?format=docx`);
     expect(unzip(docx.raw).get("word/document.xml")!.toString()).toContain("First draft.");
+  });
+});
+
+describe("the served shell", () => {
+  it("tells the web app the configured user-content mode and origin, with the shell's headers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "artifacts-shell-"));
+    writeFileSync(join(dir, "index.html"), `<!doctype html><meta name="dusk-usercontent" content="__DUSK_USERCONTENT__"><div id="root"></div>`);
+    const f = await startFixture({ staticDir: dir, env: { DUSK_ARTIFACTS_USERCONTENT_MODE: "site", DUSK_ARTIFACTS_USERCONTENT_ORIGIN: "https://dusk-usercontent.test" } });
+    try {
+      for (const path of ["/", "/a/abcdefghijklmnopqrstuv"]) {
+        const page = await client(f).call("GET", path);
+        expect(page.status).toBe(200);
+        expect(page.raw.toString()).toContain(`<meta name="dusk-usercontent" content="site https://dusk-usercontent.test">`);
+        expect(page.headers["content-security-policy"]).toContain("frame-src https://dusk-usercontent.test");
+        expect(page.headers["x-robots-tag"]).toBe("noindex, nofollow, noarchive");
+      }
+    } finally { await f.close(); }
   });
 });

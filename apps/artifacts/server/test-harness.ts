@@ -37,23 +37,27 @@ export interface Fixture {
   keys: ReturnType<typeof botKeys>;
   clock: { now: number };
   closed: string[];
+  purged: string[];
   mail: Array<{ to: string; subject: string; text: string }>;
   accounts: Map<string, AccountProfile | null>;
   /** while true, the account service is unreachable */
   accountsDown: { value: boolean };
   codes: Map<string, AccountProfile>;
+  /** the in-process live documents service, when started with `live` */
+  live: ReturnType<typeof createLive> | null;
   close(): Promise<void>;
 }
 
 /** `live`: docs go through the live documents service in this process instead of the in-memory doc store */
-export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record<string, string>; live?: boolean } = {}): Promise<Fixture> {
+export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record<string, string>; live?: boolean; staticDir?: string } = {}): Promise<Fixture> {
   const keys = botKeys();
   const clock = { now: Date.now() };
   const config = configFromEnv({ HOME: "/nonexistent", DUSK_ARTIFACTS_PUBLIC_URL: PUBLIC_URL, DUSK_ARTIFACTS_SECRET: "s".repeat(40), DUSK_ARTIFACTS_INTERNAL_SECRET: "i".repeat(40),
     DUSK_ARTIFACTS_VERIFY_KEYS: keys.env, DUSK_ARTIFACTS_ADMIN_EMAILS: "admin@qa.dusk.test", DUSK_ARTIFACTS_REPORT_EMAILS: "mod@qa.dusk.test", DUSK_ARTIFACTS_DEV_SIGN_IN: "1",
-    DUSK_ARTIFACTS_ACCOUNT_URL: "http://account.localhost:1", ...options.env });
+    DUSK_ARTIFACTS_ACCOUNT_URL: "http://account.localhost:1", ...(options.staticDir ? { DUSK_ARTIFACTS_STATIC: options.staticDir } : {}), ...options.env });
   const repo = options.repo ?? createMemoryRepo();
   const closed: string[] = [];
+  const purged: string[] = [];
   const mail: Fixture["mail"] = [];
   const accounts = new Map<string, AccountProfile | null>();
   const codes = new Map<string, AccountProfile>();
@@ -66,11 +70,11 @@ export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record
   const live = options.live ? createLive({ verifyLiveToken: token => app!.verifyLiveToken(token), allowedOrigins: [PUBLIC_URL], repo: memoryDocRepo(),
     sink: { cutDocVersion: (id, version) => app!.service.cutDocVersion(id, version) }, maxDocBytes: 64 * 1024 }) : null;
   app = createArtifactsApp({ config, repo, objects: createMemoryObjectStore(), docs: sink => live?.docStore ?? createMemoryDocStore(() => sink), accounts: client, now: () => clock.now, log: () => {},
-    mail: { async send(message) { mail.push(message); } }, live: { closeArtifact: id => { closed.push(id); } } });
+    mail: { async send(message) { mail.push(message); } }, live: { closeArtifact: id => { closed.push(id); live?.closeArtifact(id); }, purgeArtifact: async id => { purged.push(id); await live?.purgeArtifact(id); } } });
   const server: Server = createServer((req, res) => app!.handle(req, res));
   await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, repo, config, app: app!, keys, clock, closed, mail, accounts, accountsDown, codes, async close() { await new Promise(done => server.close(done)); await live?.destroy(); } };
+  return { url, repo, config, app: app!, live, keys, clock, closed, purged, mail, accounts, accountsDown, codes, async close() { await new Promise(done => server.close(done)); await live?.destroy(); } };
 }
 
 export interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: any; raw: Buffer }

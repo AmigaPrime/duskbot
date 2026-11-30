@@ -28,7 +28,11 @@ export function newArtifactId(): string {
 /** who is asking: a signed-in person, a bot acting for its account, or nobody */
 export interface Viewer { accountId: string | null; email: string | null; kind: "person" | "bot" | "anon"; botName?: string; ipHash: string; account?: AccountRecord | null }
 
-export interface LiveHooks { closeArtifact(id: string): void }
+export interface LiveHooks {
+  closeArtifact(id: string): void;
+  /** drops connections, runs out pending stores and forgets the documents, so nothing writes a purged artifact back */
+  purgeArtifact?(id: string): Promise<void>;
+}
 export interface Mail { send(message: { to: string; subject: string; text: string; html: string; transactional?: boolean }): Promise<void> }
 
 export interface ServiceOptions {
@@ -244,8 +248,16 @@ export function createArtifactService(options: ServiceOptions) {
     return { record: { ...claimed, bytes: claimed.bytes + stored.bytes }, version };
   }
 
-  async function contentOf(record: ArtifactRecord, n?: number): Promise<{ version: number; content: string; pm?: JSONContent }> {
+  /**
+   * `writer`: someone who may write next (an editor, the owner, or a bot for either). A doc is then read through the
+   * doc store's checkout, so the version returned holds exactly what they saw and a write on it keeps later edits.
+   */
+  async function contentOf(record: ArtifactRecord, n?: number, writer?: Actor): Promise<{ version: number; content: string; pm?: JSONContent }> {
     if (record.kind === "doc" && n === undefined) {
+      if (writer && LIVE_STATES.includes(record.state)) {
+        const read = await docs.checkout(record._id, docAuthor(writer));
+        return { version: read.version, content: read.markdown, pm: read.pm };
+      }
       const [pm, content] = await Promise.all([docs.readPm(record._id), docs.readMarkdown(record._id)]);
       return { version: record.head, content, pm };
     }
@@ -265,7 +277,8 @@ export function createArtifactService(options: ServiceOptions) {
   }
 
   async function purge(id: string) {
-    closeLive(id);
+    if (live.purgeArtifact) await live.purgeArtifact(id);
+    else closeLive(id);
     const keys = await objects.list(`art/${id}/`);
     for (let i = 0; i < keys.length; i += 500) await objects.delete(keys.slice(i, i + 500));
     const versions = await repo.versionsOf(id);
@@ -287,9 +300,10 @@ export function createArtifactService(options: ServiceOptions) {
   const docAuthor = (actor: Actor) => ({ accountId: actor.accountId, ...(actor.botName ? { botName: actor.botName } : {}) });
 
   /** a doc write lands on the live document as one change; the doc store cuts the versions through cutDocVersion */
-  async function writeDoc(record: ArtifactRecord, actor: Actor, pm: JSONContent, via: "bot" | "editor" | "restore", note?: string) {
+  /** `base`: the Yjs state of the version the writer read; with it only their changes merge in and later edits survive */
+  async function writeDoc(record: ArtifactRecord, actor: Actor, pm: JSONContent, via: "bot" | "editor" | "restore", note?: string, base?: Uint8Array) {
     let n: number;
-    try { n = (await docs.applyPm(record._id, pm, docAuthor(actor), { via, ...(note ? { note } : {}) })).version; } catch (error) {
+    try { n = (await docs.applyPm(record._id, pm, docAuthor(actor), { via, ...(note ? { note } : {}), ...(base ? { base } : {}) })).version; } catch (error) {
       if (error instanceof DocTooLargeError) fail(413, "too_large", "This document is at its size limit.");
       throw error;
     }
@@ -300,6 +314,8 @@ export function createArtifactService(options: ServiceOptions) {
   return {
     pseudonym,
     roleOf,
+    /** the actor a read is checked out for: only someone who may write next */
+    writerOf: (viewer: Viewer, role: Role): Actor | undefined => viewer.accountId && (role === "owner" || role === "editor") ? actorOf(viewer) : undefined,
     open,
     meta,
     versionMeta,
@@ -351,8 +367,15 @@ export function createArtifactService(options: ServiceOptions) {
       const actor = actorOf(viewer);
       const via = viewer.kind === "bot" ? "bot" : "editor";
       if (pm) {
+        let base: Uint8Array | undefined;
+        if (baseVersion !== undefined) {
+          const read = await repo.getVersion(id, baseVersion);
+          if (!read) fail(409, "conflict", "That version is gone. Read the document again and resend your whole edit.", { head: record.head });
+          const state = await objects.get(`${read!.contentKey}/ydoc.bin`);
+          if (state?.body.length) base = new Uint8Array(state.body);
+        }
         if (title !== undefined) await repo.updateArtifact(id, { title });
-        const written = await writeDoc(record, actor, pm, via, cleanNote(input.note));
+        const written = await writeDoc(record, actor, pm, via, cleanNote(input.note), base);
         return { record: written.record, version: { n: written.version.n }, role, member };
       }
       const written = await writeVersion(record, { actor, via, content, title, baseVersion, note: cleanNote(input.note) });

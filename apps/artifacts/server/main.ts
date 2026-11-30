@@ -54,7 +54,7 @@ if (config.dev && existsSync(usercontentModule)) {
 }
 
 app = createArtifactsApp({ config, repo, objects, docs: () => live.docStore, accounts, mail, usercontent, version, log, onError: error => reporter.capture(error),
-  live: { closeArtifact: id => live.closeArtifact(id), upgrade: (req, socket, head) => { if (!live.handleUpgrade(req, socket, head)) socket.destroy(); } } });
+  live: { closeArtifact: id => live.closeArtifact(id), purgeArtifact: id => live.purgeArtifact(id), upgrade: (req, socket, head) => { if (!live.handleUpgrade(req, socket, head)) socket.destroy(); } } });
 const server = createServer((req, res) => app!.handle(req, res));
 server.on("upgrade", (req, socket, head) => app!.upgrade(req, socket, head));
 const sweep = setInterval(() => void app!.sweep().catch(error => log(`sweep failed: ${(error as Error).message}`)), 60 * 60_000);

@@ -63,7 +63,7 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
     route<Ctx>("GET", R.one, async (ctx, { id }) => {
       const viewer = await ctx.viewer();
       const { record, role, member } = await service.open(id!, viewer);
-      const { version, content, pm } = await service.contentOf(record, service.viewVersion(record, role));
+      const { version, content, pm } = await service.contentOf(record, service.viewVersion(record, role), service.writerOf(viewer, role));
       send(ctx.res, 200, { artifact: await service.meta(record, role, member), version: await versionOf(record, version), content, ...(pm ? { pm } : {}), viewer: viewerInfo(viewer, record, role) });
     }),
     route<Ctx>("PATCH", R.one, async (ctx, { id }) => {
