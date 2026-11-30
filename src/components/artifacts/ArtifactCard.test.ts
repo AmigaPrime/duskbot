@@ -98,4 +98,18 @@ describe("the chat's artifact card", () => {
     const host = mount({ ...doc, url: "javascript:alert(1)" });
     expect(host.querySelector("button[data-artifact-copy]")).toBeNull();
   });
+
+  it("lets the share chip wrap under the meta line on a narrow screen instead of cutting the time off", () => {
+    const meta = mount(doc).querySelector("[data-artifact-meta]")!;
+    expect(meta.className.split(" ")).toContain("flex-wrap");
+    expect(meta.firstElementChild!.textContent).toContain("Version 3 · Updated · ");
+  });
+
+  it("takes every transition from the motion tokens", () => {
+    const host = mount(doc);
+    const timed = [...host.querySelectorAll<HTMLElement>("[class*='transition-']")];
+    expect(timed.length).toBe(3);
+    for (const el of timed) expect(el.className).toMatch(/duration-\(--dusk-duration-normal\) ease-\(--dusk-ease-out\)/);
+    expect(host.innerHTML).not.toMatch(/duration-\[|duration-\d/);
+  });
 });

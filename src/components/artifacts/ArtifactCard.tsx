@@ -47,7 +47,7 @@ function CopyLinkButton({ card, url }: { card: ChatArtifactCard; url: string }) 
       aria-label={label}
       title={label}
       onClick={copy}
-      className="absolute end-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-full text-ink/[0.66] transition-[background-color,color] duration-[120ms] hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      className="absolute end-3.5 top-3.5 inline-flex size-8 items-center justify-center rounded-full text-ink/[0.66] transition-[background-color,color] duration-(--dusk-duration-normal) ease-(--dusk-ease-out) hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
       {state === "copied" ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
     </button>
@@ -66,7 +66,7 @@ export function ArtifactCard({ message }: { message: Message }) {
         data-artifact-card={card.id}
         onClick={() => void openArtifact(card)}
         aria-label={t("artifacts.openNamed", { title: card.title })}
-        className="dusk-press-soft group block w-full max-w-md cursor-pointer rounded-[18px] bg-(--chat-card) p-1 text-start transition-[background-color] duration-150 ease-out hover:bg-[color-mix(in_srgb,var(--chat-card),var(--color-ink)_3%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="dusk-press-soft group block w-full max-w-md cursor-pointer rounded-[18px] bg-(--chat-card) p-1 text-start transition-[background-color] duration-(--dusk-duration-normal) ease-(--dusk-ease-out) hover:bg-[color-mix(in_srgb,var(--chat-card),var(--color-ink)_3%)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span className="flex min-w-0 items-center gap-2.5 px-2.5 py-2">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-ink/[0.05] text-ink-secondary">
@@ -74,12 +74,12 @@ export function ArtifactCard({ message }: { message: Message }) {
           </span>
           <span className="flex min-w-0 flex-1 flex-col">
             <span dir="auto" className="truncate text-[14px] font-medium leading-5 text-ink">{card.title}</span>
-            <span className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[12px] leading-[18px] text-ink-tertiary">{artifactMetaLine(card)}</span>
+            <span data-artifact-meta className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span className="min-w-0 truncate text-[12px] leading-[18px] text-ink-tertiary">{artifactMetaLine(card)}</span>
               <ShareChip level={card.share} />
             </span>
           </span>
-          <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-ink/[0.07] px-3 text-[13px] font-medium leading-5 text-ink transition-[background-color] duration-150 ease-out group-hover:bg-ink/[0.11]">
+          <span className="inline-flex h-7 shrink-0 items-center rounded-full bg-ink/[0.07] px-3 text-[13px] font-medium leading-5 text-ink transition-[background-color] duration-(--dusk-duration-normal) ease-(--dusk-ease-out) group-hover:bg-ink/[0.11]">
             {t("documents.open")}
           </span>
           {url && <span aria-hidden="true" className="size-8 shrink-0" />}
