@@ -1,5 +1,4 @@
-// The pieces other parts of the artifacts app supply. The preview frame is still a stand-in with the agreed props until
-// the real one lands; swapping it is one line here.
+// The pieces other parts of the artifacts app supply, behind the props this app agreed with them.
 import type { ArtifactFormat } from "./lib/contract";
 
 export interface PreviewFrameProps {
@@ -15,6 +14,6 @@ export interface PreviewFrameProps {
 export type { DocEditorProps } from "./components/DocEditor";
 export type { PresencePeer as Peer } from "./lib/live";
 
-export { PreviewFrameStub as PreviewFrame } from "./components/stubs/PreviewFrameStub";
+export { PreviewFrame, type PreviewFrameHandle } from "./components/PreviewFrame";
 export { DocEditor } from "./components/DocEditor";
 export { usePresence } from "./lib/live";

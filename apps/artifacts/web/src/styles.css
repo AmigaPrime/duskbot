@@ -144,16 +144,6 @@ dialog { color: inherit; }
   .sheet-edge, .sheet-top { transition: none; }
 }
 
-/* the code editor: a transparent textarea over its own highlighted copy, so every caret lands on its glyph */
-.code-stack { display: grid; }
-.code-stack > * { grid-area: 1 / 1; margin: 0; padding: 16px 24px 64px 60px; font: 13px/20px var(--font-mono); tab-size: 2; white-space: pre; overflow: visible; }
-.code-stack > .code-gutter { position: absolute; inset-block: 0; inset-inline-start: 0; width: 44px; padding: 16px 0 64px; font-size: 12px; }
-.code-stack textarea { resize: none; border: 0; background: transparent; color: transparent; caret-color: var(--color-ink); outline: none; overflow: hidden; }
-.code-stack textarea::selection { color: transparent; background: color-mix(in srgb, var(--color-accent) 24%, transparent); }
-.code-stack pre, .code-stack pre code { background: transparent !important; }
-.code-stack .shiki span { color: var(--shiki-light); }
-[data-theme="dark"] .code-stack .shiki span { color: var(--shiki-dark); }
-
 /* a read-only doc page, until the live editor mounts */
 .doc-page { font-size: 16px; line-height: 27px; }
 .doc-page h1 { font-size: 30px; line-height: 36px; font-weight: 500; letter-spacing: -0.025em; margin: 0 0 20px; }

@@ -22,7 +22,8 @@ import { navigate, signInUrl } from "../lib/router";
 import { useSession } from "../lib/session";
 import { useTheme } from "../lib/theme";
 import { toast } from "../lib/toast";
-import { DocEditor, PreviewFrame } from "../seams";
+import { useFrameDialogs } from "../components/FrameDialogs";
+import { DocEditor, PreviewFrame, type PreviewFrameHandle } from "../seams";
 import { PublicView } from "./PublicView";
 
 type Load =
@@ -160,6 +161,8 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
   const [errors, setErrors] = useState<FrameError[]>([]);
   const [full, setFull] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef<PreviewFrameHandle>(null);
+  const asks = useFrameDialogs();
   const wide = useWide(1200);
   const phone = !useWide(640);
   const dirty = isApp && draft !== headContent;
@@ -186,10 +189,11 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
 
   const toggleFull = useCallback(async () => {
     if (document.fullscreenElement) { await document.exitFullscreen().catch(() => {}); return; }
-    await stage.current?.requestFullscreen?.().catch(() => toast("Full screen isn't available here"));
+    const enter = frame.current ? frame.current.enterFullscreen() : stage.current?.requestFullscreen?.();
+    await enter?.catch(() => toast("Full screen isn't available here"));
   }, []);
   useEffect(() => {
-    const on = () => setFull(document.fullscreenElement === stage.current);
+    const on = () => setFull(!!document.fullscreenElement && (document.fullscreenElement === stage.current || !!stage.current?.contains(document.fullscreenElement)));
     document.addEventListener("fullscreenchange", on);
     return () => document.removeEventListener("fullscreenchange", on);
   }, []);
@@ -310,7 +314,11 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
       title={artifact.title}
       theme={theme}
       user={user}
+      ref={frame}
       onError={(e) => setErrors((list) => [...list.slice(-199), { ...e, at: Date.now() }])}
+      confirmDownload={asks.confirmDownload}
+      confirmLink={asks.confirmLink}
+      notice={asks.notice}
     />
   ) : atHead ? <DocEditor id={artifact.id} role={artifact.role} title={artifact.title} /> : <div className="h-full overflow-y-auto"><DocPage markdown={shown} /></div>;
 
@@ -403,6 +411,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
           onShareChange={(share) => onArtifact({ ...artifact, share })}
         />
       )}
+      {asks.element}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={artifact.id} version={viewing} />
       <ConflictDialog conflict={conflict} mine={draft} onKeepMine={() => conflict && void save(conflict.head, draft)} onDiscard={() => { if (conflict) { setDraft(conflict.theirs); setConflict(null); } }} saving={saving} />
       <Dialog open={trashAsk} onClose={() => setTrashAsk(false)} label="Move to trash" width={380}>

@@ -13,7 +13,8 @@ import { navigate, signInUrl } from "../lib/router";
 import { useSession } from "../lib/session";
 import { useTheme } from "../lib/theme";
 import { toast } from "../lib/toast";
-import { DocEditor, PreviewFrame } from "../seams";
+import { useFrameDialogs } from "../components/FrameDialogs";
+import { DocEditor, PreviewFrame, type PreviewFrameHandle } from "../seams";
 import { GatePage, StatePage, useArtifact } from "./Editor";
 
 type Ready = { state: "ready"; artifact: ArtifactMeta; version: ArtifactVersionMeta; content: string };
@@ -37,7 +38,8 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
   const isApp = artifact.kind === "app";
   const [mode, setMode] = useState<"preview" | "code">("preview");
   const [reportOpen, setReportOpen] = useState(false);
-  const stage = useRef<HTMLDivElement>(null);
+  const frame = useRef<PreviewFrameHandle>(null);
+  const asks = useFrameDialogs();
   const counted = useRef(false);
 
   useEffect(() => {
@@ -67,7 +69,7 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
               {mode === "code" ? <Eye size={16} aria-hidden="true" /> : <Code2 size={16} aria-hidden="true" />}
             </IconButton>
           )}
-          {isApp && <IconButton label="Full screen" onClick={() => void stage.current?.requestFullscreen?.().catch(() => {})}><Maximize2 size={15} aria-hidden="true" /></IconButton>}
+          {isApp && <IconButton label="Full screen" onClick={() => void frame.current?.enterFullscreen().catch(() => toast("Full screen isn't available here"))}><Maximize2 size={15} aria-hidden="true" /></IconButton>}
           <IconButton label="Copy link" onClick={() => void copyLink()}><Link2 size={16} aria-hidden="true" /></IconButton>
           {!owner && <IconButton label="Report" onClick={() => setReportOpen(true)}><Flag size={15} aria-hidden="true" /></IconButton>}
           {!signedIn && <a href={signInUrl()} className={buttonClass("primary", "sm", "ms-1")}>Sign in</a>}
@@ -75,15 +77,17 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
         </div>
       </header>
       {!owner && <UserContentBanner author={artifact.owner?.name ?? null} onReport={() => setReportOpen(true)} />}
-      <div ref={stage} className="relative min-h-0 flex-1 bg-panel">
+      <div className="relative min-h-0 flex-1 bg-panel">
         {isApp ? (
           mode === "code"
             ? <CodeView label={`${artifact.title} source`} value={content} language={artifact.format === "jsx" ? "tsx" : "html"} readOnly />
-            : <PreviewFrame source={content} format={artifact.format === "jsx" ? "jsx" : "html"} title={artifact.title} theme={theme} user={null} />
+            : <PreviewFrame ref={frame} source={content} format={artifact.format === "jsx" ? "jsx" : "html"} title={artifact.title} theme={theme} user={null}
+                confirmDownload={asks.confirmDownload} confirmLink={asks.confirmLink} notice={asks.notice} />
         ) : (
           <div className="h-full overflow-y-auto bg-app"><DocEditor id={artifact.id} role={artifact.role} title={artifact.title} /></div>
         )}
       </div>
+      {asks.element}
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={artifact.id} version={load.version.n} />
     </div>
   );
