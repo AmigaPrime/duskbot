@@ -2,6 +2,19 @@
   "v": 1,
   "releases": [
     {
+      "version": "0.2.38",
+      "date": "2026-11-30",
+      "title": "Delete side chats, and sign-in and update fixes",
+      "items": [
+        { "text": "Delete a chat from its ⋯ menu. With one chat left, the bot is back to a single chat.", "area": "all", "kind": "new", "icon": "eraser" },
+        { "text": "Google Antigravity sign-in no longer loops on 'no longer active', and a login waits 15 minutes.", "area": "all", "kind": "fixed", "icon": "key" },
+        { "text": "A document card has its own Download button, and no second closing message follows it.", "area": "all", "kind": "fixed", "icon": "file" },
+        { "text": "Advanced switches on a place with an older server say so instead of staying off.", "area": "desktop", "kind": "fixed", "icon": "eye" },
+        { "text": "Pressing Downloading update no longer opens the download page.", "area": "desktop", "kind": "fixed", "icon": "check" },
+        { "text": "Anyone who missed 0.2.37's What's new sees it once.", "area": "all", "kind": "better", "icon": "spark" }
+      ]
+    },
+    {
       "version": "0.2.37",
       "date": "2026-11-29",
       "title": "Side chats, past chats and calls that just work",
