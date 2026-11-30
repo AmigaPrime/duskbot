@@ -223,6 +223,22 @@ async function main() {
     await sleep(600);
   }
 
+  // the first press after the browser went back to the bot: through the panel's control rules, which take it first
+  const firstPress: number[] = [];
+  await page.evaluate(`feel.send({ type: "navigate", url: ${JSON.stringify(fx.page("/input", INPUT))} })`);
+  await sleep(800);
+  for (let i = 0; i < Math.min(10, TRIALS); i++) {
+    await page.evaluate("feel.handBack()");
+    await waitFor("feel.control && feel.control.controller !== 'you'");
+    await sleep(400 + Math.random() * 100);
+    const ms = await page.evaluate<number>(`feel.interact(${JSON.stringify([
+      { type: "mouse", action: "down", x: 140, y: 70, button: "left", buttons: 1, clickCount: 1, modifiers: 0 },
+      { type: "mouse", action: "up", x: 140, y: 70, button: "left", buttons: 0, clickCount: 1, modifiers: 0 },
+    ])}, 3000)`);
+    if (ms >= 0) firstPress.push(ms);
+    await waitFor("feel.control?.controller === 'you'");
+  }
+
   const pct = (list: number[], p: number) => {
     if (!list.length) return NaN;
     const sorted = [...list].sort((a, b) => a - b);
@@ -231,6 +247,7 @@ async function main() {
   const summary = {
     path, rttMs: cloud ? Number(values.rtt) : 0, mbps: cloud ? Number(values.mbps) : null, encoding,
     takeMs: Math.round(takeMs),
+    firstPress: { p50: pct(firstPress, 50), p95: pct(firstPress, 95), n: firstPress.length },
     click: { p50: pct(results.click, 50), p95: pct(results.click, 95), n: results.click.length },
     key: { p50: pct(results.key, 50), p95: pct(results.key, 95), n: results.key.length },
     wheel: { p50: pct(results.wheel, 50), p95: pct(results.wheel, 95), n: results.wheel.length },

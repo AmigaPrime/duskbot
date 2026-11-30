@@ -23,7 +23,8 @@ import type { HoldLimits } from "../hold.ts";
 import type { Tab } from "../tabs.ts";
 import { ACCEPT_OF, chooseOption, cursorAt, editableAt, selectAt, selectedText, type SelectPopup } from "./popups.ts";
 import { ViewerHold } from "./hold.ts";
-import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
+import { TakeQueue } from "./take-queue.ts";
+import { fitsScreen, MIN_WINDOW_WIDTH, parseSetting, requestedSize, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
 
 /** Headless Chromium's screencast tops out near 30 fps; acking 33 ms after arrival keeps a viewer there, where 100 ms held it
  * near 22 (measured on chrome-headless-shell 1255 scrolling a long page). */
@@ -56,7 +57,10 @@ export type Controller = "agent" | "you" | "another-viewer" | "unclaimed";
 export type ViewerOutput =
   | { type: "frame"; data: Buffer; metadata: FrameMetadata; still: boolean; ack: () => void }
   | { type: "viewport"; width: number; height: number; setting: ViewportSetting; zoom: number }
-  | { type: "control"; canOperate: boolean; controller: Controller; held: boolean; owned: boolean; controlling: boolean; stale: boolean; generation: number; heldTabs: string[]; dialog: { type: string; message: string; defaultValue: string } | null }
+  /** `pipelinedTake`: input this viewer sends right after takeControl waits for that take instead of being dropped. */
+  | { type: "control"; canOperate: boolean; controller: Controller; held: boolean; owned: boolean; controlling: boolean; stale: boolean; generation: number; heldTabs: string[]; dialog: { type: string; message: string; defaultValue: string } | null; pipelinedTake: true }
+  /** Input sent behind a take was dropped: bot work ran first, so the page may have moved since it was aimed. */
+  | { type: "inputDropped" }
   | { type: "tabs"; tabs: Array<{ tabId: string; title: string; url: string; active: boolean; held?: true }> }
   | { type: "url"; url: string }
   | { type: "nav"; tabId: string; url: string; loading: boolean; canGoBack: boolean; canGoForward: boolean }
@@ -165,6 +169,7 @@ export class Viewer {
   cursor = "default";
   cursorAt = 0;
   closed = false;
+  readonly takes = new TakeQueue();
 
   constructor(hub: ViewerHub, options: ViewerOptions, push: (output: ViewerOutput) => void) {
     this.#hub = hub;
@@ -599,6 +604,7 @@ export class ViewerHub {
       generation: this.host.active()?.control.generation ?? 0,
       heldTabs: owner !== null && !this.#hold.hides(viewer) ? control.heldTabs().map((tab) => tab.id) : [],
       dialog: dialog ? { type: dialog.type, message: dialog.message, defaultValue: dialog.defaultPrompt } : null,
+      pipelinedTake: true,
     };
   }
 
@@ -791,14 +797,19 @@ export class ViewerHub {
   async input(viewer: Viewer, message: Record<string, unknown>): Promise<void> {
     const control = this.host.control;
     if (message.type !== "resize" && message.type !== "frameCap") this.host.used();
+    const admitted = viewer.takes.admit(message, () => viewer.push({ type: "inputDropped" }));
+    if (admitted !== true && !await admitted) return;
     switch (message.type) {
       case "wake":
         await this.host.running().catch(() => viewer.push({ type: "asleep" }));
         return;
       case "takeControl": {
-        const taking = this.host.take(viewer.options.person);
+        const took = viewer.takes.take(this.host.take(viewer.options.person).then(async (taken) => {
+          await this.#hold.took(viewer);
+          return taken;
+        }));
         this.broadcastControl();
-        await taking.then(() => this.#hold.took(viewer)).finally(() => this.broadcastControl());
+        await took.finally(() => this.broadcastControl());
         return;
       }
       case "releaseControl": {
@@ -1017,17 +1028,3 @@ const newestChallenge = (tabs: readonly Tab[]) => tabs.reduce<{ tab: Tab; challe
   const challenge = tab.page.auth.pending;
   return challenge && (!newest || challenge.since >= newest.challenge.since) ? { tab, challenge } : newest;
 }, null);
-
-function parseSetting(value: unknown): ViewportSetting | null {
-  const setting = record(value);
-  if (!setting) return null;
-  if (setting.mode === "fill") return { mode: "fill" };
-  if (setting.mode === "preset" && typeof setting.preset === "string" && setting.preset in VIEWPORT_PRESETS) {
-    return { mode: "preset", preset: setting.preset as keyof typeof VIEWPORT_PRESETS, ...(setting.landscape === true ? { landscape: true } : {}) };
-  }
-  if (setting.mode === "fixed") {
-    const size = requestedSize(setting.width, setting.height);
-    return size ? { mode: "fixed", ...size } : null;
-  }
-  return null;
-}
