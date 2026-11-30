@@ -129,6 +129,20 @@ describe("artifact tools", () => {
     expect(f.service.requests.at(-1)!.body).toMatchObject({ baseVersion: 3 });
   });
 
+  it("won't write blind: a bot that never read the artifact is told to read it first, and then writes against what it read", async () => {
+    const f = setup();
+    signIn(f.service.base);
+    await f.call(doc);
+    const id = f.cards[0]!.card.id;
+    f.service.editElsewhere(id, "# Launch\n\nthe person typed this");
+    const blind = await f.call({ action: "update", id, content: "# new" }, "bot-2");
+    expect(blind.status).toBe(409);
+    expect(f.service.requests.filter((r) => r.method === "PUT")).toEqual([]);
+    await f.call({ action: "list", id }, "bot-2");
+    expect((await f.call({ action: "update", id, content: "# merged" }, "bot-2")).status).toBe(200);
+    expect(f.service.requests.at(-1)!.body).toMatchObject({ baseVersion: 2 });
+  });
+
   it("changes nothing once the turn has ended", async () => {
     const f = setup();
     signIn(f.service.base);

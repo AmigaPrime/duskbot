@@ -20,7 +20,7 @@ export function fakeArtifactsService(options: { base?: string; publicKey?: KeyOb
     try {
       const payload = JSON.parse(Buffer.from(token.slice(8, dot), "base64url").toString("utf8")) as { aud?: string; sub?: string; exp?: number };
       if (payload.aud !== "artifacts" || typeof payload.sub !== "string" || !payload.exp || payload.exp * 1000 <= now()) return null;
-      if (options.publicKey && !verify(null, Buffer.from(token.slice(0, dot)), options.publicKey, Buffer.from(token.slice(dot + 1), "base64url"))) return null;
+      if (options.publicKey && !verify(null, Buffer.from(token.slice(8, dot)), options.publicKey, Buffer.from(token.slice(dot + 1), "base64url"))) return null;
       return payload.sub;
     } catch {
       return null;
@@ -57,12 +57,11 @@ export function fakeArtifactsService(options: { base?: string; publicKey?: KeyOb
       found.meta.updatedAt = now();
       return json(200, { artifact: view(found), version: found.meta.head });
     }
-    if (method === "GET" && !match[1]) return json(200, { artifacts: [...artifacts.values()].filter((s) => s.ownerId === sub).reverse().map(view), cursor: null });
+    if (method === "GET" && !match[1]) return json(200, { artifacts: [...artifacts.values()].filter((s) => s.ownerId === sub).reverse().map(view), next: null });
     if (method === "GET" && found) {
       const as = url.searchParams.get("export");
-      if (as === "docx") return { status: 200, type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", body: Buffer.from(`PK fake docx of ${found.meta.title}`) };
-      if (as) return { status: 200, type: as === "md" ? "text/markdown" : "text/html", body: found.content };
-      return json(200, { artifact: view(found), content: found.content });
+      const file = as ? { name: `${found.meta.title}.${as}`, mime: "application/octet-stream", data: Buffer.from(as === "docx" ? `PK fake docx of ${found.meta.title}` : found.content).toString("base64") } : undefined;
+      return json(200, { artifact: view(found), version: found.meta.head, content: found.content, ...(file ? { file } : {}) });
     }
     return json(405, { error: "method_not_allowed" });
   }

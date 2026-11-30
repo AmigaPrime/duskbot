@@ -14,7 +14,7 @@ export const HANDOFF_CODE_TTL_MS = 60_000;
 const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const HOME_SKEW_MS = 300_000, MAX_CODES = 10_000, MAX_NONCES = 10_000, DELETE_TRIES = 4;
 
-export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null }
+export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null; createdAt: number }
 export interface ArtifactsTokenAnswer { cloudContractVersion: 1; url: string; token: string; expiresAt: number }
 
 const digest = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -38,8 +38,9 @@ export function artifactsOrigin(value: string | undefined): string | null {
 export function signArtifactToken(signer: EntitlementSigner, input: { accountId: string; src: string; now: number; jti: string }): { token: string; expiresAt: number } {
   const iat = Math.floor(input.now / 1000), exp = iat + ARTIFACT_TOKEN_TTL_S;
   const payload = { v: 1, kid: signer.kid, sub: input.accountId, aud: "artifacts", scope: ["bot:write"], src: input.src, iat, exp, jti: input.jti };
-  const head = `dusk_ar_${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
-  return { token: `${head}.${sign(null, Buffer.from(head), signer.privateKey).toString("base64url")}`, expiresAt: exp * 1000 };
+  // the signature covers the base64url payload alone (apps/artifacts/server/auth/tokens.ts verifies exactly that)
+  const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  return { token: `dusk_ar_${body}.${sign(null, Buffer.from(body), signer.privateKey).toString("base64url")}`, expiresAt: exp * 1000 };
 }
 
 export function createArtifactsLink(options: {
@@ -47,6 +48,8 @@ export function createArtifactsLink(options: {
   clouds: { get(id: string): StoredCloud | null };
   unseal(value: string): string;
   account(id: string): ArtifactsAccount | null;
+  /** "paid" raises the account's artifacts limits. */
+  plan?(accountId: string): "paid" | "free";
   now?: () => number; random?: (size: number) => Buffer; fetch?: typeof fetch;
   log?: (line: string) => void; wait?: (ms: number) => Promise<void>;
 }) {
@@ -65,7 +68,10 @@ export function createArtifactsLink(options: {
   };
   const profile = (accountId: string) => {
     const found = options.account(accountId);
-    return found ? { id: found.id, email: found.email, ...(found.name ? { name: found.name } : {}), ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}) } : null;
+    if (!found) return null;
+    let plan: "paid" | "free" = "free";
+    try { plan = options.plan?.(found.id) ?? "free"; } catch { log("artifacts: reading an account's plan failed"); }
+    return { id: found.id, email: found.email, ...(found.name ? { name: found.name } : {}), ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}), createdAt: found.createdAt, plan };
   };
 
   return {

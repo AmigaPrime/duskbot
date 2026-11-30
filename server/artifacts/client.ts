@@ -13,7 +13,7 @@ export type ArtifactsFailure = {
  * no artifact. */
 export interface ArtifactsCall { assertActive?: () => void; signal?: AbortSignal }
 export type Saved = { ok: true; artifact: ArtifactMeta; version: number };
-export type Read = { ok: true; artifact: ArtifactMeta; content: string };
+export type Read = { ok: true; artifact: ArtifactMeta; version: number; content: string };
 export type Exported = { ok: true; artifact: ArtifactMeta | null; bytes: Buffer; extension: "md" | "html" | "docx" };
 export type Listed = { ok: true; artifacts: ArtifactMeta[]; cursor: string | null };
 
@@ -132,18 +132,15 @@ export function createArtifactsClient(options: { access: () => ArtifactsAccess |
       const body = await readJson(sent.response);
       if (!sent.response.ok) return failure(sent.response.status, body, sent.desktop);
       const artifact = artifactOf(body.artifact);
-      return artifact && typeof body.content === "string" ? { ok: true, artifact, content: body.content } : fail("unavailable", UNAVAILABLE);
+      return artifact && typeof body.content === "string" ? { ok: true, artifact, version: versionOf(body.version, artifact), content: body.content } : fail("unavailable", UNAVAILABLE);
     },
     async exportFile(id: string, extension: Exported["extension"], call: ArtifactsCall = {}): Promise<Exported | ArtifactsFailure> {
       const sent = await request(call, `${one(id)}?export=${extension}`, { method: "GET", write: false });
       if ("ok" in sent) return sent;
       if (!sent.response.ok) return failure(sent.response.status, await readJson(sent.response), sent.desktop);
-      // the service answers JSON (metadata plus text content) or the file itself
-      if ((sent.response.headers.get("content-type") ?? "").startsWith("application/json")) {
-        const body = await readJson(sent.response), artifact = artifactOf(body.artifact);
-        return typeof body.content === "string" ? { ok: true, artifact, bytes: Buffer.from(body.content, "utf8"), extension } : fail("unavailable", UNAVAILABLE);
-      }
-      return { ok: true, artifact: null, bytes: Buffer.from(await sent.response.arrayBuffer()), extension };
+      const body = await readJson(sent.response), artifact = artifactOf(body.artifact), file = body.file as { data?: unknown } | undefined;
+      if (file && typeof file.data === "string" && /^[A-Za-z0-9+/=]*$/.test(file.data)) return { ok: true, artifact, bytes: Buffer.from(file.data, "base64"), extension };
+      return typeof body.content === "string" ? { ok: true, artifact, bytes: Buffer.from(body.content, "utf8"), extension } : fail("unavailable", UNAVAILABLE);
     },
     async list(cursor: string | null, call: ArtifactsCall = {}): Promise<Listed | ArtifactsFailure> {
       const sent = await request(call, `${ARTIFACT_ROUTES.botCreate}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`, { method: "GET", write: false });
@@ -151,7 +148,8 @@ export function createArtifactsClient(options: { access: () => ArtifactsAccess |
       const body = await readJson(sent.response);
       if (!sent.response.ok) return failure(sent.response.status, body, sent.desktop);
       const artifacts = Array.isArray(body.artifacts) ? body.artifacts.map(artifactOf).filter((a): a is ArtifactMeta => a !== null) : [];
-      return { ok: true, artifacts, cursor: typeof body.cursor === "string" && body.cursor ? body.cursor : null };
+      const next = typeof body.next === "string" ? body.next : body.cursor;
+      return { ok: true, artifacts, cursor: typeof next === "string" && next ? next : null };
     },
   };
 }

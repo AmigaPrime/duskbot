@@ -124,7 +124,7 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps) {
       }
       const read = await deps.client.read(body.id, call);
       if (!read.ok) return failed(ctx, read);
-      remember(ctx.botId, read.artifact, read.artifact.head);
+      remember(ctx.botId, read.artifact, read.version);
       const cut = read.content.length > READ_CHARS ? `\n--- cut at ${READ_CHARS} of ${read.content.length} characters ---` : "";
       const shape = read.artifact.kind === "doc" ? "Markdown" : read.artifact.format === "jsx" ? "a JSX component" : "an HTML file";
       return void ctx.json(ctx.res, 200, { text: `${listLine(read.artifact)}\n--- content (${shape}) ---\n${read.content.slice(0, READ_CHARS)}${cut}` });
@@ -141,10 +141,12 @@ export function createArtifactRoutes(deps: ArtifactRouteDeps) {
     } else {
       if (body.title === undefined && body.content === undefined) return void ctx.json(ctx.res, 400, { error: "Send content (the whole new text), title, or both." });
       const base = seen.get(seenKey(ctx.botId, body.id));
+      // a write merges against the version the bot read; without one it would replace what people typed meanwhile
+      if (base === undefined) return void ctx.json(ctx.res, 409, { error: `Read ${body.id} with list_artifacts first (it may have changed), then call update_artifact with your change merged into it.` });
       result = await deps.client.update(body.id, {
         ...(newTitle.value === undefined ? {} : { title: newTitle.value }),
         ...(newContent.value === undefined ? {} : { content: newContent.value }),
-        ...(base === undefined ? {} : { baseVersion: base }),
+        baseVersion: base,
         ...(body.note ? { note: body.note } : {}),
         botName: name,
       }, call);

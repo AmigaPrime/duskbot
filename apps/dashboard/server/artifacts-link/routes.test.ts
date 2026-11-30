@@ -6,6 +6,7 @@ import { artifactsHomeHeaders } from "../../../../server/artifacts/access.ts";
 import { ARTIFACT_TOKEN } from "../../../../shared/artifacts.ts";
 import { generateEntitlementSigner, parseEntitlementSigner } from "../../../../shared/entitlement.ts";
 import type { StoredCloud } from "../clouds/types.ts";
+import { verifyBotToken } from "../../../artifacts/server/auth/tokens.ts";
 import { createArtifactsLinkRoutes } from "./routes.ts";
 import { artifactsLinkFromEnv, createArtifactsLink } from "./service.ts";
 
@@ -21,7 +22,7 @@ async function setup(options: { off?: boolean; clouds?: Record<string, StoredClo
   let clock = Date.now();
   const now = options.now ?? (() => clock);
   const link = options.off ? null : createArtifactsLink({ url: ART, internalSecret: SECRET, signer, clouds: { get: (id) => (options.clouds ?? { cl_1: cloud() })[id] ?? null },
-    unseal: (v) => v.slice(6), account: (id) => id === "acct-1" ? { id, email: "sid@example.test", name: "Sid", avatarUrl: null } : null, now,
+    unseal: (v) => v.slice(6), account: (id) => id === "acct-1" ? { id, email: "sid@example.test", name: "Sid", avatarUrl: null, createdAt: 1_700_000_000_000 } : null, plan: () => "paid", now,
     ...(options.fetch ? { fetch: options.fetch } : {}), wait: async () => {}, log: () => {} });
   const routes = createArtifactsLinkRoutes(link, { pageBase: "/dashboard", pagesUrl: "https://dusk.test/dashboard",
     fromBearer: (req: IncomingMessage) => req.headers.authorization === `Bearer omc_${"o".repeat(43)}` ? { id: "acct-1" } as never : null,
@@ -34,7 +35,7 @@ async function setup(options: { off?: boolean; clouds?: Record<string, StoredClo
 }
 
 const payloadOf = (token: string) => JSON.parse(Buffer.from(token.slice(8, token.indexOf(".")), "base64url").toString("utf8"));
-const verifies = (token: string) => verify(null, Buffer.from(token.slice(0, token.indexOf("."))), createPublicKey(signer.privateKey), Buffer.from(token.slice(token.indexOf(".") + 1), "base64url"));
+const verifies = (token: string) => verify(null, Buffer.from(token.slice(8, token.indexOf("."))), createPublicKey(signer.privateKey), Buffer.from(token.slice(token.indexOf(".") + 1), "base64url"));
 
 describe("artifacts link: bot tokens", () => {
   it("is off (404) without the three env names", async () => {
@@ -57,6 +58,8 @@ describe("artifacts link: bot tokens", () => {
     expect(body).toMatchObject({ cloudContractVersion: 1, url: ART });
     expect(body.token).toMatch(ARTIFACT_TOKEN);
     expect(verifies(body.token)).toBe(true);
+    expect(verifyBotToken(body.token, [{ kid: "art-test", key: createPublicKey(signer.privateKey) }])).toMatchObject({ ok: true, payload: { sub: "acct-1" } });
+    expect(verifyBotToken(body.token, [{ kid: "other", key: createPublicKey(signer.privateKey) }])).toEqual({ ok: false, reason: "unknown_kid" });
     const payload = payloadOf(body.token);
     expect(payload).toMatchObject({ v: 1, kid: "art-test", sub: "acct-1", aud: "artifacts", scope: ["bot:write"], src: "desktop" });
     expect(payload.exp - payload.iat).toBe(3600);
@@ -121,7 +124,7 @@ describe("artifacts link: web sign-in handoff", () => {
     const code = fresh();
     const ok = await redeem(code);
     expect(ok.status).toBe(200);
-    expect(await ok.json()).toEqual({ account: { id: "acct-1", email: "sid@example.test", name: "Sid" } });
+    expect(await ok.json()).toEqual({ account: { id: "acct-1", email: "sid@example.test", name: "Sid", createdAt: 1_700_000_000_000, plan: "paid" } });
     expect((await redeem(code)).status).toBe(410);
     const late = fresh();
     f.tick(61_000);
