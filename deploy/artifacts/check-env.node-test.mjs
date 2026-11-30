@@ -8,8 +8,8 @@ import { fileURLToPath } from "node:url";
 import { parseEnv, problems } from "./check-env.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const ART = "artifacts-preview.dusk.bot";
-const UC = "usercontent-preview.dusk.bot";
+const ART = "dusk-artifacts-preview.apps.siddz.com";
+const UC = "dusk-usercontent-preview.apps.siddz.com";
 const good = {
   DUSK_ARTIFACTS_PUBLIC_URL: `https://${ART}`,
   DUSK_ARTIFACTS_USERCONTENT_ORIGIN: `https://${UC}`,

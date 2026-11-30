@@ -75,9 +75,11 @@ deploy/artifacts/deploy.sh production artifacts    # only the shell and API
 DRY_RUN=1 deploy/artifacts/deploy.sh production    # build and check the env files, print the deploy commands
 ```
 
-- Hosts: `artifacts(-preview).dusk.bot` and `usercontent(-preview).dusk.bot` (a hyphen, not a second level: the
-  Cloudflare universal certificate covers one wildcard level). `ARTIFACTS_DOMAIN` and `USERCONTENT_DOMAIN` override
-  them; a bare label becomes `<label>.apps.siddz.com`, which needs no DNS change.
+- Hosts: production `artifacts.dusk.bot` and `usercontent.dusk.bot` ([Hosts and DNS](#hosts-and-dns) has the order
+  for their first deploy); preview `dusk-artifacts-preview.apps.siddz.com` and `dusk-usercontent-preview.apps.siddz.com`.
+  `ARTIFACTS_DOMAIN` and `USERCONTENT_DOMAIN` override them; a bare label becomes `<label>.apps.siddz.com`.
+- The artifacts list and editor live inside the Mac and phone apps; `artifacts.dusk.bot` is the engine they load and
+  the page a shared link opens.
 - Env: the `[artifacts]` section of `~/.config/duskbot/dusk.env`, names in `deploy/artifacts/production.env.example`.
   A name ending `_PREVIEW` or `_PRODUCTION` goes to that stage only, and a leading `ARTIFACTS_` is dropped, so
   `ARTIFACTS_MONGODB_URI_PREVIEW` reaches preview as `MONGODB_URI`. An older `deploy/env.mjs` refuses a dusk.env with
@@ -119,18 +121,30 @@ DRY_RUN=1 deploy/artifacts/deploy.sh production    # build and check the env fil
 
 ## Hosts and DNS
 
-Cloudflare, proxied, SSL mode Full (strict), WebSockets on:
+Production runs on `artifacts.dusk.bot` and `usercontent.dusk.bot`. Previews run on
+`dusk-artifacts-preview.apps.siddz.com` and `dusk-usercontent-preview.apps.siddz.com`, which the `*.apps.siddz.com`
+record already points at the VPS, so a preview needs no DNS change.
 
-| Record | Type | Target | Serves |
-| --- | --- | --- | --- |
-| `artifacts.dusk.bot` | A | 169.58.211.160 | `dusk-artifacts` |
-| `artifacts-preview.dusk.bot` | A | 169.58.211.160 | `dusk-artifacts-preview` |
-| `usercontent.dusk.bot` | A | 169.58.211.160 | `dusk-usercontent` (opaque mode) |
-| `usercontent-preview.dusk.bot` | A | 169.58.211.160 | `dusk-usercontent-preview` |
+Two facts decide the production steps:
 
-deployd writes each app's nginx site and gets its certificate on the first deploy with that `--domain`; nothing is
-edited by hand. A separate user-content domain (site mode) later adds its apex and `*` records, a CAA record for
-Let's Encrypt and Cloudflare, and a Search Console property.
+- The proxied `*.dusk.bot` record (192.0.2.1) and the Worker route `*.dusk.bot/*` belong to the managed-homes edge
+  Worker (`apps/cloud-service/docs/edge.md`). A dusk.bot host with no record of its own goes to that Worker and gets
+  its 404, never the VPS. Each host needs its own A record and a route with no Worker, which
+  `apps/cloud-service/scripts/edge-routes.mjs` adds for every proxied host.
+- deployd asks Let's Encrypt for a certificate only when the host resolves to the VPS's own IP. A proxied host resolves
+  to Cloudflare, so the first deploy has to happen while the record is DNS only. Renewals work through the proxy: they
+  use HTTP-01 on port 80, and the zone does not force HTTPS (the Worker answers plain http), which is how
+  `preview.dusk.bot` and `link.dusk.bot` already renew.
+
+The order for each host (usercontent first):
+
+1. A record `<host>` to 169.58.211.160, DNS only.
+2. `deploy/artifacts/deploy.sh production usercontent` (then `artifacts`); the deploy log says "certificate issued".
+3. Add the Worker route `<host>/*` with no Worker, so the edge Worker never takes the host.
+4. Switch the record to proxied; the origin now has a valid certificate for the zone's Full (strict) or Full mode.
+
+deployd writes each app's nginx site; nothing is edited by hand. A separate user-content domain (site mode) later adds
+its apex and `*` records, a CAA record for Let's Encrypt and Cloudflare, and a Search Console property.
 
 ## Verification
 
@@ -138,14 +152,14 @@ On preview after every deploy (and the same on production, plus a rollback drill
 `DUSK_ARTIFACTS_PUBLIC_VIEWING=0`):
 
 1. `deploy ls` shows both apps running, `deploy logs dusk-artifacts-preview` shows the start of this deploy, and
-   `curl -s https://artifacts-preview.dusk.bot/v1/health` answers 200.
-2. Headers: `curl -sI https://artifacts-preview.dusk.bot/` has the shell CSP with `frame-ancestors 'none'`,
+   `curl -s https://dusk-artifacts-preview.apps.siddz.com/v1/health` answers 200.
+2. Headers: `curl -sI https://dusk-artifacts-preview.apps.siddz.com/` has the shell CSP with `frame-ancestors 'none'`,
    `Cross-Origin-Opener-Policy: same-origin` and `X-Frame-Options: DENY`; `curl -sI
-   https://usercontent-preview.dusk.bot/shim/v1` has `default-src 'none'`, `webrtc 'block'`, `frame-ancestors` equal
+   https://dusk-usercontent-preview.apps.siddz.com/shim/v1` has `default-src 'none'`, `webrtc 'block'`, `frame-ancestors` equal
    to the parent list, `x-robots-tag: noindex, nofollow, noarchive` and `Cache-Control: no-store`. Compare with the
    goldens in the service's tests.
-3. `curl -s https://artifacts-preview.dusk.bot/robots.txt` blocks AdsBot and `/a/`, `/p/`;
-   `curl -s https://usercontent-preview.dusk.bot/robots.txt` is `Disallow: /`.
+3. `curl -s https://dusk-artifacts-preview.apps.siddz.com/robots.txt` blocks AdsBot and `/a/`, `/p/`;
+   `curl -s https://dusk-usercontent-preview.apps.siddz.com/robots.txt` is `Disallow: /`.
 4. A `/v1/live` websocket stays open 10 minutes idle, and a redeploy reloads a document with no lost edits.
 5. The two-profile live editing check and the browser end-to-end suite (`apps/artifacts/scripts/e2e.ts`) against the
    preview hosts.

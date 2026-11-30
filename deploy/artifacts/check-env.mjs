@@ -46,7 +46,8 @@ export function problems(app, stage, env, artifactsHost, usercontentHost) {
   if (origin && origin !== `https://${usercontentHost}`) out.push(`DUSK_ARTIFACTS_USERCONTENT_ORIGIN is not https://${usercontentHost}`);
   const mode = need("DUSK_ARTIFACTS_USERCONTENT_MODE");
   if (mode && mode !== "site" && mode !== "opaque") out.push("DUSK_ARTIFACTS_USERCONTENT_MODE is not site or opaque");
-  if (mode === "site" && usercontentHost.endsWith(".dusk.bot")) out.push("DUSK_ARTIFACTS_USERCONTENT_MODE=site needs its own registrable domain, not a dusk.bot host");
+  const site = (host) => host.split(".").slice(-2).join(".");
+  if (mode === "site" && [artifactsHost, "dusk.bot"].some((h) => site(h) === site(usercontentHost))) out.push("DUSK_ARTIFACTS_USERCONTENT_MODE=site needs its own registrable domain, apart from the shell's and dusk.bot");
   const parents = env.DUSK_ARTIFACTS_PARENT_ORIGINS;
   if (parents && !parents.split(",").map((s) => s.trim()).includes(`https://${artifactsHost}`)) out.push(`DUSK_ARTIFACTS_PARENT_ORIGINS leaves out https://${artifactsHost}`);
   if (app === "artifacts") {

@@ -5,8 +5,9 @@
 #   deploy/artifacts/deploy.sh preview [artifacts|usercontent]      dusk-artifacts-preview, dusk-usercontent-preview
 #   deploy/artifacts/deploy.sh production [artifacts|usercontent]   dusk-artifacts, dusk-usercontent
 # with no second argument both apps go out, usercontent first, so a new shell never frames an old shim.
-# hosts: artifacts(-preview).dusk.bot and usercontent(-preview).dusk.bot; ARTIFACTS_DOMAIN and USERCONTENT_DOMAIN
-# override them (a bare label becomes <label>.apps.siddz.com), e.g. before the dusk.bot DNS records exist.
+# hosts: production artifacts.dusk.bot and usercontent.dusk.bot (docs/artifacts.md has the DNS order); preview
+# dusk-artifacts-preview.apps.siddz.com and dusk-usercontent-preview.apps.siddz.com, which need no DNS change.
+# ARTIFACTS_DOMAIN and USERCONTENT_DOMAIN override them (a bare label becomes <label>.apps.siddz.com).
 # env: built from the [artifacts] section of ~/.config/duskbot/dusk.env (deploy/env.mjs) into temp files removed after
 # the deploy; ENV_FILE and USERCONTENT_ENV_FILE send ready files instead (0600, names in production.env.example).
 # DRY_RUN=1 builds and checks the env files, then prints the deploy commands without running them.
@@ -14,14 +15,14 @@ set -euo pipefail
 target="${1:-}"
 only="${2:-both}"
 case "$target" in
-  preview) suffix=-preview ;;
-  production) suffix= ;;
+  preview) suffix=-preview; default_art=dusk-artifacts-preview; default_uc=dusk-usercontent-preview ;;
+  production) suffix=; default_art=artifacts.dusk.bot; default_uc=usercontent.dusk.bot ;;
   *) echo "usage: $0 preview|production [artifacts|usercontent]" >&2; exit 2 ;;
 esac
 case "$only" in artifacts|usercontent|both) ;; *) echo "usage: $0 preview|production [artifacts|usercontent]" >&2; exit 2 ;; esac
 host() { case "$1" in *.*) printf %s "$1" ;; *) printf %s "$1.apps.siddz.com" ;; esac; }
-art_domain=$(host "${ARTIFACTS_DOMAIN:-artifacts$suffix.dusk.bot}")
-uc_domain=$(host "${USERCONTENT_DOMAIN:-usercontent$suffix.dusk.bot}")
+art_domain=$(host "${ARTIFACTS_DOMAIN:-$default_art}")
+uc_domain=$(host "${USERCONTENT_DOMAIN:-$default_uc}")
 [ "$art_domain" != "$uc_domain" ] || { echo "the artifacts and usercontent hosts must differ" >&2; exit 2; }
 cd "$(dirname "$0")/../.."
 
