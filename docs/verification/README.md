@@ -81,6 +81,7 @@ Use only mapped, tested commands:
 - [SMS (Twilio) chat channel](sms.md)
 - [Task fidelity: right place, right route, draft first](task-fidelity.md)
 - [Browser bench: hard real-world pages through the real browser](browser-bench.md)
+- [Browser feel: frame rate and latency of the live view](browser-feel.md)
 - [Chat widgets: prompts to try with a real bot](widget-prompts.md)
 - [Phone web app installation and safe areas](phone-web-app.md)
 - [Phone sync: pairing, relay and companion routes](mobile-sync.md)
