@@ -73,18 +73,21 @@ interface Client {
   notes: LiveNote[];
   failed: string[];
   socket: HocuspocusProviderWebsocket;
+  raw: Buffer[];
 }
 
 function connect(fx: Fixture, token: string, opts: { origin?: string; name?: string; doc?: Y.Doc } = {}): Client {
   const origin = opts.origin ?? ORIGIN;
+  const raw: Buffer[] = [];
   class OriginSocket extends WebSocket {
     constructor(url: string, protocols?: string | string[]) {
       super(url, protocols, { origin });
+      this.on("message", (data: Buffer) => raw.push(Buffer.from(data)));
     }
   }
   const socket = new HocuspocusProviderWebsocket({ url: fx.url, WebSocketPolyfill: OriginSocket, maxAttempts: 1, delay: 50, minDelay: 50 });
   const doc = opts.doc ?? new Y.Doc();
-  const client: Client = { doc, notes: [], failed: [], socket, provider: null as unknown as HocuspocusProvider };
+  const client: Client = { doc, notes: [], failed: [], socket, raw, provider: null as unknown as HocuspocusProvider };
   client.provider = new HocuspocusProvider({
     websocketProvider: socket,
     name: opts.name ?? `doc:${ID}`,
@@ -173,6 +176,41 @@ describe("live documents", () => {
     const anon = connect(fx, grant(fx, "tn", null, "viewer", "Mallory"));
     await until(() => anon.notes.some((n) => n.t === "me"));
     expect(anon.notes.find((n) => n.t === "me")).toMatchObject({ user: { name: "Guest" }, writable: false });
+  });
+
+  it("anonymous viewers never receive a collaborator's name or avatar, signed-in people do", async () => {
+    const fx = await start();
+    fx.tokens.set("ta", { artifactId: ID, accountId: "acc_a", role: "owner", name: "Ada Lovelace", avatarUrl: "https://dusk.bot/ada.png" });
+    const ada = connect(fx, "ta");
+    await until(() => ada.provider.isSynced);
+    ada.provider.awareness!.setLocalStateField("cursor", { anchor: 1, head: 1 });
+    await until(() => [...fx.live.hocuspocus.documents.get(`doc:${ID}`)!.awareness.getStates().values()].some((s) => s.user?.name === "Ada Lovelace"), 3000, "server has Ada");
+
+    const anon = connect(fx, grant(fx, "tn", null, "viewer", "Mallory"));
+    const member = connect(fx, grant(fx, "tm", "acc_m", "viewer", "Morgan Member"));
+    await until(() => anon.provider.isSynced && member.provider.isSynced);
+    ada.provider.awareness!.setLocalStateField("cursor", { anchor: 2, head: 2 });
+    anon.provider.awareness!.setLocalStateField("cursor", null);
+    const others = (c: Client) => [...c.provider.awareness!.getStates().entries()].filter(([id]) => id !== c.doc.clientID).map(([, s]) => s);
+    await until(() => others(anon).some((s) => s.user?.name === "Someone"), 3000, "anon sees someone");
+    await until(() => others(member).some((s) => s.user?.name === "Ada Lovelace"), 3000, "member sees Ada");
+    await new Promise((r) => setTimeout(r, 200));
+
+    const seen = others(anon);
+    expect(seen.length).toBeGreaterThan(0);
+    for (const s of seen) {
+      expect(s.user.name).toBe("Someone");
+      expect(s.user.avatarUrl).toBeUndefined();
+      expect(s.user.id).toMatch(/^p\d+$/);
+    }
+    const ada0 = others(member).find((s) => s.user?.name === "Ada Lovelace")!;
+    expect(seen.some((s) => s.user.color === ada0.user.color)).toBe(true);
+    expect(ada0.user.avatarUrl).toBe("https://dusk.bot/ada.png");
+    expect(others(member).some((s) => s.user?.name === "Someone")).toBe(false);
+
+    const bytes = Buffer.concat(anon.raw);
+    expect(anon.raw.length).toBeGreaterThan(2);
+    for (const leak of ["Ada Lovelace", "ada.png", "Morgan Member", ada0.user.id]) expect(bytes.includes(Buffer.from(leak))).toBe(false);
   });
 
   it("reloads the stored state after a server restart", async () => {

@@ -4,6 +4,7 @@ import type { Duplex } from "node:stream";
 import { Hocuspocus, type Connection, type Extension } from "@hocuspocus/server";
 import { WebSocketServer, type WebSocket } from "ws";
 import { ARTIFACT_LIMITS, ARTIFACT_ROUTES, type Role } from "../../../../shared/artifacts.ts";
+import { scrubAwareness } from "./awareness-scrub.ts";
 import { createDocStore } from "./doc-store.ts";
 import { artifactOf, LivePersistence } from "./persistence.ts";
 import type { DocStore, DocVersionSink, LiveDocRepo, LiveGrant, LiveNote, LivePeer } from "./types.ts";
@@ -49,6 +50,9 @@ export interface Live {
 
 const WRITE_ROLES: ReadonlySet<Role> = new Set(["editor", "owner"]);
 
+/** The documents on one socket whose grant is signed in: the only ones that may see collaborators' names. */
+const namedDocs = new WeakMap<Request, Set<string>>();
+
 export function peerFor(grant: LiveGrant, socketId: string): LivePeer {
   const seed = grant.accountId ? `${grant.artifactId}:${grant.accountId}` : `anon:${socketId}`;
   const hash = createHash("sha256").update(seed).digest();
@@ -71,7 +75,7 @@ export function createLive(opts: LiveOptions): Live {
   const guard: Extension = {
     extensionName: "dusk-guard",
     priority: 1000,
-    async onAuthenticate({ token, documentName, connectionConfig, socketId, instance }) {
+    async onAuthenticate({ token, documentName, connectionConfig, socketId, instance, request }) {
       const target = artifactOf(documentName);
       if (!target) throw new Error("unknown document");
       const grant = await opts.verifyLiveToken(token);
@@ -83,6 +87,9 @@ export function createLive(opts: LiveOptions): Live {
       const writable = WRITE_ROLES.has(role);
       connectionConfig.readOnly = !writable || persistence.isFull(documentName);
       const context: LiveContext = { grant: { ...grant, role }, user: peerFor(grant, socketId), writable, clients: new Set() };
+      const named = namedDocs.get(request);
+      if (grant.accountId !== null) named?.add(documentName);
+      else named?.delete(documentName);
       return context;
     },
     async connected({ connection, documentName }) {
@@ -140,6 +147,14 @@ export function createLive(opts: LiveOptions): Live {
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
       const request = new Request(`http://${req.headers.host ?? "localhost"}${req.url ?? "/"}`, { headers });
+      const named = new Set<string>();
+      namedDocs.set(request, named);
+      // security invariant: presence reaches a socket with names only for documents a signed-in grant opened on it;
+      // anonymous link or public viewers get "Someone" and a colour. It filters at the socket, default deny, because
+      // Hocuspocus sends the first awareness snapshot from the Connection constructor, before any hook runs.
+      const send = ws.send.bind(ws) as (data: unknown, ...rest: unknown[]) => void;
+      ws.send = ((data: unknown, ...rest: unknown[]) =>
+        send(data instanceof Uint8Array ? scrubAwareness(data, (name) => named.has(name), PEER_COLORS) : data, ...rest)) as typeof ws.send;
       const client = hocuspocus.handleConnection(ws, request);
       ws.on("message", (data: Buffer, isBinary: boolean) => {
         if (isBinary) client.handleMessage(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
