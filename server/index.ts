@@ -542,7 +542,7 @@ import {
   ProviderTurnGenerationRegistry,
   RetiredTurnRegistry,
   guardTurnDispatch,
-  isTurnEventQuarantined,
+  isTurnEventQuarantined, InactiveTurnError,
 } from "./turn-dispatch-guard.ts";
 import { createBrowsersFlush, type BrowsersFlushReply } from "./browser/exit-flush.ts";
 import { createGracefulShutdown } from "./graceful-shutdown.ts";
@@ -1703,10 +1703,6 @@ function sessionBearer(capability: Omit<InternalCapability, "orphanExpiresAt">):
   const token = randomBytes(24).toString("hex");
   credentials.set(slot, { grants, token });
   return token;
-}
-
-class InactiveTurnError extends Error {
-  constructor() { super("cannot mint an integration capability for an inactive turn"); }
 }
 
 function mintInternalCapability(capability: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt">, { perTurn = false } = {}): string {
@@ -9588,9 +9584,7 @@ async function beginTurn(
         drainQueuedSends();
       }
     } catch (cause) {
-      // a Stop or handoff abort mid-setup revokes the turn's grants first, so its next mint refuses: that is the stop, not a failure
-      let e = cause instanceof InactiveTurnError && !directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)
-        ? new DirectTurnSetupCancelled("turn stopped during setup") : cause;
+      let e = cause instanceof InactiveTurnError && !directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId) ? new DirectTurnSetupCancelled("turn stopped during setup") : cause;
       // Only the driver can prove a task was never submitted; an error string is not that proof.
       const mayRecover = e instanceof TurnNotStartedError &&
         directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId);

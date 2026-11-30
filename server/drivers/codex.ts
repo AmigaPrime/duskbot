@@ -1075,14 +1075,12 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
         return true;
       };
       const turnError = (error: { message?: unknown; codexErrorInfo?: unknown }) => {
-        const raw = String(error.message);
-        const policy = codexPolicyRefusal(error.codexErrorInfo);
-        if (policy) { state.policyRefused = true; console.warn(`codex: OpenAI refused a request under a usage policy: ${raw.slice(0, 300)}`); }
+        const raw = String(error.message), policy = codexPolicyRefusal(error.codexErrorInfo);
         const refused = !policy && chatgptTurn && loginMark() !== null && (codexSignInRefused(error) ||
           (state.authRecovery && !/\b403\b|forbidden/i.test(raw) && /\b401\b|unauthorized/i.test(raw)));
         if ((abandoned && refusedModelRetried) || retryLoginRace(raw, refused)) return; // a relaunched attempt's last words
         // a refused sign-in is a sign-out; a model ChatGPT refused this account (a CLI older than it) runs once more, unseen, on the default
-        if (refused) state.signInRefused = true;
+        if (refused) state.signInRefused = true; else if (policy) { state.policyRefused = true; console.warn(`codex: OpenAI refused a request under a usage policy: ${raw.slice(0, 300)}`); }
         else if (route === "own" && !refusedModelRetried && !state.streamed && attempt < RETRY_MAX_ATTEMPTS - 1 && codexAccountRefusedModel(raw, route)) {
           hideRefusedModel(raw);
           const usable = codexUsableModel(models, ownRefused);
