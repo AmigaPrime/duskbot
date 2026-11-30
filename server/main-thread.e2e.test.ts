@@ -249,3 +249,47 @@ it("keeps the main chat main after writing in a /new conversation, archives an e
     await fixture.close();
   }
 }, 120_000);
+
+it("deleting conversations makes another main, takes an empty /new one left behind with it, and leaves one plain chat", async () => {
+  const { fixture, dataDir, api, cli, wire, tasks, replied } = await launch();
+  try {
+    await api("PUT", "/api/config", { threads: { maxConcurrentPerBot: 1 } });
+    const { bot } = await cli("new-bot", "--name", "Deleter");
+    writeFileSync(join(dataDir, "room-plan.json"), JSON.stringify({
+      [bot.id]: { turns: [{ reply: "Main one." }, { reply: "Side one." }, { reply: "Side two." }, { reply: "Side again." }] },
+    }));
+    const main = bot.activeTaskId as string;
+    await cli("send", "--bot", bot.id, "--task", main, "--text", "Hello in main.");
+    await replied(bot.id, main, "Main one.");
+    const first = (await api("POST", `/api/bots/${bot.id}/tasks`, { from: main }, 201)).task;
+    await cli("send", "--bot", bot.id, "--task", first.threadId, "--text", "First side chat.");
+    await replied(bot.id, first.threadId, "Side one.");
+    const second = (await api("POST", `/api/bots/${bot.id}/tasks`, { from: first.threadId }, 201)).task;
+    await cli("send", "--bot", bot.id, "--task", second.threadId, "--text", "Second side chat.");
+    await replied(bot.id, second.threadId, "Side two.");
+    const empty = (await api("POST", `/api/bots/${bot.id}/tasks`, { select: false }, 201)).task;
+    expect(empty.side).toBe(true);
+    expect((await wire(bot.id)).threadId).toBe(second.threadId);
+
+    // the main chat goes: a side chat the person wrote in becomes main, and the empty one beside it is archived
+    await api("DELETE", `/api/bots/${bot.id}/tasks/${main}`);
+    expect((await wire(bot.id)).mainThreadId).toBe(second.threadId);
+    expect((await tasks(bot.id)).find((task) => task.threadId === second.threadId).side).toBeUndefined();
+    expect((await tasks(bot.id)).find((task) => task.threadId === empty.threadId).archivedAt).toEqual(expect.any(Number));
+
+    // the promoted chat stays main after the person writes in the other side chat
+    await cli("send", "--bot", bot.id, "--task", first.threadId, "--text", "Back in the first side chat.");
+    await replied(bot.id, first.threadId, "Side again.");
+    expect((await wire(bot.id)).mainThreadId).toBe(second.threadId);
+
+    // the conversation on screen goes: the one left is on screen and main
+    await api("DELETE", `/api/bots/${bot.id}/tasks/${second.threadId}`);
+    const open = (await tasks(bot.id)).filter((task) => task.archivedAt === undefined && !task.routineRunId);
+    expect(open.map((task) => task.threadId)).toEqual([first.threadId]);
+    const after = await wire(bot.id);
+    expect(after.threadId).toBe(first.threadId);
+    expect(after.mainThreadId).toBe(first.threadId);
+  } finally {
+    await fixture.close();
+  }
+}, 120_000);

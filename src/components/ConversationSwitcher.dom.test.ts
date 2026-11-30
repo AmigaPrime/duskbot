@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, Task } from "@/state/store";
 
-const fixture = vi.hoisted(() => ({ dispatch: vi.fn() }));
+const fixture = vi.hoisted(() => ({ dispatch: vi.fn(), confirm: vi.fn(async (_request: { body?: unknown }) => true) }));
+vi.mock("./ConfirmDialog", async (importOriginal) => ({ ...await importOriginal<typeof import("./ConfirmDialog")>(), askConfirm: fixture.confirm }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: original.initialState, dispatch: fixture.dispatch }) };
@@ -30,6 +31,8 @@ let host: HTMLDivElement;
 let root: Root;
 beforeEach(() => {
   fixture.dispatch.mockReset();
+  fixture.confirm.mockReset();
+  fixture.confirm.mockResolvedValue(true);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -147,5 +150,79 @@ describe("the bot panel's conversations", () => {
     expect(field.className).toContain("w-full");
     flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "switchTask", botId: "pepper", threadId: "side2" });
+  });
+});
+
+describe("deleting a conversation", () => {
+  const rowMenu = () => document.body.querySelector("[data-conversation-row-menu]");
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it("keeps each row's ⋯ hidden until the row is hovered or focused, and never shows it on a touch screen", () => {
+    show(pill(bot("main", two)));
+    click(host.querySelector("[data-chathead-crumb]"));
+    const more = [...host.querySelectorAll("[data-conversation-switcher] [data-conversation-more]")];
+    expect(more).toHaveLength(3);
+    for (const button of more) {
+      const classes = button.className.split(/\s+/);
+      expect(classes).toEqual(expect.arrayContaining(["opacity-0", "group-hover/conversation:opacity-100", "focus-visible:opacity-100", "touch:hidden"]));
+      expect(button.getAttribute("aria-label")).toMatch(/^Actions for /);
+    }
+  });
+
+  it("opens a menu from the ⋯ whose Delete asks first, then deletes and closes the switcher", async () => {
+    show(pill(bot("main", two)));
+    click(host.querySelector("[data-chathead-crumb]"));
+    click(host.querySelector("[data-conversation=older] [data-conversation-more]"));
+    expect(host.querySelector("[data-conversation=older] [data-conversation-more]")!.getAttribute("aria-expanded")).toBe("true");
+    const remove = rowMenu()!.querySelector<HTMLButtonElement>("[data-conversation-delete]")!;
+    expect(remove.textContent).toBe("Delete conversation");
+    click(remove);
+    expect(host.querySelector("[aria-expanded=true][data-chathead-crumb]")).toBeNull();
+    expect(fixture.confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Delete conversation?", confirmLabel: "Delete conversation", tone: "danger" }));
+    await settle();
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "deleteTask", botId: "pepper", threadId: "older" });
+  });
+
+  it("deletes nothing when the person cancels, and offers the main chat too", async () => {
+    fixture.confirm.mockResolvedValue(false);
+    show(pill(bot("main", two)));
+    click(host.querySelector("[data-chathead-crumb]"));
+    click(host.querySelector("[data-conversation=main] [data-conversation-more]"));
+    click(rowMenu()!.querySelector("[data-conversation-delete]"));
+    expect(String(fixture.confirm.mock.calls[0]![0].body)).toContain("Main chat");
+    await settle();
+    expect(fixture.dispatch).not.toHaveBeenCalledWith(expect.objectContaining({ type: "deleteTask" }));
+  });
+
+  it("opens the same menu on a hold or a right click of the row, and keeps Delete off a conversation still working", () => {
+    show(pill(bot("main", [...two.filter((entry) => entry.threadId !== "older"), task("older", "Quarter numbers", 90, { side: true, busy: true })])));
+    click(host.querySelector("[data-chathead-crumb]"));
+    flushSync(() => host.querySelector("[data-conversation=older] [data-conversation-open]")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+    expect(rowMenu()!.querySelector<HTMLButtonElement>("[data-conversation-delete]")!.disabled).toBe(true);
+  });
+
+  it("offers no ⋯ to a person who can only read the bot", () => {
+    show(pill(bot("main", two, { yourAccess: "view" })));
+    click(host.querySelector("[data-chathead-crumb]"));
+    expect(host.querySelector("[data-conversation-more]")).toBeNull();
+  });
+
+  it("deletes from the bot panel's rows the same way", async () => {
+    show(createElement(ConversationsCard, { bot: bot("main", two) }));
+    click(host.querySelector("[data-conversation=fresh] [data-conversation-more]"));
+    click(rowMenu()!.querySelector("[data-conversation-delete]"));
+    await settle();
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "deleteTask", botId: "pepper", threadId: "fresh" });
+  });
+
+  it("goes back to the plain single-chat header and no panel list once one conversation is left, archived ones aside", () => {
+    const leftOver = [...one, task("gone", "Old one", 3, { side: true, archivedAt: 1 }), task("run", "Morning run", 0, { routineRunId: "r" })];
+    show(pill(bot("main", leftOver)));
+    expect(host.querySelector("[data-chathead-crumb]")).toBeNull();
+    expect(host.querySelector("[data-chathead-conversation]")).toBeNull();
+    expect(host.querySelector("[data-chathead-group]")).toBeNull();
+    expect(host.querySelectorAll("button")).toHaveLength(1);
+    show(createElement(ConversationsCard, { bot: bot("main", leftOver) }));
+    expect(host.querySelector("[data-panel-card]")).toBeNull();
   });
 });

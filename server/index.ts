@@ -13432,7 +13432,7 @@ ROUTES.push(createChannelRoutes({
   rejectDeletedThreadSkillStages,
 }));
 const taskRoutes = createTaskRoutes({
-  store, threadRead: teamMessages.seen, leftForNewChat, greetNewChat,
+  store, threadRead: teamMessages.seen, leftForNewChat, greetNewChat, mainThread: botMainThread,
   cloudHome: Boolean(CLOUD_HOME),
   desktopManaged: DESKTOP_MANAGED,
   routines: () => routines,

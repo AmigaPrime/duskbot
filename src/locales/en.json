@@ -3058,6 +3058,8 @@
   "task.untitledConversation": "New conversation",
   "chat.conversations.main": "Main chat",
   "chat.conversations.switch": "Conversations, {name}",
+  "chat.conversations.delete": "Delete conversation",
+  "chat.conversations.deleteConfirm": "Delete conversation?",
   "task.matching": "{count} matching threads",
   "task.list": "Threads",
   "task.namedList": "{name} threads",

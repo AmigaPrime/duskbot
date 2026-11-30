@@ -20,6 +20,7 @@ const notActions: Array<{ file: string; snippet: string; why: string }> = [
   { file: "components/ChatView.tsx", snippet: "-ml-2.5 w-0 shrink-0 text-ink-secondary", why: "decorative chevron in the Simple bot pill; the whole pill is the tap target" },
   { file: "components/SidebarArchived.tsx", snippet: "shrink-0 opacity-60 transition-opacity", why: "an archived bot's avatar, dimmed until hovered; the whole row is the tap target and already visible" },
   { file: "components/SidebarArchived.tsx", snippet: "pr-7 opacity-60 transition-opacity", why: "an archived bot's name and preview, dimmed until hovered; the whole row is the tap target and already visible" },
+  { file: "components/ConversationRows.tsx", snippet: "group-hover/conversation:opacity-100 touch:hidden", why: "a conversation row's ⋯ is hidden on touch screens on purpose: a hold on the row opens the same menu there" },
 ];
 
 function sourceFiles(dir: string): string[] {
