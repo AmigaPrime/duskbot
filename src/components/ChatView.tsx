@@ -92,7 +92,7 @@ import { NewConversationInstead } from "./NewConversationInstead";
 import { useColorUserBubbles } from "@/lib/user-bubble-preference";
 import { grokAccentText, userBubbleStyle } from "@/lib/user-bubble-tone";
 import { ToolActivity } from "./ToolActivity";
-import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { DocumentCard } from "./documents/DocumentCard";
+import { DataResultChip } from "./DataResultChip"; import { PublishedPageCard } from "./PublishedPageCard"; import { DocumentCard } from "./documents/DocumentCard"; import { ArtifactCard } from "./artifacts/ArtifactCard";
 import { ThreadRefText } from "./ThreadRefs";
 import { optionsCardRow, settledCardGoes } from "./OptionsCardRow";
 import { MessageBoundary } from "./MessageBoundary";
@@ -790,7 +790,7 @@ function hiddenChatRow(message: Message, botId: string, showToolCalls: boolean, 
     case "routine.run":
       return false;
     default:
-      if (message.publishedPage || message.document) return false;
+      if (message.publishedPage || message.document || message.artifact) return false;
       if (message.role === "user" && !peerLine(message) && !peerRequest(message, botId)) return routineStartName(message) !== null;
       return !message.attachments?.length && isPureLeakedBotText(message.text);
   }
@@ -949,6 +949,7 @@ const MessagesList = memo(function MessagesList({
             default: {
               if (m.publishedPage) return <PublishedPageCard message={m} />;
               if (m.document) return <DocumentCard message={m} />;
+              if (m.artifact) return <ArtifactCard message={m} />;
               return (
                 <Bubble
                   message={m}
