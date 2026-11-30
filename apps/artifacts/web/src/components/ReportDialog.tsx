@@ -64,8 +64,8 @@ export function ReportDialog({ open, onClose, id, version }: { open: boolean; on
                   {REASONS.map((r) => (
                     <label key={r.value} className="flex h-9 cursor-pointer items-center gap-3 rounded-[10px] px-2 text-[14px] hover:bg-ink/[0.04]">
                       <input type="radio" name="report-reason" value={r.value} checked={reason === r.value} onChange={() => setReason(r.value)} className="peer sr-only" />
-                      <span aria-hidden="true" className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-full transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus", reason === r.value ? "bg-ink" : "bg-ink/[0.1]")}>
-                        <span className={cn("size-1.5 rounded-full bg-app transition-transform duration-150", reason === r.value ? "scale-100" : "scale-0")} />
+                      <span aria-hidden="true" className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-full transition-colors duration-(--dur-quick) peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-focus", reason === r.value ? "bg-ink" : "bg-ink/[0.1]")}>
+                        <span className={cn("size-1.5 rounded-full bg-app transition-[transform,opacity] duration-(--dur-quick)", reason === r.value ? "scale-100 opacity-100" : "scale-50 opacity-0")} />
                       </span>
                       {r.label}
                     </label>

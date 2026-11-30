@@ -172,7 +172,7 @@ export function List() {
             <span className="text-[15px] font-medium tracking-[-0.01em]">Artifacts</span>
           </a>
           <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-2">
-            <label className="group flex h-9 w-[clamp(120px,32vw,300px)] items-center gap-2 rounded-full bg-ink/[0.05] ps-3 pe-1.5 transition-colors duration-150 focus-within:bg-ink/[0.07] focus-within:outline-2 focus-within:outline-focus">
+            <label className="group flex h-9 w-[clamp(120px,32vw,300px)] items-center gap-2 rounded-full bg-ink/[0.05] ps-3 pe-1.5 transition-colors duration-(--dur-quick) focus-within:bg-ink/[0.07] focus-within:outline-2 focus-within:outline-focus">
               <Search size={15} aria-hidden="true" className="shrink-0 text-ink-tertiary" />
               <span className="sr-only">Search artifacts</span>
               <input
@@ -216,7 +216,7 @@ export function List() {
               role="tab"
               aria-selected={tab === t.value}
               onClick={() => { setTab(t.value); setItems(null); }}
-              className={cn("h-8 shrink-0 rounded-full px-3 text-[13.5px] transition-colors duration-150", tab === t.value ? "bg-ink/[0.07] font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.04] hover:text-ink")}
+              className={cn("h-8 shrink-0 rounded-full px-3 text-[13.5px] transition-colors duration-(--dur-quick)", tab === t.value ? "bg-ink/[0.07] font-medium text-ink" : "text-ink-secondary hover:bg-ink/[0.04] hover:text-ink")}
             >
               {t.label}
             </button>

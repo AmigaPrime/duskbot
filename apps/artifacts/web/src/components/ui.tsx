@@ -16,7 +16,7 @@ const TONES: Record<Tone, string> = {
 
 export function buttonClass(tone: Tone = "quiet", size: "sm" | "md" = "md", className?: string) {
   return cn(
-    "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] disabled:active:scale-100",
+    "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full font-medium transition-[background-color,color,transform] duration-(--dur-quick) ease-out active:scale-[0.97] disabled:active:scale-100",
     size === "sm" ? "h-8 px-3 text-[13px]" : "h-9 px-4 text-[14px]",
     TONES[tone],
     className,
@@ -35,7 +35,7 @@ export function IconButton({ label, className, children, active, ...rest }: Comp
       title={label}
       {...rest}
       className={cn(
-        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-[background-color,color,transform] duration-150 ease-out hover:bg-ink/[0.06] hover:text-ink active:scale-[0.94] disabled:opacity-40",
+        "relative inline-flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary transition-[background-color,color,transform] duration-(--dur-quick) ease-out hover:bg-ink/[0.06] hover:text-ink active:scale-[0.95] disabled:opacity-40",
         "touch:after:absolute touch:after:inset-[-6px] touch:after:content-['']",
         active && "bg-ink/[0.06] text-ink",
         className,
@@ -66,7 +66,7 @@ export function Avatar({ name, src, size = 24, ring, className }: { name: string
 }
 
 /** Keeps a closing overlay mounted for its exit, then lets it go. */
-export function usePresenceState(open: boolean, exitMs = 120) {
+export function usePresenceState(open: boolean, exitMs = 150) {
   const [mounted, setMounted] = useState(open);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
@@ -144,7 +144,7 @@ export function MenuList({ items, onPick, label, radio }: { items: MenuEntry[]; 
           tabIndex={-1}
           onClick={() => { if (item.disabled) return; onPick(); item.onSelect(); }}
           className={cn(
-            "flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-start text-[14px] outline-none transition-colors duration-100",
+            "flex h-9 w-full items-center gap-2.5 rounded-[10px] px-2.5 text-start text-[14px] outline-none transition-colors duration-(--dur-quick)",
             "hover:bg-menu-hover focus-visible:bg-menu-hover",
             item.danger ? "text-danger" : "text-ink",
             item.disabled && "pointer-events-none opacity-40",
@@ -220,7 +220,7 @@ export function Select<T extends string>({ value, options, onChange, label, clas
           disabled={disabled}
           onClick={toggle}
           {...aria}
-          className={cn("inline-flex h-8 items-center gap-1 rounded-full ps-3 pe-2 text-[13px] text-ink-secondary transition-colors duration-150 hover:bg-ink/[0.06] hover:text-ink disabled:pointer-events-none disabled:opacity-50", className)}
+          className={cn("inline-flex h-8 items-center gap-1 rounded-full ps-3 pe-2 text-[13px] text-ink-secondary transition-colors duration-(--dur-quick) hover:bg-ink/[0.06] hover:text-ink disabled:pointer-events-none disabled:opacity-50", className)}
         >
           {current?.icon}
           <span className="whitespace-nowrap">{current?.label}</span>
@@ -233,7 +233,7 @@ export function Select<T extends string>({ value, options, onChange, label, clas
 
 export function Dialog({ open, onClose, label, children, width = 460, className }: { open: boolean; onClose: () => void; label: string; children: ReactNode; width?: number; className?: string }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const { mounted, leaving } = usePresenceState(open, 140);
+  const { mounted, leaving } = usePresenceState(open, 150);
   const titleId = useId();
   useEffect(() => {
     const el = ref.current;
@@ -248,7 +248,7 @@ export function Dialog({ open, onClose, label, children, width = 460, className 
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}
       style={{ width: `min(${width}px, calc(100vw - 24px))` }}
-      className={cn("m-auto max-h-[calc(100dvh-48px)] overflow-visible bg-transparent p-0 backdrop:bg-transparent", leaving ? "animate-pop-out" : "animate-pop-in", className)}
+      className={cn("m-auto max-h-[calc(100dvh-48px)] overflow-visible bg-transparent p-0 backdrop:bg-transparent", leaving ? "animate-pop-out" : "animate-modal-in", className)}
     >
       <span id={titleId} className="sr-only">{label}</span>
       {children}
@@ -262,7 +262,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     <div role="radiogroup" aria-label={label} className="relative inline-grid h-8 rounded-full bg-ink/[0.06] p-0.5" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
       <span
         aria-hidden="true"
-        className="absolute inset-y-0.5 start-0.5 rounded-full bg-sheet shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-transform duration-200 ease-[var(--ease-out-soft)] motion-reduce:transition-none dark:bg-raised-hover"
+        className="absolute inset-y-0.5 start-0.5 rounded-full bg-sheet shadow-[0_1px_2px_rgb(0_0_0/0.08)] transition-transform duration-(--dur-fast) ease-(--ease-out-soft) motion-reduce:transition-none dark:bg-raised-hover"
         style={{ width: `calc((100% - 4px) / ${options.length})`, transform: `translateX(${at * 100}%)` }}
       />
       {options.map((o) => (
@@ -280,7 +280,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
             (e.currentTarget.parentElement?.querySelectorAll("button")[options.indexOf(next)] as HTMLButtonElement | undefined)?.focus();
           }}
           tabIndex={o.value === value ? 0 : -1}
-          className={cn("relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors duration-150", o.value === value ? "text-ink" : "text-ink-secondary hover:text-ink")}
+          className={cn("relative z-10 inline-flex items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium transition-colors duration-(--dur-quick)", o.value === value ? "text-ink" : "text-ink-secondary hover:text-ink")}
         >
           {o.icon}{o.label}
         </button>

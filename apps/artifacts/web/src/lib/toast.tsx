@@ -11,7 +11,7 @@ export function toast(text: string) {
   toasts = [...toasts.slice(-2), { id, text }];
   emit();
   setTimeout(() => { toasts = toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t)); emit(); }, 2600);
-  setTimeout(() => { toasts = toasts.filter((t) => t.id !== id); emit(); }, 2760);
+  setTimeout(() => { toasts = toasts.filter((t) => t.id !== id); emit(); }, 2850);
 }
 
 export function Toasts() {

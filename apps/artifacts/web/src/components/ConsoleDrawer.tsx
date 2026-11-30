@@ -20,7 +20,7 @@ export function ConsoleDrawer({ errors, title, version, onClear }: { errors: Fra
         <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="flex h-full flex-1 items-center gap-2 text-start text-[13px] text-ink-secondary hover:text-ink">
           <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-medium tabular-nums text-white">{errors.length}</span>
           {errors.length === 1 ? "1 error in the preview" : `${errors.length} errors in the preview`}
-          <ChevronUp size={14} aria-hidden="true" className={cn("transition-transform duration-200", open ? "rotate-0" : "rotate-180")} />
+          <ChevronUp size={14} aria-hidden="true" className={cn("transition-transform duration-(--dur-fast)", open ? "rotate-0" : "rotate-180")} />
         </button>
         <button
           type="button"

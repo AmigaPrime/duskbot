@@ -7,7 +7,7 @@ import { cn } from "./ui";
 export function SheetThumb({ kind, format, lines, head, className }: { kind: ArtifactKind; format: ArtifactFormat; lines?: string[]; head: number; className?: string }) {
   const edges = Math.min(2, Math.max(0, head - 1));
   return (
-    <div aria-hidden="true" className={cn("relative aspect-[16/10] overflow-hidden rounded-[14px] bg-thumb transition-colors duration-150", className)}>
+    <div aria-hidden="true" className={cn("relative aspect-[16/10] overflow-hidden rounded-[14px] bg-thumb transition-colors duration-(--dur-quick)", className)}>
       {edges >= 2 && <span className="sheet-edge sheet-edge-2 absolute inset-x-[20%] top-[calc(16%-14px)] h-8 rounded-[7px] bg-[color-mix(in_srgb,var(--color-thumb-sheet)_45%,var(--color-thumb))] shadow-[0_1px_1px_rgb(0_0_0/0.04)]" />}
       {edges >= 1 && <span className="sheet-edge sheet-edge-1 absolute inset-x-[16%] top-[calc(16%-7px)] h-8 rounded-[8px] bg-[color-mix(in_srgb,var(--color-thumb-sheet)_75%,var(--color-thumb))] shadow-[0_1px_1px_rgb(0_0_0/0.04)]" />}
       <div className="sheet-top absolute inset-x-[12%] bottom-[-10%] top-[16%] overflow-hidden rounded-[9px] bg-thumb-sheet shadow-[0_1px_2px_rgb(0_0_0/0.05)]">

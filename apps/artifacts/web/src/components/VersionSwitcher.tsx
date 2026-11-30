@@ -37,7 +37,7 @@ export function VersionSwitcher({ versions, head, viewing, onView, onRestore, op
   return (
     <div data-version-switcher className="relative inline-flex h-8 items-center rounded-full bg-ink/[0.05]">
       <button type="button" aria-label="Older version" disabled={older === null} onClick={() => older !== null && onView(older)}
-        className="inline-flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors duration-150 hover:text-ink disabled:opacity-30">
+        className="inline-flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors duration-(--dur-quick) hover:text-ink disabled:opacity-30">
         <ChevronLeft size={15} aria-hidden="true" />
       </button>
       <button
@@ -47,13 +47,13 @@ export function VersionSwitcher({ versions, head, viewing, onView, onRestore, op
         aria-expanded={open}
         aria-label={`Version ${current.n} of ${head}, by ${authorLabel(current)}, ${ago(current.createdAt)}. Show all versions`}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] tabular-nums text-ink-secondary transition-colors duration-150 hover:text-ink"
+        className="inline-flex h-8 items-center gap-1.5 px-1 text-[13px] tabular-nums text-ink-secondary transition-colors duration-(--dur-quick) hover:text-ink"
       >
         <span className={cn("font-medium", current.n === head ? "text-ink" : "text-accent-text")}>v{current.n}</span>
         {!compact && <><span aria-hidden="true">·</span><span className="max-w-[96px] truncate">{authorLabel(current)}</span><span aria-hidden="true">·</span><span>{agoShort(current.createdAt)}</span></>}
       </button>
       <button type="button" aria-label="Newer version" disabled={newer === null} onClick={() => newer !== null && onView(newer)}
-        className="inline-flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors duration-150 hover:text-ink disabled:opacity-30">
+        className="inline-flex size-8 items-center justify-center rounded-full text-ink-secondary transition-colors duration-(--dur-quick) hover:text-ink disabled:opacity-30">
         <ChevronRight size={15} aria-hidden="true" />
       </button>
       <Popover open={open} onClose={() => setOpen(false)} anchor={anchor} align="end" width={340}>
@@ -76,7 +76,7 @@ export function VersionList({ versions, head, viewing, onView, onRestore }: Omit
           return (
             <li key={v.n} className="group relative">
               <span aria-hidden="true" className={cn("absolute start-[22px] w-px bg-edge", i === 0 ? "top-1/2" : "top-0", i === versions.length - 1 ? "bottom-1/2" : "bottom-0")} />
-              <div className={cn("relative flex items-start gap-3 rounded-[10px] py-2 pe-2 ps-3 transition-colors duration-100", selected ? "bg-ink/[0.06]" : "hover:bg-ink/[0.04]")}>
+              <div className={cn("relative flex items-start gap-3 rounded-[10px] py-2 pe-2 ps-3 transition-colors duration-(--dur-quick)", selected ? "bg-ink/[0.06]" : "hover:bg-ink/[0.04]")}>
                 <span aria-hidden="true" className={cn("relative z-10 mt-[5px] size-[9px] shrink-0 rounded-full", selected ? "bg-ink" : "bg-app shadow-[inset_0_0_0_1.5px_var(--color-hairline)]")} style={{ marginInlineStart: 6 }} />
                 <button
                   type="button"
@@ -101,7 +101,7 @@ export function VersionList({ versions, head, viewing, onView, onRestore }: Omit
                     type="button"
                     onClick={() => onRestore(v.n)}
                     aria-label={`Restore version ${v.n}`}
-                    className="absolute end-2 top-1/2 z-10 inline-flex h-7 -translate-y-1/2 items-center gap-1 rounded-full bg-sheet px-2.5 text-[12px] font-medium text-ink opacity-0 shadow-[0_0_0_1px_var(--color-edge)] transition-opacity duration-150 focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 dark:bg-raised-hover"
+                    className="absolute end-2 top-1/2 z-10 inline-flex h-7 -translate-y-1/2 items-center gap-1 rounded-full bg-sheet px-2.5 text-[12px] font-medium text-ink opacity-0 shadow-[0_0_0_1px_var(--color-edge)] transition-opacity duration-(--dur-quick) focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 dark:bg-raised-hover"
                     data-selected={selected || undefined}
                     style={selected ? { opacity: 1 } : undefined}
                   >

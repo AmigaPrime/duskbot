@@ -44,6 +44,12 @@
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+:root {
+  --dur-quick: 150ms;
+  --dur-fast: 250ms;
+  --dur-medium: 350ms;
+}
+
 [data-theme="dark"] {
   color-scheme: dark;
   --color-app: #121212;
@@ -99,41 +105,44 @@ p { text-wrap: pretty; }
   box-shadow: 0 0 0 1px var(--color-edge), 0 10px 20px -3px rgb(28 28 28 / 0.1), 0 4px 6px -4px rgb(28 28 28 / 0.1);
 }
 [data-theme="dark"] .pop-surface {
-  box-shadow: 0 0 0 1px var(--color-edge), 0 16px 40px -12px rgb(0 0 0 / 0.6), 0 2px 8px -2px rgb(0 0 0 / 0.4);
+  box-shadow: 0 0 0 1px var(--color-edge), 0 16px 40px -12px rgb(0 0 0 / 0.2), 0 2px 8px -2px rgb(0 0 0 / 0.18);
 }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.97); } }
-@keyframes pop-out { to { opacity: 0; transform: scale(0.97); } }
+@keyframes pop-out { to { opacity: 0; transform: scale(0.99); } }
+@keyframes modal-in { from { opacity: 0; transform: scale(0.96); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
-.animate-pop-in { animation: pop-in 150ms var(--ease-out-soft) both; }
-.animate-pop-out { animation: pop-out 120ms var(--ease-out-soft) both; }
-.animate-fade-in { animation: fade-in 200ms var(--ease-out-soft) both; }
-.animate-fade-out { animation: fade-out 140ms ease-out both; }
-.animate-rise-in { animation: rise-in 200ms var(--ease-out-soft) both; }
+.animate-pop-in { animation: pop-in var(--dur-fast) var(--ease-out-soft) both; }
+.animate-pop-out { animation: pop-out var(--dur-quick) var(--ease-out-soft) both; }
+.animate-modal-in { animation: modal-in var(--dur-fast) var(--ease-out-soft) both; }
+.animate-fade-in { animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }
+.animate-fade-out { animation: fade-out var(--dur-fast) var(--ease-out-soft) both; }
+.animate-rise-in { animation: rise-in var(--dur-medium) var(--ease-out-soft) both; }
 @media (prefers-reduced-motion: reduce) {
-  .animate-pop-in, .animate-rise-in { animation-name: fade-in; }
+  .animate-pop-in, .animate-rise-in, .animate-modal-in { animation-name: fade-in; }
   .animate-pop-out { animation-name: fade-out; }
 }
 
-dialog::backdrop { background: var(--color-scrim); animation: fade-in 200ms var(--ease-out-soft) both; }
+dialog::backdrop { background: var(--color-scrim); animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }
 dialog { color: inherit; }
 
 /* the artifact list's sheets: a version stack shows as the edges of the sheets under the top one */
-.sheet-edge { transition: transform 200ms var(--ease-out-soft); }
+.sheet-edge { transition: transform var(--dur-fast) var(--ease-out-soft); }
 @media (hover: hover) and (pointer: fine) {
   .art-card:hover .sheet-edge-1 { transform: translateY(2px); }
   .art-card:hover .sheet-edge-2 { transform: translateY(4px); }
   .art-card:hover .sheet-top { transform: translateY(-2px); }
 }
-.sheet-top { transition: transform 200ms var(--ease-out-soft); }
+.sheet-top { transition: transform var(--dur-fast) var(--ease-out-soft); }
 @media (prefers-reduced-motion: reduce) {
   .sheet-edge, .sheet-top { transition: none; }
 }
 
 /* the code editor: a transparent textarea over its own highlighted copy, so every caret lands on its glyph */
 .code-stack { display: grid; }
-.code-stack > * { grid-area: 1 / 1; margin: 0; padding: 16px 20px 64px 0; font: 13px/20px var(--font-mono); tab-size: 2; white-space: pre; overflow: visible; }
+.code-stack > * { grid-area: 1 / 1; margin: 0; padding: 16px 24px 64px 60px; font: 13px/20px var(--font-mono); tab-size: 2; white-space: pre; overflow: visible; }
+.code-stack > .code-gutter { position: absolute; inset-block: 0; inset-inline-start: 0; width: 44px; padding: 16px 0 64px; font-size: 12px; }
 .code-stack textarea { resize: none; border: 0; background: transparent; color: transparent; caret-color: var(--color-ink); outline: none; overflow: hidden; }
 .code-stack textarea::selection { color: transparent; background: color-mix(in srgb, var(--color-accent) 24%, transparent); }
 .code-stack pre, .code-stack pre code { background: transparent !important; }

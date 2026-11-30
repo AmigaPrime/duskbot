@@ -178,7 +178,7 @@ describe("the version switcher", () => {
     expect(onView).toHaveBeenCalledWith(10);
     act(() => byLabel(host, "Restore version 11").click());
     expect(onRestore).toHaveBeenCalledWith(11);
-    await wait(150);
+    await wait(220);
     expect(host.querySelector("[data-version]")).toBeNull();
   });
 });

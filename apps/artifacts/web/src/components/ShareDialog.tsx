@@ -203,7 +203,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
 
           <h3 className="mt-4 text-[12.5px] font-medium text-ink-tertiary">General access</h3>
           <div className="mt-2 flex items-start gap-3">
-            <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-200", access === "restricted" ? "bg-ink/[0.06] text-ink-secondary" : "bg-ink text-app")}>
+            <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-(--dur-fast)", access === "restricted" ? "bg-ink/[0.06] text-ink-secondary" : "bg-ink text-app")}>
               <AccessIcon size={15} aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">

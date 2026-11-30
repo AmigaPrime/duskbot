@@ -117,7 +117,7 @@ function TitleField({ value, onSave, readOnly }: { value: string; onSave: (title
           if (e.key === "Enter") e.currentTarget.blur();
           if (e.key === "Escape") { setDraft(value); requestAnimationFrame(() => (e.target as HTMLInputElement).blur()); }
         }}
-        className="col-start-1 row-start-1 h-8 w-full min-w-0 truncate rounded-[8px] bg-transparent px-1.5 text-[14.5px] font-medium outline-none transition-colors duration-150 hover:bg-ink/[0.04] focus:bg-ink/[0.06]"
+        className="col-start-1 row-start-1 h-8 w-full min-w-0 truncate rounded-[8px] bg-transparent px-1.5 text-[14.5px] font-medium outline-none transition-colors duration-(--dur-quick) hover:bg-ink/[0.04] focus:bg-ink/[0.06]"
       />
     </span>
   );
@@ -224,6 +224,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
           onArtifact(latest.artifact);
           setVersions((list) => [latest.version, ...list.filter((x) => x.n !== latest.version.n)]);
           setHeadContent(latest.content);
+          setViewing(latest.artifact.head);
           setConflict({ theirs: latest.content, head: latest.artifact.head, by: latest.version.author.bot ?? latest.version.author.name });
         } catch {
           toast("Someone saved first, and their version didn't load. Try saving again.");
@@ -419,9 +420,24 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
   );
 }
 
+type DiffRow = ReturnType<typeof lineDiff>[number] | { kind: "gap"; count: number };
+
+function withContext(diff: ReturnType<typeof lineDiff>, around: number): DiffRow[] {
+  const near = diff.map((_, i) => diff.slice(Math.max(0, i - around), i + around + 1).some((d) => d.kind !== "same"));
+  const out: DiffRow[] = [];
+  diff.forEach((d, i) => {
+    if (near[i]) { out.push(d); return; }
+    const last = out[out.length - 1];
+    if (last?.kind === "gap") last.count += 1;
+    else out.push({ kind: "gap", count: 1 });
+  });
+  return out;
+}
+
 function ConflictDialog({ conflict, mine, onKeepMine, onDiscard, saving }: { conflict: Conflict | null; mine: string; onKeepMine: () => void; onDiscard: () => void; saving: boolean }) {
   const diff = useMemo(() => (conflict ? lineDiff(conflict.theirs, mine) : []), [conflict, mine]);
   const changes = diff.filter((d) => d.kind !== "same").length;
+  const rows = useMemo(() => withContext(diff, 2), [diff]);
   return (
     <Dialog open={!!conflict} onClose={onDiscard} label="Someone saved first" width={640}>
       <div className="rounded-[22px] bg-panel p-1">
@@ -431,7 +447,9 @@ function ConflictDialog({ conflict, mine, onKeepMine, onDiscard, saving }: { con
             {conflict?.by} saved v{conflict?.head} while you were editing. Lines marked + are yours, lines marked − are only in theirs.
           </p>
           <pre data-conflict-diff className="mt-4 max-h-[46dvh] overflow-auto rounded-[12px] bg-ink/[0.04] py-2 font-mono text-[12px] leading-5">
-            {diff.map((d, i) => (
+            {rows.map((d, i) => d.kind === "gap" ? (
+              <div key={i} className="px-3 py-0.5 font-sans text-[12px] text-ink-tertiary">{countLabel(d.count, "unchanged line")}</div>
+            ) : (
               <div key={i} className={cn("px-3", d.kind === "add" && "bg-success/[0.1] text-ink", d.kind === "del" && "bg-danger/[0.08] text-ink-secondary", d.kind === "same" && "text-ink-tertiary")}>
                 <span aria-hidden="true" className="inline-block w-4 select-none">{d.kind === "add" ? "+" : d.kind === "del" ? "−" : " "}</span>
                 {d.kind === "add" ? <ins className="no-underline">{d.text}</ins> : d.kind === "del" ? <del className="no-underline">{d.text}</del> : d.text}

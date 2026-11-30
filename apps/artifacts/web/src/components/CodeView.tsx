@@ -44,19 +44,20 @@ export interface CodeViewProps {
 export function CodeView({ value, language, onChange, onSave, readOnly, label }: CodeViewProps) {
   const html = useHighlighted(value, language);
   const area = useRef<HTMLTextAreaElement>(null);
+  const tabLeaves = useRef(false);
   const lines = useMemo(() => value.split("\n").length, [value]);
 
   return (
     <div data-code-view className="h-full overflow-auto bg-app">
-      <div className="flex min-h-full min-w-max">
-        <div aria-hidden="true" className="sticky start-0 z-10 select-none bg-app pb-16 pe-4 ps-5 pt-4 text-end font-mono text-[12px] leading-5 tabular-nums text-ink/[0.32]">
-          {Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}
-        </div>
-        <div className="code-stack min-w-0 flex-1 text-ink">
+      <div className="code-stack relative min-h-full min-w-max text-ink">
+          <div aria-hidden="true" className="code-gutter pointer-events-none select-none text-end font-mono text-[12px] tabular-nums text-ink/[0.32]">
+            {Array.from({ length: lines }, (_, i) => <div key={i}>{i + 1}</div>)}
+          </div>
           <div aria-hidden="true" dangerouslySetInnerHTML={{ __html: html }} />
           <textarea
             ref={area}
             aria-label={label}
+            aria-description={readOnly ? undefined : "Tab indents. Press Escape, then Tab, to move on."}
             spellCheck={false}
             autoCapitalize="off"
             autoCorrect="off"
@@ -66,7 +67,10 @@ export function CodeView({ value, language, onChange, onSave, readOnly, label }:
             onChange={(e) => onChange?.(e.target.value)}
             onKeyDown={(e) => {
               if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); onSave?.(); return; }
-              if (e.key === "Tab" && !e.shiftKey && !readOnly && !e.metaKey && !e.ctrlKey) {
+              if (e.key === "Escape") { tabLeaves.current = true; return; }
+              const leave = tabLeaves.current;
+              tabLeaves.current = false;
+              if (e.key === "Tab" && !leave && !e.shiftKey && !readOnly && !e.metaKey && !e.ctrlKey) {
                 e.preventDefault();
                 const el = e.currentTarget;
                 const { selectionStart: a, selectionEnd: b } = el;
@@ -76,7 +80,6 @@ export function CodeView({ value, language, onChange, onSave, readOnly, label }:
               }
             }}
           />
-        </div>
       </div>
     </div>
   );
