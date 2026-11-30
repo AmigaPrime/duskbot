@@ -50,7 +50,10 @@ run() {
   fi
 }
 
-install="export PATH=/opt/node24/bin:\$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1; corepack pnpm install --frozen-lockfile --ignore-scripts && corepack pnpm build:artifacts"
+install="export PATH=/opt/node24/bin:\$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1; corepack pnpm install --frozen-lockfile --ignore-scripts"
+# the shim page is rendered by the server itself, so only the shell needs the web build
+uc_install="$install"
+install="$install && corepack pnpm build:artifacts"
 
 if [ "$only" != artifacts ]; then
   uc_env=$(env_for usercontent "${USERCONTENT_ENV_FILE:-}")
@@ -68,7 +71,7 @@ done
 
 if [ "$only" != artifacts ]; then
   run "${DEPLOY:-deploy}" . --name "dusk-usercontent$suffix" --domain "$uc_domain" --env-file "$uc_env" \
-    --install "$install" \
+    --install "$uc_install" \
     --cmd 'set -a; . ./.env; set +a; DUSK_ARTIFACTS_USERCONTENT_PORT=$PORT exec /opt/node24/bin/node apps/artifacts/server/usercontent-main.ts'
 fi
 if [ "$only" != usercontent ]; then
