@@ -9,7 +9,7 @@ export function shareRoutes(deps: Deps): Route<Ctx>[] {
     route<Ctx>("PUT", R.share, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
       const record = await service.setShare(id!, viewer, await ctx.body());
-      send(ctx.res, 200, { artifact: await service.meta(record, "owner", null) });
+      send(ctx.res, 200, { artifact: await service.meta(record, "owner", null), share: record.share });
     }),
     route<Ctx>("GET", R.members, async (ctx, { id }) => {
       const viewer = await ctx.viewer();
@@ -17,14 +17,16 @@ export function shareRoutes(deps: Deps): Route<Ctx>[] {
     }),
     route<Ctx>("POST", R.members, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
-      await service.invite(id!, viewer, await ctx.body());
-      send(ctx.res, 201, { members: await service.members(id!, viewer) });
+      const member = await service.invite(id!, viewer, await ctx.body());
+      const members = await service.members(id!, viewer);
+      send(ctx.res, 201, { member: members.find(item => item.email === member.email), members });
     }),
     route<Ctx>("PATCH", R.member, async (ctx, { id, memberId }) => {
       const { viewer } = await ctx.mutation();
       const body = await ctx.body();
       await service.changeRole(id!, viewer, memberId!, body.role);
-      send(ctx.res, 200, { members: await service.members(id!, viewer) });
+      const members = await service.members(id!, viewer);
+      send(ctx.res, 200, { member: members.find(item => item.email === memberId!.toLowerCase()), members });
     }),
     route<Ctx>("DELETE", R.member, async (ctx, { id, memberId }) => {
       const { viewer } = await ctx.mutation();

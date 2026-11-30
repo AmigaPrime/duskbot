@@ -76,7 +76,9 @@ export function createArtifactsApp(options: AppOptions) {
     const anon: Viewer = { accountId: null, email: null, kind: "anon", ipHash };
     const sameOrigin = () => {
       if (req.headers.origin !== config.publicUrl) fail(403, "forbidden", "Request is not allowed.");
-      if (req.method !== "DELETE" && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) fail(415, "invalid", "Send JSON.");
+      // a body must be JSON; a bodiless POST (restore, view) is covered by the Origin check and, signed in, the CSRF header
+      const hasBody = Number(req.headers["content-length"] ?? 0) > 0 || req.headers["transfer-encoding"] !== undefined;
+      if (hasBody && !/^application\/json\s*(;|$)/i.test(req.headers["content-type"] ?? "")) fail(415, "invalid", "Send JSON.");
     };
     const ctx: Ctx = {
       req, res, url, ipHash,
@@ -107,7 +109,7 @@ export function createArtifactsApp(options: AppOptions) {
         }
         return { accountId: check.payload.sub, email: account?.email || null, kind: "bot", ipHash, account, ...(botName ? { botName } : {}) };
       },
-      body: (maxBytes = 64 * 1024) => (parsed ??= readJson(req, maxBytes)),
+      body: (maxBytes = 64 * 1024) => (parsed ??= Number(req.headers["content-length"] ?? 0) > 0 || req.headers["transfer-encoding"] !== undefined ? readJson(req, maxBytes) : Promise.resolve({})),
     };
     return ctx;
   }

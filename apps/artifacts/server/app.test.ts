@@ -70,20 +70,20 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const person = await owner();
     const id = await makeApp(person);
     const one = await person.call("GET", `/v1/artifacts/${id}`);
-    expect(one.body).toMatchObject({ version: 1, content: HTML, artifact: { id, head: 1, role: "owner", share: { level: "private" }, owner: { name: "acct_owner" } } });
+    expect(one.body).toMatchObject({ version: { n: 1, via: "editor", author: { name: "acct_owner" } }, content: HTML, artifact: { id, head: 1, role: "owner", share: { level: "private" }, owner: { name: "acct_owner" } } });
     expect(one.body.viewer.id).toMatch(/^[A-Za-z0-9_-]{22}$/);
     const v2 = await person.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<h1>Two</h1>", baseVersion: 1, note: "second" } });
     expect(v2.status).toBe(201);
-    expect(v2.body.version).toBe(2);
+    expect(v2.body.version).toMatchObject({ n: 2, note: "second" });
     const stale = await person.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<h1>Lost</h1>", baseVersion: 1 } });
     expect(stale.status).toBe(409);
     expect(stale.body).toMatchObject({ error: "conflict", head: 2 });
-    const restored = await person.call("POST", `/v1/artifacts/${id}/versions/1/restore`, { body: {} });
-    expect(restored.body.version).toBe(3);
+    const restored = await person.call("POST", `/v1/artifacts/${id}/versions/1/restore`);
+    expect(restored.body.version).toMatchObject({ n: 3, via: "restore", note: "Restored v1" });
     expect((await person.call("GET", `/v1/artifacts/${id}`)).body.content).toBe(HTML);
     const versions = await person.call("GET", `/v1/artifacts/${id}/versions`);
-    expect(versions.body.items.map((item: { n: number; via: string }) => [item.n, item.via])).toEqual([[3, "restore"], [2, "editor"], [1, "editor"]]);
-    expect(versions.body.items[1].note).toBe("second");
+    expect(versions.body.versions.map((item: { n: number; via: string }) => [item.n, item.via])).toEqual([[3, "restore"], [2, "editor"], [1, "editor"]]);
+    expect(versions.body.versions[1].note).toBe("second");
     expect((await person.call("GET", `/v1/artifacts/${id}/versions/2`)).body.content).toBe("<h1>Two</h1>");
   });
 
@@ -134,7 +134,8 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const refused = await young.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "public" } });
     expect(refused.status).toBe(403);
     expect(refused.body.error).toBe("share_gate");
-    expect((await young.call("GET", "/v1/me")).body).toMatchObject({ canShareLink: false });
+    expect(refused.body.until).toBeGreaterThan(Date.now());
+    expect((await young.call("GET", "/v1/me")).body.shareGate.until).toBeGreaterThan(Date.now());
     expect((await young.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "invited" } })).status).toBe(200);
     const bot = await client(f).call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "public" }, headers: { authorization: `Bearer ${f.keys.token("acct_young")}` } });
     expect(bot.status).toBe(401);
@@ -151,7 +152,7 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     await friend.signIn("acct_friend", { email: "friend@qa.dusk.test", name: "Friend" });
     expect((await person.call("GET", `/v1/artifacts/${id}/members`)).body.members[0]).toMatchObject({ accepted: true, name: "Friend" });
     const shared = await friend.call("GET", "/v1/artifacts?tab=shared");
-    expect(shared.body.items.map((item: { id: string }) => item.id)).toEqual([id]);
+    expect(shared.body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
     const read = await friend.call("GET", `/v1/artifacts/${id}`);
     expect(read.body.artifact).toMatchObject({ role: "editor", owner: { name: "acct_owner" } });
     expect((await friend.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<p>by friend</p>", baseVersion: 1 } })).status).toBe(201);
@@ -167,8 +168,8 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const id = await makeApp(person);
     await person.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<p>2</p>", baseVersion: 1 } });
     expect((await person.call("DELETE", `/v1/artifacts/${id}`)).body.artifact.state).toBe("trashed");
-    expect((await person.call("GET", "/v1/artifacts?tab=trash")).body.items).toHaveLength(1);
-    expect((await person.call("GET", "/v1/artifacts?tab=mine")).body.items).toHaveLength(0);
+    expect((await person.call("GET", "/v1/artifacts?tab=trash")).body.artifacts).toHaveLength(1);
+    expect((await person.call("GET", "/v1/artifacts?tab=mine")).body.artifacts).toHaveLength(0);
     expect((await person.call("PATCH", `/v1/artifacts/${id}`, { body: { trashed: false } })).body.artifact.state).toBe("active");
     await person.call("DELETE", `/v1/artifacts/${id}`);
     f.clock.now += 29 * DAY;
@@ -273,11 +274,13 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(unzip(Buffer.from(read.body.file.data, "base64")).get("word/document.xml")!.toString()).toContain("three");
     const person = await owner();
     const versions = await person.call("GET", `/v1/artifacts/${id}/versions`);
-    expect(versions.body.items.map((item: { via: string; author: { bot?: string } }) => [item.via, item.author.bot])).toEqual([["bot", "Nova"], ["bot", "Nova"]]);
-    const md = await person.call("GET", `/v1/artifacts/${id}/export?format=md`);
+    expect(versions.body.versions.map((item: { via: string; author: { bot?: string } }) => [item.via, item.author.bot])).toEqual([["bot", "Nova"], ["bot", "Nova"]]);
+    const listed = (await person.call("GET", "/v1/artifacts?tab=bots")).body.artifacts[0];
+    expect(listed).toMatchObject({ id, lastEditedBy: { name: "acct_owner", bot: "Nova" }, lines: ["Notes", "one", "two", "three"] });
+    const md = await person.call("GET", `/v1/artifacts/${id}/export?as=md`);
     expect(md.headers["content-disposition"]).toBe(`attachment; filename="Notes.md"; filename*=UTF-8''Notes.md`);
     expect(md.raw.toString()).toContain("- three");
-    expect((await bot.call("GET", "/v1/bot/artifacts", { headers: auth })).body.items.map((item: { id: string }) => item.id)).toEqual([id]);
+    expect((await bot.call("GET", "/v1/bot/artifacts", { headers: auth })).body.artifacts.map((item: { id: string }) => item.id)).toEqual([id]);
     expect((await bot.call("PUT", `/v1/bot/artifacts/${id}`, { body: { content: "x" }, headers: { authorization: `Bearer ${f.keys.token("acct_owner", { exp: 1 })}` } })).status).toBe(401);
     expect((await bot.call("PUT", `/v1/bot/artifacts/${id}`, { body: { content: "x" }, headers: { authorization: `Bearer ${f.keys.token("acct_stranger")}` } })).status).toBe(404);
     expect((await bot.call("GET", `/v1/artifacts/${id}`, { headers: auth })).status).toBe(404);
@@ -289,10 +292,10 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     await person.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "<p>draft</p>", baseVersion: 1 } });
     await person.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link", pinnedVersion: 1 } });
     const anon = client(f);
-    expect((await anon.call("GET", `/v1/artifacts/${id}`)).body).toMatchObject({ version: 1, content: HTML });
+    expect((await anon.call("GET", `/v1/artifacts/${id}`)).body).toMatchObject({ version: { n: 1 }, content: HTML });
     expect((await anon.call("GET", `/v1/artifacts/${id}/versions/2`)).status).toBe(404);
-    expect((await anon.call("GET", `/v1/artifacts/${id}/versions`)).body.items.map((item: { n: number }) => item.n)).toEqual([1]);
-    expect((await person.call("GET", `/v1/artifacts/${id}`)).body.version).toBe(2);
+    expect((await anon.call("GET", `/v1/artifacts/${id}/versions`)).body.versions.map((item: { n: number }) => item.n)).toEqual([1]);
+    expect((await person.call("GET", `/v1/artifacts/${id}`)).body.version.n).toBe(2);
   });
 
   it("counts a visitor once a day and shows the count to the owner only", async () => {
@@ -327,8 +330,8 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const back = await browser.call("GET", `/auth/callback?code=${"c".repeat(43)}&state=${location.searchParams.get("state")}`);
     expect(back.headers.location).toBe("/a/abc");
     const me = await browser.call("GET", "/v1/me");
-    expect(me.body).toMatchObject({ account: { id: "acct_web", email: "web@qa.dusk.test" }, canShareLink: true });
-    expect(me.body.csrfToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(me.body).toMatchObject({ account: { id: "acct_web", email: "web@qa.dusk.test" }, shareGate: null });
+    expect(me.body.csrf).toMatch(/^[A-Za-z0-9_-]{43}$/);
     // the session is checked against the account service again after 10 minutes; a deleted account ends it
     f.accounts.set("acct_web", null);
     f.clock.now += 11 * 60_000;
@@ -359,11 +362,11 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(refused.status).toBe(403);
     expect(refused.body.error).toBe("quota_exceeded");
     const page = await person.call("GET", "/v1/artifacts?tab=mine&limit=60");
-    expect(page.body.items).toHaveLength(60);
+    expect(page.body.artifacts).toHaveLength(60);
     const rest = await person.call("GET", `/v1/artifacts?tab=mine&limit=60&cursor=${page.body.next}`);
-    expect(rest.body.items).toHaveLength(40);
+    expect(rest.body.artifacts).toHaveLength(40);
     expect(rest.body.next).toBeNull();
-    expect(new Set([...page.body.items, ...rest.body.items].map((item: { id: string }) => item.id)).size).toBe(100);
+    expect(new Set([...page.body.artifacts, ...rest.body.artifacts].map((item: { id: string }) => item.id)).size).toBe(100);
   });
 
   it("serves the user-content host nothing but its robots file", async () => {

@@ -5,7 +5,7 @@ import { compileJsxPage } from "../../../../server/jsx-compile.ts";
 import type { AccountRecord, Actor, ArtifactRecord, ArtifactsRepo, MemberRecord, MemberRole, VersionRecord } from "../db/types.ts";
 import { DuplicateError } from "../db/types.ts";
 import type { JSONContent } from "@tiptap/core";
-import { markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
+import { docPeek, markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
 import { DocTooLargeError, type DocStore, type DocVersionInput } from "../doc-store.ts";
 import { fail } from "../http.ts";
 import type { Limiter, RateAction } from "../rate.ts";
@@ -229,6 +229,7 @@ export function createArtifactService(options: ServiceOptions) {
     } else {
       if (!input.doc) throw new Error("a doc version needs its content");
       stored = await storeDoc(record._id, n, input.doc);
+      await repo.updateArtifact(record._id, { peek: docPeek(input.doc.pm) });
     }
     const version: VersionRecord = { _id: `${record._id}:v${n}`, artifactId: record._id, n, via: input.via,
       author: { accountId: input.actor.accountId, ...(input.actor.botName ? { botName: input.actor.botName } : {}) },
@@ -447,11 +448,15 @@ export function createArtifactService(options: ServiceOptions) {
       } else fail(400, "invalid", "Pick a tab: all, mine, shared, bots or trash.");
       const pageRows = rows.slice(0, limit);
       const last = pageRows[pageRows.length - 1];
-      const items = await Promise.all(pageRows.map(async record => {
+      const names = new Map<string, Promise<AccountRecord | null>>();
+      const nameOf = (accountId: string) => { if (!names.has(accountId)) names.set(accountId, repo.getAccount(accountId)); return names.get(accountId)!; };
+      const artifacts = await Promise.all(pageRows.map(async record => {
         const { role, member } = await roleOf(record, viewer);
-        return meta(record, role, member);
+        const editor = await nameOf(record.lastEditedBy.accountId);
+        return { ...(await meta(record, role, member)), lastEditedBy: { name: editor && !editor.deletedAt ? editor.name : "Someone", ...(record.lastEditedBy.botName ? { bot: record.lastEditedBy.botName } : {}) },
+          ...(record.peek?.length ? { lines: record.peek } : {}) };
       }));
-      return { items, next: rows.length > limit && last ? `${last.updatedAt.getTime()}_${last._id}` : null };
+      return { artifacts, next: rows.length > limit && last ? `${last.updatedAt.getTime()}_${last._id}` : null };
     },
 
     async versions(id: string, viewer: Viewer, input: { before?: number; limit?: number }) {
@@ -460,11 +465,11 @@ export function createArtifactService(options: ServiceOptions) {
       // people who only view a pinned app see no other versions
       if (role !== "owner" && role !== "editor" && record.kind === "app" && record.share.pinnedVersion !== null) {
         const pinned = await repo.getVersion(id, record.share.pinnedVersion);
-        return { items: pinned ? [await versionMeta(pinned, record)] : [], next: null };
+        return { versions: pinned ? [await versionMeta(pinned, record)] : [], next: null };
       }
       const rows = await repo.listVersions(id, { before: input.before, limit: limit + 1 });
-      const items = await Promise.all(rows.slice(0, limit).map(version => versionMeta(version, record)));
-      return { items, next: rows.length > limit ? String(rows[limit - 1]!.n) : null };
+      const versions = await Promise.all(rows.slice(0, limit).map(version => versionMeta(version, record)));
+      return { versions, next: rows.length > limit ? String(rows[limit - 1]!.n) : null };
     },
 
     /** the version a viewer sees by default: the pinned one for someone who cannot edit a pinned app, else the latest */
@@ -491,7 +496,8 @@ export function createArtifactService(options: ServiceOptions) {
         const account = viewer.account ?? await repo.getAccount(viewer.accountId!);
         const createdAt = account?.createdAt?.getTime();
         if (createdAt === undefined || now() - createdAt < SHARE_GATE_ACCOUNT_AGE_MS) {
-          fail(403, "share_gate", "Link and public sharing open 24 hours after you make your dusk bot account. You can invite people by email now.");
+          fail(403, "share_gate", "Link and public sharing open 24 hours after you make your dusk bot account. You can invite people by email now.",
+            { until: createdAt === undefined ? null : createdAt + SHARE_GATE_ACCOUNT_AGE_MS });
         }
       }
       rate("shareChanges", viewer.accountId!);
@@ -509,7 +515,7 @@ export function createArtifactService(options: ServiceOptions) {
       const rows = await repo.listMembers(record._id);
       const accounts = await Promise.all(rows.map(row => row.accountId ? repo.getAccount(row.accountId) : null));
       return rows.map((row, i) => ({ id: row.email, email: row.email, role: row.role, accepted: !!row.accountId,
-        name: accounts[i] && !accounts[i]!.deletedAt ? accounts[i]!.name : null, ...(accounts[i]?.avatarUrl ? { avatarUrl: accounts[i]!.avatarUrl } : {}),
+        ...(accounts[i] && !accounts[i]!.deletedAt ? { name: accounts[i]!.name } : {}), ...(accounts[i]?.avatarUrl ? { avatarUrl: accounts[i]!.avatarUrl } : {}),
         invitedAt: row.invitedAt.getTime() }));
     },
 

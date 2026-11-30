@@ -16,9 +16,9 @@ export function authRoutes(deps: Deps): Route<Ctx>[] {
       const createdAt = account.createdAt?.getTime() ?? null;
       send(ctx.res, 200, {
         account: { id: account._id, name: account.name, email: account.email, ...(account.avatarUrl ? { avatarUrl: account.avatarUrl } : {}), plan: account.plan },
-        csrfToken: sessions.csrfFor(session),
-        canShareLink: createdAt !== null && Date.now() - createdAt >= SHARE_GATE_ACCOUNT_AGE_MS,
-        shareLinkFrom: createdAt === null ? null : createdAt + SHARE_GATE_ACCOUNT_AGE_MS,
+        csrf: sessions.csrfFor(session),
+        // null once link and public sharing are open; until is null when the account's age is unknown
+        shareGate: createdAt !== null && Date.now() - createdAt >= SHARE_GATE_ACCOUNT_AGE_MS ? null : { until: createdAt === null ? null : createdAt + SHARE_GATE_ACCOUNT_AGE_MS },
         admin: config.adminEmails.includes(account.email),
       });
     }),
@@ -55,7 +55,7 @@ export function authRoutes(deps: Deps): Route<Ctx>[] {
       const email = typeof body.email === "string" && body.email.includes("@") ? body.email.toLowerCase() : `${id}@qa.dusk.test`;
       const createdAt = typeof body.createdAt === "number" ? body.createdAt : Date.now() - 7 * 86_400_000;
       const { csrf } = await sessions.create(ctx.res, { id, email, name: typeof body.name === "string" ? body.name : id, createdAt, plan: body.plan === "paid" ? "paid" : "free" });
-      send(ctx.res, 200, { csrfToken: csrf });
+      send(ctx.res, 200, { csrf });
     })] : []),
   ];
 }

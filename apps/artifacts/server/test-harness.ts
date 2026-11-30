@@ -113,7 +113,7 @@ export function client(fixture: Fixture) {
     call, jar,
     async signIn(id: string, extra: { email?: string; name?: string; createdAt?: number; plan?: string } = {}) {
       const answer = await call("POST", "/auth/dev-sign-in", { body: { id, ...extra }, csrf: null });
-      csrf = answer.body.csrfToken;
+      csrf = answer.body.csrf;
       return answer;
     },
     setCsrf(value: string) { csrf = value; },

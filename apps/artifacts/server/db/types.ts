@@ -22,6 +22,8 @@ export interface ArtifactRecord {
   trashedAt?: Date | null;
   takedown?: { at: Date; reason: string; by: string } | null;
   viewCount: number;
+  /** a doc's first lines at its newest version, for the list */
+  peek?: string[];
 }
 
 export interface MemberRecord {

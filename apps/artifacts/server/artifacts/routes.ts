@@ -42,6 +42,11 @@ export async function exportFile(deps: Deps, record: ArtifactRecord, format: Exp
 export function artifactRoutes(deps: Deps): Route<Ctx>[] {
   const { service } = deps;
   const viewerInfo = (viewer: Viewer, record: ArtifactRecord, role: Role) => ({ id: viewer.accountId ? service.pseudonym(viewer.accountId, record._id) : null, role });
+  /** the web app gets each version as its ArtifactVersionMeta; the bot routes keep the number */
+  const versionOf = async (record: ArtifactRecord, n: number) => {
+    const version = n > 0 ? await deps.repo.getVersion(record._id, n) : null;
+    return version ? service.versionMeta(version, record) : null;
+  };
 
   return [
     route<Ctx>("GET", R.list, async ctx => {
@@ -53,13 +58,13 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
       const { viewer } = await ctx.mutation();
       const body = await ctx.body(BODY_MAX);
       const { record, version, role } = await service.create(viewer, body);
-      send(ctx.res, 201, { artifact: await service.meta(record, role, null), version: version.n });
+      send(ctx.res, 201, { artifact: await service.meta(record, role, null), version: await versionOf(record, version.n) });
     }),
     route<Ctx>("GET", R.one, async (ctx, { id }) => {
       const viewer = await ctx.viewer();
       const { record, role, member } = await service.open(id!, viewer);
       const { version, content, pm } = await service.contentOf(record, service.viewVersion(record, role));
-      send(ctx.res, 200, { artifact: await service.meta(record, role, member), version, content, ...(pm ? { pm } : {}), viewer: viewerInfo(viewer, record, role) });
+      send(ctx.res, 200, { artifact: await service.meta(record, role, member), version: await versionOf(record, version), content, ...(pm ? { pm } : {}), viewer: viewerInfo(viewer, record, role) });
     }),
     route<Ctx>("PATCH", R.one, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
@@ -86,7 +91,7 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
       const body = await ctx.body(BODY_MAX);
       if (body.content === undefined) fail(400, "invalid", "Send the content to save.");
       const { record, version, role, member } = await service.save(id!, viewer, body);
-      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: version!.n });
+      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: await versionOf(record, version!.n) });
     }),
     route<Ctx>("GET", R.version, async (ctx, { id, n }) => {
       const viewer = await ctx.viewer();
@@ -102,7 +107,7 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
     route<Ctx>("POST", R.restore, async (ctx, { id, n }) => {
       const { viewer } = await ctx.mutation();
       const { record, version, role, member } = await service.restore(id!, viewer, intParam(n, "version")!);
-      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: version.n });
+      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: await versionOf(record, version.n) });
     }),
     route<Ctx>("POST", R.snapshot, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
@@ -122,9 +127,9 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
       const viewer = await ctx.viewer();
       const { record, role } = await service.open(id!, viewer);
       if (!deps.limiter.hit("exports", viewer.accountId ?? viewer.ipHash)) fail(429, "rate_limited", "Too many downloads. Try again in a little while.");
-      const format = (ctx.url.searchParams.get("format") ?? (record.kind === "app" ? "html" : "md")) as ExportFormat;
+      const format = (ctx.url.searchParams.get("as") ?? ctx.url.searchParams.get("format") ?? (record.kind === "app" ? "html" : "md")) as ExportFormat;
       const pinned = service.viewVersion(record, role);
-      const n = pinned ?? intParam(ctx.url.searchParams.get("version"), "version");
+      const n = pinned ?? intParam(ctx.url.searchParams.get("n") ?? ctx.url.searchParams.get("version"), "version");
       const file = await exportFile(deps, record, format, n);
       sendBytes(ctx.res, 200, file.body, { "content-type": file.mime, "content-disposition": disposition(file.name), "x-content-type-options": "nosniff",
         "content-security-policy": "default-src 'none'; sandbox" });
