@@ -4,6 +4,11 @@
 // MCP apps: the MCP Apps construction from `_meta.ui.csp` resourceDomains (R) and connectDomains (C), after
 // the host's filter. frameDomains and baseUriDomains are ignored, a further restriction the MCP Apps spec allows.
 
+/** Security: a frame that may not fetch can still reach a STUN server, which hands back the viewer's public IP, and a
+ * nested about:blank frame gets around removing RTCPeerConnection from the window. The directive is CSP3's; a browser
+ * that does not know it ignores it (a known open risk on WKWebView). */
+export const WEBRTC_BLOCK = "webrtc 'block'";
+
 export const BOT_HTML_CDNS = ["https://cdnjs.cloudflare.com", "https://cdn.jsdelivr.net", "https://unpkg.com"] as const;
 const FONT_STYLES = "https://fonts.googleapis.com";
 const FONT_FILES = "https://fonts.gstatic.com";
@@ -22,6 +27,7 @@ export const BOT_HTML_CSP = [
   "base-uri 'none'",
   "form-action 'none'",
   "manifest-src 'none'",
+  WEBRTC_BLOCK,
 ].join("; ");
 
 export const BOT_HTML_NETWORK: { connect: string[]; resources: string[] } = {
@@ -135,6 +141,7 @@ export function mcpAppCsp(network: { connect: readonly string[]; resources: read
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'none'",
+    WEBRTC_BLOCK,
   ].join("; ");
 }
 
