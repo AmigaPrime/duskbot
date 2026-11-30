@@ -227,6 +227,14 @@ describe("a cli that quit before its result, for every cli engine", () => {
     expect(cliExitCode({ code: null, signal: "SIGTERM", output: false, version: "/Users/jane/bin/copilot" })).toBe("cli_exit_early:sigterm:no_output");
   });
 
+  it("reads a Windows exception's exit code (an NTSTATUS) as a crash and keeps the code, Ctrl+C aside", () => {
+    expect(cliExitCode({ code: 3221225501, output: false, version: "1.19.4" })).toBe("crashed:exit_3221225501:no_output:v1_19_4");
+    expect(cliExitCode({ code: -1073741819, output: true })).toBe("crashed:exit_neg1073741819:after_output");
+    expect(cliExitCode({ code: 3221225786, output: false })).toBe("cli_exit_early:exit_3221225786:no_output");
+    expect(failureOf("OpenCode exited 3221225477 before it answered: it crashed (access violation)")).toEqual({ reason: "crashed", detail: "exit_3221225477" });
+    expect(failureOf("OpenCode exited 3221225786 before it answered: it was stopped").reason).not.toBe("crashed");
+  });
+
   it.each([
     ["codex", "codex exited 1 before turn/completed: Error: failed to initialize rollout recorder", { code: 1, output: false, version: "0.160.1" },
       { reason: "cli_exit_early", detail: "exit_1:no_output:v0_160_1" }],
