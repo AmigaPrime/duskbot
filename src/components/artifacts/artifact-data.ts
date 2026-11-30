@@ -12,11 +12,16 @@ const SHARE_KEY = {
 
 export const shareLabel = (level: ShareLevel) => t(SHARE_KEY[level] ?? SHARE_KEY.private);
 
+/** The meta line's parts; `spare` is the one a narrow card drops ("Version 3" already says it was updated). */
+export function artifactMetaParts(card: Pick<ChatArtifactCard, "change" | "version" | "updatedAt">, now = Date.now()): Array<{ text: string; spare?: true }> {
+  const head = card.change === "updated" ? [{ text: t("artifacts.version", { n: card.version }) }, { text: t("documents.updated"), spare: true as const }] : [{ text: t("artifacts.created") }];
+  const age = threadUpdatedLabel(card.updatedAt, now);
+  return [...head, ...(age ? [{ text: age }] : [])];
+}
+
 /** "Version 3 · Updated · 2 min ago", "Created · Just now". */
 export function artifactMetaLine(card: Pick<ChatArtifactCard, "change" | "version" | "updatedAt">, now = Date.now()): string {
-  const head = card.change === "updated" ? [t("artifacts.version", { n: card.version }), t("documents.updated")] : [t("artifacts.created")];
-  const age = threadUpdatedLabel(card.updatedAt, now);
-  return [...head, ...(age ? [age] : [])].join(" · ");
+  return artifactMetaParts(card, now).map(part => part.text).join(" · ");
 }
 
 /** The card's link, only when it is a web page: https anywhere, http only on this computer for development. */

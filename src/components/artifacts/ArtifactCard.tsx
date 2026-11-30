@@ -4,7 +4,7 @@ import { t } from "@/lib/i18n";
 import type { Message } from "@/state/store";
 import { AppWindow, Check, Copy, Globe, Link, Lock, Users } from "../../icons";
 import { FileKindIcon } from "../bot-panel/FileKindIcon";
-import { artifactMetaLine, openArtifact, safeArtifactUrl, shareLabel, type ChatArtifactCard, type ShareLevel } from "./artifact-data";
+import { artifactMetaParts, openArtifact, safeArtifactUrl, shareLabel, type ChatArtifactCard, type ShareLevel } from "./artifact-data";
 
 const SHARE_ICON: Record<ShareLevel, typeof Lock> = { private: Lock, invited: Users, link: Link, public: Globe };
 
@@ -60,7 +60,7 @@ export function ArtifactCard({ message }: { message: Message }) {
   if (!card) return null;
   const url = safeArtifactUrl(card.url);
   return (
-    <div className="relative w-full max-w-md">
+    <div className="@container relative w-full max-w-md">
       <button
         type="button"
         data-artifact-card={card.id}
@@ -75,7 +75,9 @@ export function ArtifactCard({ message }: { message: Message }) {
           <span className="flex min-w-0 flex-1 flex-col">
             <span dir="auto" className="truncate text-[14px] font-medium leading-5 text-ink">{card.title}</span>
             <span data-artifact-meta className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span className="min-w-0 truncate text-[12px] leading-[18px] text-ink-tertiary">{artifactMetaLine(card)}</span>
+              <span className="min-w-0 truncate text-[12px] leading-[18px] text-ink-tertiary">{artifactMetaParts(card).map((part, index) => (
+                <span key={index} data-artifact-meta-spare={part.spare ? "" : undefined} className={part.spare ? "@max-[25rem]:hidden" : undefined}>{index > 0 && " · "}{part.text}</span>
+              ))}</span>
               <ShareChip level={card.share} />
             </span>
           </span>

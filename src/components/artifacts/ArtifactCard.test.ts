@@ -102,6 +102,9 @@ describe("the chat's artifact card", () => {
   it("lets the share chip wrap under the meta line on a narrow screen instead of cutting the time off", () => {
     const meta = mount(doc).querySelector("[data-artifact-meta]")!;
     expect(meta.className.split(" ")).toContain("flex-wrap");
+    const spare = meta.querySelector("[data-artifact-meta-spare]")!;
+    expect(spare.textContent).toBe(" · Updated");
+    expect(spare.className).toBe("@max-[25rem]:hidden");
     expect(meta.firstElementChild!.textContent).toContain("Version 3 · Updated · ");
   });
 
