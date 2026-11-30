@@ -1,5 +1,6 @@
-// `window.dusk` inside an artifact: the first script of its srcdoc. `sdkMain` is self-contained; the shim page carries
-// its source text and runs it with `(sdkMain)(init, window)`, so it may use nothing from outside its own body.
+// `window.dusk` inside an artifact: the first script of its srcdoc, right after the WebRTC guard (rtc-guard.ts).
+// `sdkMain` is self-contained; the shim page carries its source text and runs it with `(sdkMain)(init, window)`, so it
+// may use nothing from outside its own body.
 import type { CapName, ShimLoad } from "../../../shared/artifacts-bridge.ts";
 
 export interface SdkInit {
@@ -14,155 +15,9 @@ type Win = Window & typeof globalThis;
 type Any = any;
 
 export function sdkMain(init: SdkInit, win: Win): void {
-  // Security: Chromium (159) ignores the CSP `webrtc` directive, and a nested about:blank frame has its own
-  // RTCPeerConnection (the claude.ai STUN leak, github.com/atuinsh/claude-com-stun-leak). So every realm this page can
-  // reach loses its RTC interfaces, every frame it makes is torn down at once, and declarative shadow roots, which
-  // would hide a frame from the observer, are never parsed. A best effort below the CSP and the desktop app's UDP
-  // policy, not a boundary on its own.
-  const hardened = new WeakSet<object>();
-  const roots = new Set<ShadowRoot>();
-  const FRAMES = "iframe,frame,object,embed,fencedframe,portal";
-  const FRAME_TAGS = new Set(["IFRAME", "FRAME", "OBJECT", "EMBED", "FENCEDFRAME", "PORTAL"]);
-  const stripDsd = (html: unknown) => String(html).replace(/shadowrootmode/gi, "data-blocked-shadowrootmode");
-  let warned = false;
-
   const define = (target: object, name: string, descriptor: PropertyDescriptor) => {
     try { Object.defineProperty(target, name, descriptor); } catch { /* a property the browser locked */ }
   };
-
-  const contentWindowOf = new Map<object, (frame: Element) => Window | null>();
-
-  const teardown = (frame: Element, win: Win) => {
-    const read = contentWindowOf.get(win);
-    try {
-      const child = read ? read(frame) : null;
-      if (child) harden(child as Win);
-    } catch { /* cross-origin or gone */ }
-    frame.remove();
-    if (!warned) {
-      warned = true;
-      win.console.warn("dusk: frames inside an artifact are not available.");
-    }
-  };
-
-  const sweep = (node: unknown, win: Win) => {
-    if (!node || typeof node !== "object") return;
-    const element = node as Element & { querySelectorAll?: (selector: string) => NodeListOf<Element> };
-    if (element.nodeType === 1 && FRAME_TAGS.has(element.tagName.toUpperCase())) teardown(element, win);
-    if (typeof element.querySelectorAll === "function") for (const frame of Array.from(element.querySelectorAll(FRAMES))) teardown(frame, win);
-    for (const root of roots) {
-      try {
-        if (root.host && (node === root || (node as Node).contains?.(root.host))) for (const frame of Array.from(root.querySelectorAll(FRAMES))) teardown(frame, win);
-      } catch { /* a root whose host went away */ }
-    }
-  };
-
-  const sweepAll = (win: Win) => {
-    sweep(win.document, win);
-    for (const root of roots) sweep(root, win);
-  };
-
-  function harden(target: Win): void {
-    if (!target || hardened.has(target)) return;
-    let names: string[];
-    try { names = Object.getOwnPropertyNames(target); } catch { return; }
-    hardened.add(target);
-    for (const name of names) {
-      if (/^(webkit)?RTC/.test(name)) define(target, name, { value: undefined, writable: false, enumerable: false, configurable: false });
-    }
-    try { patchRealm(target); } catch { /* a realm torn down mid-patch */ }
-  }
-
-  function patchRealm(w: Win): void {
-    const proto = (name: string): Any => (w as Any)[name]?.prototype;
-    const observer = new w.MutationObserver((records) => {
-      for (const record of records) {
-        if (record.type === "attributes") sweep(record.target, w);
-        else for (const added of Array.from(record.addedNodes)) sweep(added, w);
-      }
-    });
-    const watch = (target: Node) => observer.observe(target, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "srcdoc", "data"] });
-    watch(w.document);
-
-    for (const name of ["HTMLIFrameElement", "HTMLFrameElement", "HTMLObjectElement", "HTMLEmbedElement"]) {
-      const target = proto(name);
-      if (!target) continue;
-      const windowGetter = Object.getOwnPropertyDescriptor(target, "contentWindow")?.get;
-      if (windowGetter && name === "HTMLIFrameElement") contentWindowOf.set(w, (frame) => windowGetter.call(frame));
-      if (windowGetter) define(target, "contentWindow", { configurable: true, enumerable: true, get() { const child = windowGetter.call(this); if (child) harden(child); return child; } });
-      const docGetter = Object.getOwnPropertyDescriptor(target, "contentDocument")?.get;
-      if (docGetter) define(target, "contentDocument", { configurable: true, enumerable: true, get() { const doc = docGetter.call(this); if (doc?.defaultView) harden(doc.defaultView); return doc; } });
-      const svg = target.getSVGDocument;
-      if (typeof svg === "function") define(target, "getSVGDocument", { configurable: true, writable: true, value(this: Element) { const doc = svg.call(this); if (doc?.defaultView) harden(doc.defaultView); return doc; } });
-    }
-
-    const after = (target: Any, names: string[], before?: (args: unknown[]) => unknown[]) => {
-      if (!target) return;
-      for (const name of names) {
-        if (!Object.prototype.hasOwnProperty.call(target, name) || typeof target[name] !== "function") continue;
-        const original = target[name];
-        define(target, name, {
-          configurable: true, writable: true, enumerable: true,
-          value(this: unknown, ...args: unknown[]) {
-            const result = original.apply(this, before ? before(args) : args);
-            sweepAll(w);
-            return result;
-          },
-        });
-      }
-    };
-    const INSERT = ["appendChild", "insertBefore", "replaceChild", "append", "prepend", "before", "after", "replaceWith", "replaceChildren", "moveBefore", "insertAdjacentElement", "insertAdjacentHTML"];
-    for (const name of ["Node", "Element", "Document", "DocumentFragment", "CharacterData", "DocumentType", "ShadowRoot"]) after(proto(name), INSERT);
-    after(proto("Range"), ["insertNode", "surroundContents"]);
-    after(proto("Document"), ["execCommand"]);
-    after(proto("Document"), ["write", "writeln"], (args) => args.map(stripDsd));
-    after(proto("Element"), ["setHTMLUnsafe"], (args) => [stripDsd(args[0]), ...args.slice(1)]);
-    after(proto("ShadowRoot"), ["setHTMLUnsafe"], (args) => [stripDsd(args[0]), ...args.slice(1)]);
-    const parse = (w.Document as Any)?.parseHTMLUnsafe;
-    if (typeof parse === "function") define(w.Document, "parseHTMLUnsafe", { configurable: true, writable: true, value(html: unknown, ...rest: unknown[]) { return parse.call(this, stripDsd(html), ...rest); } });
-
-    for (const name of ["Element", "ShadowRoot"]) {
-      const target = proto(name);
-      for (const prop of ["innerHTML", "outerHTML"]) {
-        const descriptor = target && Object.getOwnPropertyDescriptor(target, prop);
-        if (!descriptor?.set) continue;
-        define(target, prop, { configurable: true, enumerable: true, get: descriptor.get, set(value: unknown) { descriptor.set!.call(this, value); sweepAll(w); } });
-      }
-    }
-
-    const attach = proto("Element")?.attachShadow;
-    if (typeof attach === "function") {
-      define(proto("Element"), "attachShadow", {
-        configurable: true, writable: true, enumerable: true,
-        value(this: Element, ...args: unknown[]) {
-          const root = attach.apply(this, args) as ShadowRoot;
-          roots.add(root);
-          watch(root);
-          return root;
-        },
-      });
-    }
-
-    // custom element reactions run inside an insertion, before any wrapper above sees it return
-    const registry = proto("CustomElementRegistry");
-    const defineElement = registry?.define;
-    if (typeof defineElement === "function") {
-      define(registry, "define", {
-        configurable: true, writable: true, enumerable: true,
-        value(this: CustomElementRegistry, name: string, ctor: Any, options?: ElementDefinitionOptions) {
-          if (typeof ctor !== "function" || !ctor.prototype) return defineElement.call(this, name, ctor, options);
-          for (const reaction of ["connectedCallback", "disconnectedCallback", "adoptedCallback", "attributeChangedCallback", "connectedMoveCallback"]) {
-            const original = ctor.prototype[reaction];
-            if (typeof original === "function") ctor.prototype[reaction] = function (this: unknown, ...args: unknown[]) { sweepAll(w); return original.apply(this, args); };
-          }
-          const swept = class extends ctor { constructor(...args: unknown[]) { sweepAll(w); super(...args); } };
-          return defineElement.call(this, name, swept, options);
-        },
-      });
-    }
-  }
-
-  harden(win);
 
   // --- storage: an opaque origin has none, so pages get an in-memory one that lasts as long as the frame
   const memoryStorage = (limitChars: number) => {

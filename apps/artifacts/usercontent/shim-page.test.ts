@@ -73,9 +73,9 @@ describe("the artifact's srcdoc", () => {
     const titles = ["Plain", "</title><script>alert(1)</script>", "\"quotes\" & <angles>", "init", ""];
     for (const source of corpus) for (const title of titles) {
       const html = loadOf({ format: "html", source, title });
-      expect(fillSrcdoc(templates.html, html, 1, strip)).toBe(buildSrcdoc({ html: `${sdk(html)}${strip(source).replace(/shadowrootmode/gi, "data-blocked-shadowrootmode")}`, csp: BOT_HTML_CSP }));
+      expect(fillSrcdoc(templates.html, html, 1, strip)).toBe(buildSrcdoc({ html: `${sdk(html)}${strip(source).replace(/shadowrootmode/gi, "data-blocked-shadowrootmode")}`, csp: BOT_HTML_CSP, rtcGuard: "an artifact" }));
       const jsx = loadOf({ format: "jsx", source, title });
-      expect(fillSrcdoc(templates.jsx, jsx, 1, strip)).toBe(buildSrcdoc({ html: `${sdk(jsx)}${strip(jsxPageHtml({ title, source }))}`, csp: BOT_HTML_CSP }));
+      expect(fillSrcdoc(templates.jsx, jsx, 1, strip)).toBe(buildSrcdoc({ html: `${sdk(jsx)}${strip(jsxPageHtml({ title, source }))}`, csp: BOT_HTML_CSP, rtcGuard: "an artifact" }));
     }
   });
 

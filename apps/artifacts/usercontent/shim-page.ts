@@ -77,10 +77,10 @@ export function srcdocTemplates(): { html: SrcdocPart[]; jsx: SrcdocPart[] } {
   const quoted = (template: string) => template
     .replaceAll(JSON.stringify(MARK("titleJson")), MARK("titleJson"))
     .replaceAll(JSON.stringify(MARK("sourceJson")), MARK("sourceJson"));
-  const html = buildSrcdoc({ html: `${sdkTag()}${MARK("sourceRaw")}`, csp: ARTIFACT_INNER_CSP });
+  const html = buildSrcdoc({ html: `${sdkTag()}${MARK("sourceRaw")}`, csp: ARTIFACT_INNER_CSP, rtcGuard: "an artifact" });
   const jsxShell = jsxPageHtml({ title: MARK("titleJson"), source: MARK("sourceJson") })
     .replace(`<title>${MARK("titleJson")}</title>`, `<title>${MARK("titleHtml")}</title>`);
-  const jsx = buildSrcdoc({ html: `${sdkTag()}${stripDocumentPreamble(jsxShell)}`, csp: ARTIFACT_INNER_CSP });
+  const jsx = buildSrcdoc({ html: `${sdkTag()}${stripDocumentPreamble(jsxShell)}`, csp: ARTIFACT_INNER_CSP, rtcGuard: "an artifact" });
   return { html: parts(html), jsx: parts(quoted(jsx)) };
 }
 
