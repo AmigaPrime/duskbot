@@ -2911,9 +2911,7 @@ for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refr
 ipcMain.handle("cloud-account:continueInBrowser", localWorkspaceOnly("cloud-account:continueInBrowser", (_event, intent) => ensureCloudAccount().continueInBrowser(intent)));
 // a page of the account website, opened signed in; the page is one of a fixed few and the address is built in main
 ipcMain.handle("cloud-account:openPage", localWorkspaceOnly("cloud-account:openPage", async (_event, page, workspaceId) => {
-  // an artifact from its chat card: the second argument is the artifact's id, checked again in webHandoff
-  if (page === "artifacts") return ensureCloudAccount().webHandoff({ page, ...(workspaceId === undefined ? {} : { artifactId: String(workspaceId) }) });
-  if (!ACCOUNT_PAGES.includes(page)) throw new Error("Unknown account page.");
+  if (page === "artifacts") return ensureCloudAccount().webHandoff({ page, ...(workspaceId === undefined ? {} : { artifactId: String(workspaceId) }) }); if (!ACCOUNT_PAGES.includes(page)) throw new Error("Unknown account page.");
   return ensureCloudAccount().webHandoff({ page, ...(page === "workspace" ? { workspaceId: String(workspaceId) } : {}) });
 }));
 ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {
