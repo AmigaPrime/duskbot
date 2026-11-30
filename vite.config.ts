@@ -79,6 +79,7 @@ const include = [
   "apps/dashboard/src/admin/**/*.test.ts",
   // the dashboard's pages and pieces in a happy-dom page
   "apps/dashboard/src/**/*.dom.test.ts",
+  "apps/artifacts/**/*.test.ts",
   "apps/cloud-service/**/*.test.ts",
   "server/**/*.test.ts",
   "electron/**/*.test.mjs",
