@@ -110,18 +110,20 @@ p { text-wrap: pretty; }
 @keyframes pop-in { from { opacity: 0; transform: scale(0.97); } }
 @keyframes pop-out { to { opacity: 0; transform: scale(0.99); } }
 @keyframes modal-in { from { opacity: 0; transform: scale(0.96); } }
+@keyframes modal-out { to { opacity: 0; transform: scale(0.96); } }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes rise-in { from { opacity: 0; transform: translateY(8px); } }
 .animate-pop-in { animation: pop-in var(--dur-fast) var(--ease-out-soft) both; }
 .animate-pop-out { animation: pop-out var(--dur-quick) var(--ease-out-soft) both; }
 .animate-modal-in { animation: modal-in var(--dur-fast) var(--ease-out-soft) both; }
+.animate-modal-out { animation: modal-out var(--dur-quick) var(--ease-out-soft) both; }
 .animate-fade-in { animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }
 .animate-fade-out { animation: fade-out var(--dur-fast) var(--ease-out-soft) both; }
 .animate-rise-in { animation: rise-in var(--dur-medium) var(--ease-out-soft) both; }
 @media (prefers-reduced-motion: reduce) {
   .animate-pop-in, .animate-rise-in, .animate-modal-in { animation-name: fade-in; }
-  .animate-pop-out { animation-name: fade-out; }
+  .animate-pop-out, .animate-modal-out { animation-name: fade-out; }
 }
 
 dialog::backdrop { background: var(--color-scrim); animation: fade-in var(--dur-fast) var(--ease-out-soft) both; }

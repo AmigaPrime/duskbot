@@ -201,8 +201,8 @@ export function Menu({ label, trigger, items, align = "end", width = 232, radio 
 }
 
 /** A select drawn as a quiet button with a menu, never the browser's own chrome. */
-export function Select<T extends string>({ value, options, onChange, label, className, disabled, align = "end", extra }: {
-  value: T; options: Array<{ value: T; label: string; icon?: ReactNode; hint?: string }>; onChange: (v: T) => void; label: string; className?: string; disabled?: boolean; align?: "start" | "end"; extra?: MenuEntry[];
+export function Select<T extends string>({ value, options, onChange, label, className, disabled, align = "end", extra, plain }: {
+  plain?: boolean; value: T; options: Array<{ value: T; label: string; icon?: ReactNode; hint?: string }>; onChange: (v: T) => void; label: string; className?: string; disabled?: boolean; align?: "start" | "end"; extra?: MenuEntry[];
 }) {
   const current = options.find((o) => o.value === value);
   return (
@@ -222,7 +222,7 @@ export function Select<T extends string>({ value, options, onChange, label, clas
           {...aria}
           className={cn("inline-flex h-8 items-center gap-1 rounded-full ps-3 pe-2 text-[13px] text-ink-secondary transition-colors duration-(--dur-quick) hover:bg-ink/[0.06] hover:text-ink disabled:pointer-events-none disabled:opacity-50", className)}
         >
-          {current?.icon}
+          {!plain && current?.icon}
           <span className="whitespace-nowrap">{current?.label}</span>
           <ChevronDown size={14} aria-hidden="true" />
         </button>
@@ -248,7 +248,7 @@ export function Dialog({ open, onClose, label, children, width = 460, className 
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onPointerDown={(e) => { if (e.target === ref.current) onClose(); }}
       style={{ width: `min(${width}px, calc(100vw - 24px))` }}
-      className={cn("m-auto max-h-[calc(100dvh-48px)] overflow-visible bg-transparent p-0 backdrop:bg-transparent", leaving ? "animate-pop-out" : "animate-modal-in", className)}
+      className={cn("m-auto max-h-[calc(100dvh-48px)] overflow-visible bg-transparent p-0 backdrop:bg-transparent", leaving ? "animate-modal-out" : "animate-modal-in", className)}
     >
       <span id={titleId} className="sr-only">{label}</span>
       {children}

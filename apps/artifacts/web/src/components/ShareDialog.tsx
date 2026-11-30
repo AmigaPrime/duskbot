@@ -210,6 +210,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
               <div className="-ms-3 flex flex-wrap items-center justify-between gap-y-1">
                 <Select
                   align="start"
+                  plain
                   label="General access"
                   value={access}
                   className="text-[14px] font-medium text-ink"
