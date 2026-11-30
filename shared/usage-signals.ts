@@ -265,7 +265,7 @@ const EXIT = /\bexited (?:with code )?(-?\d{1,10}|null)\b/;
 /** a Windows exit code that is an exception's NTSTATUS (0xC…), not the program's own answer; 0xC000013A is Ctrl+C */
 const windowsCrash = (code: number | null | undefined): boolean => Number.isInteger(code) && (code as number) >>> 0 >= 0xC0000000 && (code as number) >>> 0 !== 0xC000013A;
 const SIGNAL = /\b(SIG(?:KILL|SEGV|BUS|ILL|ABRT|SYS|TERM|INT|HUP|PIPE))\b/;
-const ERRNO = /\b(E(?:CONNRESET|CONNREFUSED|CONNABORTED|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE|HOSTUNREACH|NETUNREACH|NOENT|ACCES|PERM)|UND_ERR_[A-Z_]{3,30}|ERR_[A-Z_]{3,30})\b/;
+const ERRNO = /\b(E(?:CONNRESET|CONNREFUSED|CONNABORTED|NOTFOUND|AI_AGAIN|TIMEDOUT|PIPE|HOSTUNREACH|NETUNREACH|NOENT|ACCES|PERM|INVAL|2BIG|BUSY)|UND_ERR_[A-Z_]{3,30}|ERR_[A-Z_]{3,30})\b/;
 // a provider's code in parentheses ("… (insufficient_quota)"), a JSON code or type field, an error class name
 const PAREN_CODE = /\(([a-z][a-z0-9]*(?:_[a-z0-9]+){1,6})\)\s*$/;
 const JSON_CODE = /"(?:code|type)"\s*:\s*"([A-Za-z][A-Za-z0-9_]{2,39})"/g;
@@ -316,6 +316,7 @@ function detailOf(line: string, hints: readonly string[]): string | undefined {
   const errorClass = ERROR_CLASS.exec(line)?.[1];
   if (errorClass) push(errorClass);
   push(ERRNO.exec(line)?.[1]?.toLowerCase());
+  if (/\bspawn UNKNOWN\b/.test(line)) push("spawn_unknown");
   if (!hints.some(hint => /^(?:exit_|sig)/.test(hint))) {
     const exit = EXIT.exec(line)?.[1];
     if (exit) push(exit === "null" ? "exit_null" : `exit_${exit.replace("-", "neg")}`);

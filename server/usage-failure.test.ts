@@ -233,6 +233,8 @@ describe("a cli that quit before its result, for every cli engine", () => {
     expect(cliExitCode({ code: 3221225786, output: false })).toBe("cli_exit_early:exit_3221225786:no_output");
     expect(failureOf("OpenCode exited 3221225477 before it answered: it crashed (access violation)")).toEqual({ reason: "crashed", detail: "exit_3221225477" });
     expect(failureOf("OpenCode exited 3221225786 before it answered: it was stopped").reason).not.toBe("crashed");
+    expect(failureOf("spawn failed: spawn EINVAL")).toEqual({ reason: "crashed", detail: "einval" });
+    expect(failureOf("spawn failed: spawn UNKNOWN")).toEqual({ reason: "crashed", detail: "spawn_unknown" });
   });
 
   it.each([
