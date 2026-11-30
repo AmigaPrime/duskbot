@@ -301,7 +301,10 @@ export function createPreviewStreamClient(
     }
     if (target.interactive === false) query.set("interactive", "false");
     if (video) query.set("codec", "h264");
-    if (local) query.set("quality", String(LOCAL_STREAM_QUALITY));
+    if (local) {
+      query.set("quality", String(LOCAL_STREAM_QUALITY));
+      query.set("motion", "sharp");
+    }
     return withAccessQuery(`${target.access.wsBase}/stream?${query.toString()}`, target.access);
   };
   let stopped = false;
