@@ -387,6 +387,93 @@
       }
     },
     {
+      "name": "create_artifact",
+      "description": "Make a web artifact to share, co-edit, or for a website or app. Only the person shares it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "doc",
+              "app"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "markdown",
+              "html",
+              "jsx"
+            ]
+          },
+          "content": {
+            "type": "string",
+            "description": "Doc: Markdown. App: one HTML file or JSX (default export)."
+          }
+        },
+        "required": [
+          "title",
+          "kind",
+          "format",
+          "content"
+        ]
+      }
+    },
+    {
+      "name": "update_artifact",
+      "description": "New version of an artifact's content or title. On conflict: list_artifacts, merge, retry.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a[a-z0-9]{21}$"
+          },
+          "title": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "list_artifacts",
+      "description": "Read-only: your artifacts; id: its text; export_as: a file.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^a[a-z0-9]{21}$"
+          },
+          "export_as": {
+            "type": "string",
+            "enum": [
+              "md",
+              "html",
+              "docx"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "list_rooms",
       "description": "List the shared rooms (team channels) you belong to, with the other members of each. Call this before post_to_room. One-to-one bot channels are never listed; discover individual teammates with list_bots. A room you are in but cannot post into is named without an id, together with the reason, so you can tell the user why.",
       "inputSchema": {

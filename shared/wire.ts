@@ -652,6 +652,8 @@ export interface WireMessage extends HelperIntroField, SetupCardFields, WaitLine
   /** A page the bot published to a public link (publish_page), or why it couldn't. `text` carries the link too. */
   publishedPage?: PublishedPageCard;
   /** A document the bot made or changed (create_document, update_document): its file card. */ document?: import("./documents.ts").ChatDocumentCard;
+  /** An artifact the bot made or changed (create_artifact, update_artifact): its chat card, opened at artifacts.dusk.bot. */
+  artifact?: import("./artifacts.ts").ChatArtifactCard;
   /** A published Data result, linked to its bot's main viewer. */
   dataResult?: { botId: string; cardId: string; title: string; kind: "table" | "chart" | "text"; sql?: string };
   /** user messages: the Data result the person was viewing when they sent this. `text` stays exactly what they typed. */
