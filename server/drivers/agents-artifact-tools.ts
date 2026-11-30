@@ -19,7 +19,7 @@ const CONTENT = { type: "string", description: "Doc: Markdown. App: one HTML fil
 export const ARTIFACT_TOOL_DEFINITIONS = [
   {
     name: "create_artifact",
-    description: "Make a web artifact to share, co-edit, or for a website or app. Only the person shares it.",
+    description: "Only for a big standalone piece: a doc to keep, share or co-edit, a long report, an app or site; never what fits in a reply. Only the person shares it.",
     inputSchema: {
       type: "object",
       additionalProperties: false,
@@ -29,7 +29,7 @@ export const ARTIFACT_TOOL_DEFINITIONS = [
   },
   {
     name: "update_artifact",
-    description: "New version of an artifact's content or title. On conflict: list_artifacts, merge, retry.",
+    description: "Change an artifact's content or title, never remaking it. On conflict: list_artifacts, merge, retry.",
     inputSchema: {
       type: "object",
       additionalProperties: false,

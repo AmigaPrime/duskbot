@@ -419,7 +419,7 @@ import {
   composioSystemPrompt, composioConnectSystemPrompt,
   CREDENTIAL_PROMPT, oneToOneCredentialPrompt,
   longCommandsPrompt, hostShellPrompt, SANDBOX_ESCALATION_PROMPT,
-  THREADS_PROMPT, WIDGET_PROMPT, JUST_DO_IT_PROMPT, EXECUTION_PROMPT,
+  WIDGET_PROMPT, JUST_DO_IT_PROMPT, EXECUTION_PROMPT,
   LEARN_PROMPT,
   PROFILE_PROMPT,
   TRIGGER_PROMPT,
@@ -9354,7 +9354,7 @@ async function beginTurn(
         : integrations.agents && sectionPeers.length > 0
           ? peerRosterSystemPrompt(sectionPeers, bot)
           : "";
-      const credentialPrompt = integrations.agents ? oneToOneCredentialPrompt({ team: Boolean(CLOUD_TEAM), guest: guestConfined, chatApp: Boolean(messengerHost.platformOf(threadId)), member: Boolean(userMessage.sender?.member), personAsked: requestOrigin.kind === "user" }) + THREADS_PROMPT + WIDGET_PROMPT : "";
+      const credentialPrompt = integrations.agents ? oneToOneCredentialPrompt({ team: Boolean(CLOUD_TEAM), guest: guestConfined, chatApp: Boolean(messengerHost.platformOf(threadId)), member: Boolean(userMessage.sender?.member), personAsked: requestOrigin.kind === "user" }) + WIDGET_PROMPT : "";
       const routinePrompt = integrations.agents ? TRIGGER_PROMPT : "";
       const profilePrompt = integrations.agents ? PROFILE_PROMPT + workspacePrompt(chiefLevel(bot)) : "";
       const recallPrompt = integrations.agents && bot.memoryEnabled !== false ? SESSION_SEARCH_SYSTEM_PROMPT : "";
@@ -11222,7 +11222,7 @@ async function runClaimedGroupMemberTurn(
     !(integrations.agents && roomLeaderId(readyGroup) === bot.id && !roomHandoff?.parentId) && teammatesNote(roomMembers, bot.id),
     roomTalkRules({ person: personNameIn(threadId), dm: readyGroup.dm }),
     outsideRoom.length > 0 && roomPeerRosterSystemPrompt(outsideRoom), sharedNamesNote(roomMembers.filter((member) => member.id !== bot.id), Boolean(integrations.agents)),
-    integrations.agents && (CREDENTIAL_PROMPT + (orchestration && !orchestration.roomHandoffId ? THREADS_PROMPT : "")).trim(),
+    integrations.agents && CREDENTIAL_PROMPT.trim(),
     integrations.agents && (!orchestration || orchestration.roomHandoffId) && "For actual dusk bot teamwork, discover IDs with list_room_targets and use coordinate_bots for advice or work in this or another room. Do not substitute native coding helpers for these named bots. Consult only when needed to make a decision; no discussion step is mandatory. Give concrete responsibilities, exact accessible paths and acceptance checks. " + HANDOFF_BRIEF_RULE + " End your turn after assigning; busy teammates queue and results automatically resume you. When they return, finish the requested verification and give the user one final answer. Native helper names are not evidence that a dusk bot teammate participated. Plain @mentions are only for conversational replies in this room." + requesterRule,
     integrations.agents && roomLeaderId(readyGroup) === bot.id && !roomHandoff?.parentId
       && leaderSystemNote(bot, roomMembers, personNameIn(threadId) ?? "The person"),

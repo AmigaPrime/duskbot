@@ -29,6 +29,12 @@ describe("artifact tools", () => {
     expect(words).not.toMatch(/share|public|invite|member|link/i);
   });
 
+  it("are for big standalone pieces only, and a change updates the same artifact", () => {
+    const description = (name: string) => ARTIFACT_TOOL_DEFINITIONS.find((tool) => tool.name === name)!.description;
+    expect(description("create_artifact")).toMatch(/^Only for a big standalone piece: .*never what fits in a reply\./);
+    expect(description("update_artifact")).toContain("never remaking it");
+  });
+
   it("are in the default catalog", () => {
     const names = availableTools(catalogProfileFromEnv({})).map((tool) => tool.name);
     for (const name of ARTIFACT_TOOL_NAMES) expect(names).toContain(name);

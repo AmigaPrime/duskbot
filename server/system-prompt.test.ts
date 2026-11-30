@@ -512,6 +512,7 @@ describe("how every bot replies", () => {
     expect(WIDGET_PROMPT).toContain("A pick from a few options goes as tap-to-answer buttons (show_widget)");
     expect(JSON.stringify(availableTools({} as never).find((tool) => tool.name === "show_widget"))).toContain("a Card with a Row of Buttons, one per option (onClickAction sends it in one tap)");
     expect(WIDGET_PROMPT).not.toContain("never end a turn with a question in text that a form could ask");
+    expect(WIDGET_PROMPT).toContain("only a big piece to keep, share or co-edit, or a site or app, as an artifact (create_artifact)");
     expect(TRIGGER_PROMPT).toContain("weekdays at 9:00 AM India time\", never a zone id");
     expect(TRIGGER_PROMPT).toContain("where its results appear and when the first run is");
   });
