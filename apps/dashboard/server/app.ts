@@ -402,7 +402,7 @@ export function createDashboardApp(options: DashboardAppOptions) {
     fromBearer: req => auth.appSession(req)?.account ?? null } });
   const pagesRoutes = pagesRoutesFromEnv({ dataDir: options.dataDir, publicUrl, clouds: billing.clouds, now, fetch: options.fetch });
   const xIndexRoutes = xIndexRoutesFromEnv({ dataDir: options.dataDir, publicUrl, clouds: billing.clouds, now, fetch: options.fetch, fromBearer: req => auth.appSession(req)?.account ?? null });
-  const artifactsLink = artifactsLinkFromEnv(process.env, { clouds: billing.clouds, unseal: createSealer(process.env.DUSK_CLOUD_SEAL_KEY ? parseSealKey(process.env.DUSK_CLOUD_SEAL_KEY) : null).unseal, account: id => auth.account(id),
+  const artifactsLink = artifactsLinkFromEnv(process.env, { dataDir: options.dataDir, clouds: billing.clouds, unseal: createSealer(process.env.DUSK_CLOUD_SEAL_KEY ? parseSealKey(process.env.DUSK_CLOUD_SEAL_KEY) : null).unseal, account: id => auth.account(id),
     plan: id => { const owner = auth.account(id); return owner && billing.appRoutes && billing.service.appState(owner).entitlement.status === "active" ? "paid" : "free"; }, now, fetch: options.fetch });
   const artifactsRoutes = createArtifactsLinkRoutes(artifactsLink, { pageBase, pagesUrl, fromBearer: req => auth.appSession(req)?.account ?? null, fromCookie: req => auth.webSession(req)?.account ?? null });
   auth.onAccountDeleted(id => { void artifactsLink?.accountDeleted(id); });

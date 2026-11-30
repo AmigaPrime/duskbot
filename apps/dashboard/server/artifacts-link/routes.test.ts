@@ -1,4 +1,7 @@
 import { createPublicKey, verify } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -16,14 +19,19 @@ const signer = parseEntitlementSigner(signerEnv);
 const cloud = (over: Partial<StoredCloud> = {}) => ({ id: "cl_1", accountId: "acct-home", status: "ready", ended: false, suspended: null, destroyAt: null, bootstrapSecret: `plain.${HOME_SECRET}`, ...over }) as unknown as StoredCloud;
 
 let server: Server | null = null;
-afterEach(async () => { await new Promise<void>((resolve) => server ? server.close(() => resolve()) : resolve()); server = null; });
+const dirs: string[] = [];
+const dataDir = () => { const dir = mkdtempSync(join(tmpdir(), "dusk-artifacts-link-")); dirs.push(dir); return dir; };
+afterEach(async () => {
+  await new Promise<void>((resolve) => server ? server.close(() => resolve()) : resolve()); server = null;
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
-async function setup(options: { off?: boolean; clouds?: Record<string, StoredCloud>; fetch?: typeof fetch; now?: () => number } = {}) {
+async function setup(options: { off?: boolean; clouds?: Record<string, StoredCloud>; fetch?: typeof fetch; now?: () => number; dataDir?: string } = {}) {
   let clock = Date.now();
   const now = options.now ?? (() => clock);
-  const link = options.off ? null : createArtifactsLink({ url: ART, internalSecret: SECRET, signer, clouds: { get: (id) => (options.clouds ?? { cl_1: cloud() })[id] ?? null },
+  const link = options.off ? null : createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: options.dataDir ?? dataDir(), timer: false, clouds: { get: (id) => (options.clouds ?? { cl_1: cloud() })[id] ?? null },
     unseal: (v) => v.slice(6), account: (id) => id === "acct-1" ? { id, email: "sid@example.test", name: "Sid", avatarUrl: null, createdAt: 1_700_000_000_000 } : null, plan: () => "paid", now,
-    ...(options.fetch ? { fetch: options.fetch } : {}), wait: async () => {}, log: () => {} });
+    ...(options.fetch ? { fetch: options.fetch } : {}), log: () => {} });
   const routes = createArtifactsLinkRoutes(link, { pageBase: "/dashboard", pagesUrl: "https://dusk.test/dashboard",
     fromBearer: (req: IncomingMessage) => req.headers.authorization === `Bearer omc_${"o".repeat(43)}` ? { id: "acct-1" } as never : null,
     fromCookie: (req: IncomingMessage) => req.headers.cookie === "signed=in" ? { id: "acct-1" } as never : null });
@@ -147,16 +155,57 @@ describe("artifacts link: web sign-in handoff", () => {
 });
 
 describe("artifacts link: account deletion", () => {
-  it("tells the artifacts service with the secret, retrying a failure", async () => {
+  const recorder = (answers: Array<number | "down">) => {
     const calls: Array<{ url: string; auth: string | null }> = [];
-    let answers = [503, 200];
-    const f = await setup({ fetch: (async (url: string, init: RequestInit) => {
+    const fetch = (async (url: string, init: RequestInit) => {
       calls.push({ url, auth: new Headers(init.headers).get("authorization") });
-      return new Response("{}", { status: answers.shift() ?? 200 });
-    }) as never });
+      const next = answers.shift() ?? 200;
+      if (next === "down") throw new Error("connection refused");
+      return new Response("{}", { status: next });
+    }) as never;
+    return { calls, fetch };
+  };
+
+  it("tells the artifacts service with the secret and forgets the notice once it confirms", async () => {
+    const r = recorder([200]);
+    const f = await setup({ fetch: r.fetch });
     expect(await f.link.accountDeleted("acct-1")).toBe(true);
-    expect(calls).toEqual([{ url: `${ART}/v1/internal/accounts/acct-1/deleted`, auth: `Bearer ${SECRET}` }, { url: `${ART}/v1/internal/accounts/acct-1/deleted`, auth: `Bearer ${SECRET}` }]);
-    answers = [400];
-    expect(await f.link.accountDeleted("acct-1")).toBe(false);
+    expect(r.calls).toEqual([{ url: `${ART}/v1/internal/accounts/acct-1/deleted`, auth: `Bearer ${SECRET}` }]);
+    expect(f.link.pendingDeletions()).toEqual([]);
+  });
+
+  it("keeps a notice the service didn't take through a restart, and sends it when the new process starts", async () => {
+    const dir = dataDir();
+    let clock = Date.now();
+    const first = recorder(["down"]);
+    const before = createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: dir, timer: false, clouds: { get: () => null }, unseal: (v) => v,
+      account: () => null, fetch: first.fetch, now: () => clock, log: () => {} });
+    expect(await before.accountDeleted("acct-gone")).toBe(false);
+    expect(before.pendingDeletions()).toMatchObject([{ accountId: "acct-gone", tries: 1 }]);
+    before.close();
+
+    clock += 120_000;
+    const second = recorder([503, 200]);
+    const after = createArtifactsLink({ url: ART, internalSecret: SECRET, signer, dataDir: dir, timer: false, clouds: { get: () => null }, unseal: (v) => v,
+      account: () => null, fetch: second.fetch, now: () => clock, log: () => {} });
+    expect(after.pendingDeletions()).toMatchObject([{ accountId: "acct-gone" }]);
+    await after.retryDue();
+    expect(after.pendingDeletions()).toMatchObject([{ accountId: "acct-gone", tries: 2 }]);
+    await after.retryDue();
+    expect(second.calls).toHaveLength(1);
+    clock += 3_600_000;
+    await after.retryDue();
+    expect(second.calls).toHaveLength(2);
+    expect(after.pendingDeletions()).toEqual([]);
+    after.close();
+  });
+
+  it("drops a notice the service refuses outright, and never queues one account twice", async () => {
+    const r = recorder(["down", 400]);
+    const f = await setup({ fetch: r.fetch });
+    await f.link.accountDeleted("acct-1");
+    await f.link.accountDeleted("acct-1");
+    expect(f.link.pendingDeletions()).toHaveLength(0);
+    expect(r.calls).toHaveLength(2);
   });
 });

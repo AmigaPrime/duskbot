@@ -4,15 +4,25 @@
 // an account is deleted.
 import { createHash, randomBytes, sign, timingSafeEqual } from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
+import { join } from "node:path";
 import { artifactsHomeSignature } from "../../../../server/artifacts/access.ts";
 import { ARTIFACT_ROUTES } from "../../../../shared/artifacts.ts";
 import { parseEntitlementSigner, type EntitlementSigner } from "../../../../shared/entitlement.ts";
+import { createJsonStore } from "../billing/json-store.ts";
 import type { StoredCloud } from "../clouds/types.ts";
 
 export const ARTIFACT_TOKEN_TTL_S = 3600;
 export const HANDOFF_CODE_TTL_MS = 60_000;
 const loopback = (hostname: string) => ["127.0.0.1", "localhost", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
-const HOME_SKEW_MS = 300_000, MAX_CODES = 10_000, MAX_NONCES = 10_000, DELETE_TRIES = 4;
+const HOME_SKEW_MS = 300_000, MAX_CODES = 10_000, MAX_NONCES = 10_000;
+const RETRY_EVERY_MS = 60_000, RETRY_MAX_MS = 6 * 3_600_000, NOTICE_KEPT_MS = 30 * 86_400_000;
+
+/** A deletion the artifacts service has not confirmed yet: kept until it does, so a restart never loses one. */
+interface DeletionNotice { accountId: string; at: number; tries: number; nextAt: number }
+const validOutbox = (value: unknown): value is { deletions: DeletionNotice[] } => {
+  const list = (value as { deletions?: unknown } | null)?.deletions;
+  return Array.isArray(list) && list.every(n => n && typeof n.accountId === "string" && [n.at, n.tries, n.nextAt].every(Number.isSafeInteger));
+};
 
 export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null; createdAt: number }
 export interface ArtifactsTokenAnswer { cloudContractVersion: 1; url: string; token: string; expiresAt: number }
@@ -45,16 +55,21 @@ export function signArtifactToken(signer: EntitlementSigner, input: { accountId:
 
 export function createArtifactsLink(options: {
   url: string; internalSecret: string; signer: EntitlementSigner;
+  /** Where the deletion outbox is kept (MongoDB's `stores` in production, a JSON file in tests and fixtures). */
+  dataDir: string;
   clouds: { get(id: string): StoredCloud | null };
   unseal(value: string): string;
   account(id: string): ArtifactsAccount | null;
   /** "paid" raises the account's artifacts limits. */
   plan?(accountId: string): "paid" | "free";
   now?: () => number; random?: (size: number) => Buffer; fetch?: typeof fetch;
-  log?: (line: string) => void; wait?: (ms: number) => Promise<void>;
+  log?: (line: string) => void;
+  /** false: no retry timer (tests call retryDue). */
+  timer?: boolean;
 }) {
   const now = options.now ?? Date.now, random = options.random ?? randomBytes, http = options.fetch ?? fetch, log = options.log ?? console.warn;
-  const wait = options.wait ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref?.()));
+  let retrying = false;
+  const outbox = createJsonStore(join(options.dataDir, "artifacts-link.json"), () => ({ deletions: [] as DeletionNotice[] }), validOutbox);
   const codes = new Map<string, { accountId: string; state: string; expiresAt: number }>(), nonces = new Map<string, number>();
 
   const cleanup = () => {
@@ -74,6 +89,9 @@ export function createArtifactsLink(options: {
     return { id: found.id, email: found.email, ...(found.name ? { name: found.name } : {}), ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}), createdAt: found.createdAt, plan };
   };
 
+  const timer = options.timer === false ? null : setInterval(() => { void retryDue(); }, RETRY_EVERY_MS);
+  timer?.unref?.();
+  if (timer) queueMicrotask(() => { void retryDue(); });
   return {
     url: options.url,
     issue,
@@ -118,20 +136,52 @@ export function createArtifactsLink(options: {
     /** Tells the artifacts service an account is gone, so it deletes that account's artifacts, sessions and memberships.
      * The call is idempotent there, so a retry is safe. */
     async accountDeleted(accountId: string): Promise<boolean> {
-      const target = `${options.url}${ARTIFACT_ROUTES.internalDeleted.replace(":id", encodeURIComponent(accountId))}`;
-      for (let attempt = 1; attempt <= DELETE_TRIES; attempt++) {
-        try {
-          const response = await http(target, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
-            headers: { authorization: `Bearer ${options.internalSecret}`, "content-type": "application/json" }, body: "{}" });
-          if (response.ok || response.status === 404) return true;
-          if (response.status < 500 && response.status !== 429) break;
-        } catch { /* retried below */ }
-        if (attempt < DELETE_TRIES) await wait(1000 * 4 ** (attempt - 1));
+      if (!outbox.state.deletions.some(n => n.accountId === accountId)) {
+        outbox.state.deletions.push({ accountId, at: now(), tries: 0, nextAt: now() });
+        outbox.commit();
       }
-      log(`artifacts: telling the artifacts service account ${digest(accountId).slice(0, 12)} was deleted failed`);
-      return false;
+      return send(accountId);
     },
+    /** Sends every notice whose retry time has come; run at start and every minute. */
+    retryDue,
+    pendingDeletions: () => outbox.state.deletions.map(n => ({ ...n })),
+    close() { if (timer) clearInterval(timer); outbox.close(); },
   };
+
+  /** True once the artifacts service confirmed (or the notice could never succeed and was dropped). */
+  async function send(accountId: string): Promise<boolean> {
+    const target = `${options.url}${ARTIFACT_ROUTES.internalDeleted.replace(":id", encodeURIComponent(accountId))}`;
+    let status = 0;
+    try {
+      const response = await http(target, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+        headers: { authorization: `Bearer ${options.internalSecret}`, "content-type": "application/json" }, body: "{}" });
+      status = response.status;
+    } catch { status = 0; }
+    const notice = outbox.state.deletions.find(n => n.accountId === accountId);
+    if (!notice) return true;
+    const done = (status >= 200 && status < 300) || status === 404;
+    const hopeless = status >= 400 && status < 500 && status !== 404 && status !== 408 && status !== 429;
+    if (done || hopeless || notice.at + NOTICE_KEPT_MS <= now()) {
+      if (!done) log(`artifacts: a deletion notice for account ${digest(accountId).slice(0, 12)} was dropped after ${status ? `status ${status}` : "no answer"}`);
+      outbox.state.deletions = outbox.state.deletions.filter(n => n !== notice);
+      outbox.commit();
+      return done;
+    }
+    notice.tries += 1;
+    notice.nextAt = now() + Math.min(RETRY_MAX_MS, RETRY_EVERY_MS * 2 ** Math.min(notice.tries - 1, 12));
+    outbox.commit();
+    log(`artifacts: telling the artifacts service account ${digest(accountId).slice(0, 12)} was deleted failed (${status || "no answer"}); retrying later`);
+    return false;
+  }
+  async function retryDue(): Promise<void> {
+    if (retrying) return;
+    retrying = true;
+    try {
+      for (const notice of outbox.state.deletions.filter(n => n.nextAt <= now())) await send(notice.accountId);
+    } finally {
+      retrying = false;
+    }
+  }
 }
 export type ArtifactsLink = ReturnType<typeof createArtifactsLink>;
 
