@@ -4923,7 +4923,7 @@
   "vm.vps.refreshAria": "Refresh desktops on your VPS",
   "vm.vps.checking": "Checking desktops on your VPS.",
   "vm.vps.unavailable": "Couldn't list desktops on your VPS: {reason}",
-  "vm.vps.notConfigured": "No VPS is set up yet. Give a bot its SSH alias in its settings, under Access.",
+  "vm.vps.notConfigured": "No VPS is set up yet. Give a bot its SSH alias in its panel, under advanced → access → where it works.",
   "vm.vps.foundOne": "1 desktop found.",
   "vm.vps.foundMany": "{count} desktops found.",
   "vm.vps.orphan": "Leftover desktop · ID {id}",
