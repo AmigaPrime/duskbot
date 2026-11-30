@@ -1705,10 +1705,12 @@ function sessionBearer(capability: Omit<InternalCapability, "orphanExpiresAt">):
   return token;
 }
 
+class InactiveTurnError extends Error {
+  constructor() { super("cannot mint an integration capability for an inactive turn"); }
+}
+
 function mintInternalCapability(capability: Omit<InternalCapability, "orphanExpiresAt" | "turnStartedAt">, { perTurn = false } = {}): string {
-  if (activeInternalGenerationByThread.get(capability.threadId) !== capability.generation) {
-    throw new Error("cannot mint an integration capability for an inactive turn");
-  }
+  if (activeInternalGenerationByThread.get(capability.threadId) !== capability.generation) throw new InactiveTurnError();
   // perTurn: an engine that reaches its machine itself needs a fresh engine once that machine stops, which a new bearer forces.
   const token = perTurn ? randomBytes(24).toString("hex") : sessionBearer(capability);
   // Minted twice in one turn: keep that turn's record and its counters.
@@ -9586,7 +9588,9 @@ async function beginTurn(
         drainQueuedSends();
       }
     } catch (cause) {
-      let e = cause;
+      // a Stop or handoff abort mid-setup revokes the turn's grants first, so its next mint refuses: that is the stop, not a failure
+      let e = cause instanceof InactiveTurnError && !directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId)
+        ? new DirectTurnSetupCancelled("turn stopped during setup") : cause;
       // Only the driver can prove a task was never submitted; an error string is not that proof.
       const mayRecover = e instanceof TurnNotStartedError &&
         directTurnClaimIsCurrent(bot.id, dispatchClaimId, threadId);
@@ -11710,6 +11714,7 @@ async function runClaimedGroupMemberTurn(
   } catch (error) {
     if (providerDispatched) throw error;
     if (error instanceof DirectTurnSetupCancelled) return false;
+    if (error instanceof InactiveTurnError && isCancelled?.()) return false;
     const isVariantError = typeof error === "object" && error !== null && (error as { code?: string }).code === "unsupported_model_variant";
     const isToolScopeError = typeof error === "object" && error !== null && (error as { code?: string }).code === "tool_scope";
     if (error instanceof ComputerWaitParked) {
