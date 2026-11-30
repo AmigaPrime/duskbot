@@ -54,6 +54,13 @@ describe("opencode (ACP)", () => {
     expect(failureOf(serverLine(undefined, "server.freeModel.noReply")).reason).toBe("no_reply");
   });
 
+  it("books Codex's usage-policy refusals as refused, not as a sign-in problem", () => {
+    const said = "This request has been flagged for possible cybersecurity risk. Unauthorized security testing is not allowed; for authorized work, apply for trusted access.";
+    expect(failureOf(said, { code: "cyberPolicy" })).toEqual({ reason: "refused", detail: "cyberPolicy" });
+    expect(failureOf(said, { code: "misalignmentPolicyViolation" }).reason).toBe("refused");
+    expect(failureOf("OpenAI refused this request under its cybersecurity usage policy. Ask in another way, or switch this bot to another AI.").reason).toBe("refused");
+  });
+
   it("reads its JSON-RPC errors with the provider code and error class", () => {
     expect(failureOf("Internal error: Invalid API key. (session/prompt, service: session, APIError)", { code: "invalid_credentials" }))
       .toEqual({ reason: "auth", detail: "invalid_credentials:APIError" });

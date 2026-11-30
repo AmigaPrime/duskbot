@@ -8256,6 +8256,7 @@
   "failedReply.ref": "Ref {ref}",
   "failedReply.other": "Your bot couldn't finish this reply. Try again.",
   "failedReply.model": "{engine} couldn't answer with this model. Pick another model for this bot.",
+  "failedReply.refused": "{engine}'s provider refused this request under its usage policies. Ask in another way, or switch this bot to another AI.",
   "failedReply.noReply": "{engine} didn't reply. Try again.",
   "failedReply.busy": "{engine} is busy right now. Try again in a moment.",
   "failedReply.keyRejected": "{engine} turned down its API key. Update the key to keep going.",

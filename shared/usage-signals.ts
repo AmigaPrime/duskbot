@@ -222,8 +222,13 @@ export function cliExitCode(exit: { code: number | null; signal?: string | null;
   return [reason, how, exit.output ? "after_output" : "no_output", ...(version && /^[\d.]{1,20}$/.test(version) ? [`v${version.replaceAll(".", "_")}`] : [])].join(":");
 }
 
+/** codex app-server's codexErrorInfo for a request OpenAI's usage policies refused (codex-cli 0.172): never a sign-in problem */
+export const POLICY_REFUSAL_CODE = /^(?:cyberPolicy|bioPolicy|misalignmentPolicyViolation)$/;
+/** a driver's code hint ("cyberPolicy", "cyberPolicy:http_400") names a usage-policy refusal */
+export const policyRefusalCode = (code: unknown): boolean => typeof code === "string" && POLICY_REFUSAL_CODE.test(code.split(":")[0]!);
 // the engines' structured codes: codex app-server's codexErrorInfo, OpenCode's error class names, providers' error codes
 const CODE_REASONS: ReadonlyArray<[RegExp, UsageReason]> = [
+  [POLICY_REFUSAL_CODE, "refused"],
   [/^(?:request_too_large|contextWindowExceeded|context_length_exceeded|ContextOverflowError|string_above_max_length|MessageOutputLengthError)$/, "context"],
   [/^(?:usageLimitExceeded|insufficient_quota|quota_exceeded|billing_hard_limit_reached|insufficient_balance|subscription_sharing_usage_limit_exceeded|free_pool_limit)$/, "quota"],
   [/^(?:rate_limit_exceeded|rate_limit_error|free_rate_limited)$/, "rate_limit"],
