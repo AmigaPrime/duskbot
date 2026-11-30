@@ -37,10 +37,20 @@ Each one has a test; a change that breaks one is a security bug.
    its MessagePort; the artifact holds nothing. `dusk_ar_` tokens live only in the harness process.
 3. The shim only talks to an allowlisted parent (`artifacts.dusk.bot`, `artifacts-preview.dusk.bot`, plus
    `DUSK_ARTIFACTS_PARENT_ORIGINS`), posts with an exact `targetOrigin`, never `*`, and checks `event.source` and a
-   128-bit nonce. Its response carries `frame-ancestors` with the same list.
+   128-bit nonce. Its response carries `frame-ancestors` with the same list. One exception runs the other way: in
+   opaque mode the shim's origin is opaque, so the parent can only hand it the MessagePort with `targetOrigin` `"*"`
+   (`bridge-host.ts`); the nonce in that message and the shim's own parent check are what hold. `site` mode posts to
+   the exact user-content origin.
 4. CSP: the shell is `default-src 'self'` with `frame-src` the user-content origin and `frame-ancestors 'none'`. The
    shim (and so the `srcdoc` inside it) has `default-src 'none'`, `connect-src` only the pinned CDNs, `form-action
-   'none'`, `frame-src 'none'` and `webrtc 'block'`. A typed credential has nowhere to go.
+   'none'`, `frame-src 'none'` and `webrtc 'block'`. A typed credential has nowhere to go. Chromium (159) and
+   Electron (43) do not know the `webrtc` directive ("Unrecognized Content-Security-Policy directive 'webrtc'") and
+   still let a page gather a STUN candidate, which shows the viewer's public IP, so it is kept only for browsers that
+   may honour it. What actually stops WebRTC is the guard script that runs first in every artifact
+   (`shared/app-frame/rtc-guard.ts`: no RTC interfaces in any realm the page reaches, nested frames torn down,
+   declarative shadow roots not parsed), a best effort, plus the desktop artifacts window's
+   `disable_non_proxied_udp` WebRTC policy (`electron/artifacts-window.mjs`). Bot pages and MCP apps in chat run the
+   same guard; their frames share the main window with live calls, so they get no UDP policy.
 5. Cookie-authenticated writes need JSON, `Origin === DUSK_ARTIFACTS_PUBLIC_URL` and the `x-dusk-art-csrf` header. Bot
    routes read only `Authorization: Bearer dusk_ar_…`, never a cookie, and send no CORS headers. The service's cookies
    use the `__Host-` prefix.
@@ -50,10 +60,17 @@ Each one has a test; a change that breaks one is a security bug.
 8. Every artifact response sends `x-robots-tag: noindex, nofollow, noarchive`; the user-content robots.txt is
    `Disallow: /`.
 
-Known open risks: browsers that ignore the CSP `webrtc` directive, and WKWebView on iOS (an artifact could reach a
-STUN server from a nested `about:blank` frame); and while user content runs on `usercontent.dusk.bot` (opaque mode),
-a phishing artifact sits under dusk.bot's name for Safe Browsing. A separate registrable domain in `site` mode fixes
-the second.
+Known open risks:
+
+- WebRTC outside the desktop artifacts window (the web, the phones, and chat frames on desktop) rests on the guard
+  script alone. It is a best effort: a route around it that the attack suite does not cover would reach a STUN server
+  and show the viewer's IP.
+- `<link rel="dns-prefetch">` (and `preconnect`) is not governed by CSP in Chromium, so a page can still make the
+  viewer's DNS resolver look up a host it names. That can carry a few bytes out in the name and tells the host's DNS
+  server the resolver's address (usually the ISP's, sometimes the viewer's), not the page's data in general.
+- The opaque-mode `"*"` port post above.
+- While user content runs on `usercontent.dusk.bot` (opaque mode), a phishing artifact sits under dusk.bot's name
+  for Safe Browsing. A separate registrable domain in `site` mode fixes this and the `"*"` post.
 
 ## Kill switch and takedown
 

@@ -32,13 +32,22 @@ DRY_RUN=1 deploy/artifacts/deploy.sh preview       # check the env files and pri
   server checks each one again.
 - The shim answers only allowlisted parents, with an exact `targetOrigin`, a source check and a nonce, and sends
   `frame-ancestors` with the same list. Its CSP is `default-src 'none'` with `form-action 'none'`, `frame-src 'none'`,
-  `connect-src` only the pinned CDNs and `webrtc 'block'`.
+  `connect-src` only the pinned CDNs and `webrtc 'block'`. In opaque mode the parent hands the shim its MessagePort
+  with `targetOrigin` `"*"`, since an opaque origin cannot be named; the nonce and the shim's parent check hold there.
+- WebRTC: Chromium (159) and Electron (43) ignore the CSP `webrtc` directive and still gather a STUN candidate, which
+  shows the viewer's public IP. The real layers are the guard that runs first in every artifact
+  (`shared/app-frame/rtc-guard.ts`, a best effort: RTC interfaces removed from every realm the page reaches, nested
+  frames torn down, declarative shadow roots not parsed) and, on desktop, the artifacts window's
+  `disable_non_proxied_udp` WebRTC policy. `scripts/app-frame-stun-e2e.ts` and the attack suite's `05` pages check
+  that nothing reaches a STUN stub.
 - The usercontent host holds no secrets and the service never writes an account database; both are enforced at
   deploy by `deploy/artifacts/check-env.mjs`.
 - Known open risks:
-  - Browsers that ignore the CSP `webrtc` directive, and WKWebView on iOS: an artifact could open a peer connection
-    from a nested `about:blank` frame and reveal the viewer's IP to a STUN server. The desktop app disables
-    non-proxied UDP on artifact windows; the phone and other browsers rely on the directive.
+  - WebRTC on the web and the phones rests on the guard alone; a route around it the attack suite does not cover
+    would reveal the viewer's IP to a STUN server. Only the desktop artifacts window also has the UDP policy.
+  - `dns-prefetch` (and `preconnect`) links are outside CSP in Chromium: a page can make the viewer's resolver look up
+    a host it names, carrying a few bytes out and showing the resolver's address to that host's DNS server.
+  - The opaque-mode `"*"` port post, against the exact-`targetOrigin` rule; `site` mode removes it.
   - Opaque mode on `usercontent.dusk.bot`: account cookies are host-only, so the subdomain never sees them, but a
     phishing artifact sits under dusk.bot's name for Safe Browsing. A separate registrable domain (`site` mode)
     removes this.
