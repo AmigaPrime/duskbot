@@ -1232,7 +1232,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       catch (error) { if (error?.status === 404) return null; throw error; }
       let target = null;
       try { target = typeof result?.url === "string" ? new URL(result.url) : null; } catch { target = null; }
-      const loopback = (url) => url.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(url.hostname);
+      const loopback = (url) => url.protocol === "http:" && (["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) || url.hostname.endsWith(".localhost"));
       const safe = target && (target.protocol === "https:" || (loopback(target) && loopback(new URL(origin))));
       if (result?.cloudContractVersion !== 1 || !safe || typeof result.token !== "string" || !/^dusk_ar_[A-Za-z0-9_-]+\.[A-Za-z0-9_-]{86}$/.test(result.token) || !Number.isSafeInteger(result.expiresAt)) {
         throw new Error("Invalid Cloud artifacts response.");

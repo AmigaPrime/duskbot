@@ -7,7 +7,8 @@ import { ARTIFACT_TOKEN } from "../../shared/artifacts.ts";
 
 export const ARTIFACTS_TOKEN_PATH = "/api/cloud/artifacts/token";
 export const ARTIFACTS_DESKTOP_PATH = "/api/cloud/desktop/services/artifacts";
-const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+// `*.localhost` is loopback by RFC 6761; the artifacts service runs on artifacts.localhost in development
+const loopback = (hostname: string) => ["127.0.0.1", "localhost", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
 
 export type ArtifactsAccess =
   | { kind: "desktop"; url: string; token: string; expiresAt: number }
@@ -29,13 +30,13 @@ export function artifactsHomeHeaders(access: { machineId: string; secret: string
   };
 }
 
-/** Security: a token goes only to an https service, or to a loopback stand-in in development and tests. */
+/** Security: a token goes only to an https service, or to a loopback one in development and tests. */
 export function artifactsServiceUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
   try {
     const url = new URL(value);
     if (url.username || url.password || url.search || url.hash) return null;
-    return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) ? url.origin : null;
+    return url.protocol === "https:" || (url.protocol === "http:" && loopback(url.hostname)) ? url.origin : null;
   } catch {
     return null;
   }

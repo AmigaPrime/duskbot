@@ -11,7 +11,7 @@ import type { StoredCloud } from "../clouds/types.ts";
 
 export const ARTIFACT_TOKEN_TTL_S = 3600;
 export const HANDOFF_CODE_TTL_MS = 60_000;
-const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const loopback = (hostname: string) => ["127.0.0.1", "localhost", "[::1]"].includes(hostname) || hostname.endsWith(".localhost");
 const HOME_SKEW_MS = 300_000, MAX_CODES = 10_000, MAX_NONCES = 10_000, DELETE_TRIES = 4;
 
 export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null; createdAt: number }
@@ -29,7 +29,7 @@ export function artifactsOrigin(value: string | undefined): string | null {
   if (!value?.trim()) return null;
   try {
     const url = new URL(value.trim());
-    return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) ? url.origin : null;
+    return url.protocol === "https:" || (url.protocol === "http:" && loopback(url.hostname)) ? url.origin : null;
   } catch {
     return null;
   }

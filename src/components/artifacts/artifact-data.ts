@@ -25,7 +25,7 @@ export function safeArtifactUrl(url: string | undefined): string | null {
   try {
     const parsed = new URL(url);
     if (parsed.protocol === "https:") return parsed.href;
-    if (parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")) return parsed.href;
+    if (parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname.endsWith(".localhost"))) return parsed.href;
   } catch {}
   return null;
 }
