@@ -354,6 +354,7 @@ export class StreamV2 {
       authPrompts: true,
       pagePopups: true,
       ...(params.get("together") === "1" ? { together: true } : {}),
+      ...(params.get("motion") === "sharp" ? { sharpScroll: true } : {}),
       ...(size && request.canOperate ? { size } : {}),
     };
     try {

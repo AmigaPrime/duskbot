@@ -25,8 +25,9 @@ import { ACCEPT_OF, chooseOption, cursorAt, editableAt, selectAt, selectedText, 
 import { ViewerHold } from "./hold.ts";
 import { fitsScreen, MIN_WINDOW_WIDTH, requestedSize, VIEWPORT_PRESETS, viewportFor, ZOOM_LIMITS, zoomedLayout, type ViewportSetting } from "./viewport.ts";
 
-/** Chromium keeps three frames unacknowledged, so acking 100 ms after arrival caps a viewer near 30 fps. */
-export const ACK_PACE_MS = { hi: 100, lo: 200 } as const;
+/** Headless Chromium's screencast tops out near 30 fps; acking 33 ms after arrival keeps a viewer there, where 100 ms held it
+ * near 22 (measured on chrome-headless-shell 1255 scrolling a long page). */
+export const ACK_PACE_MS = { hi: 33, lo: 200 } as const;
 export const SETTLE_MS = 200;
 /** Only scrolling sends reduced frames; an animation stays sharp. */
 const MOTION_FRAMES = 4;
@@ -97,6 +98,8 @@ export interface ViewerOptions {
   pointer?: boolean;
   /** The Computer tab's view: the person's input runs beside the bot's work, taking no hold. */
   together?: boolean;
+  /** Frames stay full size while the page scrolls: a viewer on this machine has the bandwidth. */
+  sharpScroll?: boolean;
 }
 
 /** What a hub needs from the browser service. */
@@ -178,6 +181,7 @@ export class Viewer {
       pagePopups: options.pagePopups === true,
       pointer: options.pointer !== false,
       together: options.together === true,
+      sharpScroll: options.sharpScroll === true,
     };
   }
 
@@ -290,7 +294,7 @@ export class Viewer {
     const arrivedAt = Date.now();
     this.#recent.push(arrivedAt);
     while (this.#recent[0]! < arrivedAt - MOTION_WINDOW_MS) this.#recent.shift();
-    if (!this.#motion && this.#recent.length >= MOTION_FRAMES && arrivedAt - this.scrolledAt < MOTION_WINDOW_MS) {
+    if (!this.#motion && !this.options.sharpScroll && this.#recent.length >= MOTION_FRAMES && arrivedAt - this.scrolledAt < MOTION_WINDOW_MS) {
       this.#motion = true;
       void this.#start(0.5);
     } else if (this.#motion && arrivedAt - this.scrolledAt > SETTLE_MS) {
