@@ -1,0 +1,138 @@
+// The account service's side of dusk Artifacts: it stays the source of truth for who someone is. It signs the bots'
+// short-lived `dusk_ar_` tokens (Ed25519, verified offline by the artifacts service), runs the web sign-in handoff
+// (a single-use code redeemed over the internal secret), answers account re-checks and tells the artifacts service when
+// an account is deleted.
+import { createHash, randomBytes, sign, timingSafeEqual } from "node:crypto";
+import type { IncomingHttpHeaders } from "node:http";
+import { artifactsHomeSignature } from "../../../../server/artifacts/access.ts";
+import { ARTIFACT_ROUTES } from "../../../../shared/artifacts.ts";
+import { parseEntitlementSigner, type EntitlementSigner } from "../../../../shared/entitlement.ts";
+import type { StoredCloud } from "../clouds/types.ts";
+
+export const ARTIFACT_TOKEN_TTL_S = 3600;
+export const HANDOFF_CODE_TTL_MS = 60_000;
+const LOOPBACK = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const HOME_SKEW_MS = 300_000, MAX_CODES = 10_000, MAX_NONCES = 10_000, DELETE_TRIES = 4;
+
+export interface ArtifactsAccount { id: string; name?: string | null; email: string; avatarUrl?: string | null }
+export interface ArtifactsTokenAnswer { cloudContractVersion: 1; url: string; token: string; expiresAt: number }
+
+const digest = (value: string) => createHash("sha256").update(value).digest("hex");
+const header = (headers: IncomingHttpHeaders, key: string) => typeof headers[key] === "string" ? headers[key] as string : "";
+const sameSecret = (given: string, secret: string) => {
+  const a = Buffer.from(digest(given)), b = Buffer.from(digest(secret));
+  return timingSafeEqual(a, b);
+};
+
+/** Security: the artifacts service's address is https, or loopback in development and tests; only its origin is kept. */
+export function artifactsOrigin(value: string | undefined): string | null {
+  if (!value?.trim()) return null;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === "https:" || (url.protocol === "http:" && LOOPBACK.has(url.hostname)) ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function signArtifactToken(signer: EntitlementSigner, input: { accountId: string; src: string; now: number; jti: string }): { token: string; expiresAt: number } {
+  const iat = Math.floor(input.now / 1000), exp = iat + ARTIFACT_TOKEN_TTL_S;
+  const payload = { v: 1, kid: signer.kid, sub: input.accountId, aud: "artifacts", scope: ["bot:write"], src: input.src, iat, exp, jti: input.jti };
+  const head = `dusk_ar_${Buffer.from(JSON.stringify(payload)).toString("base64url")}`;
+  return { token: `${head}.${sign(null, Buffer.from(head), signer.privateKey).toString("base64url")}`, expiresAt: exp * 1000 };
+}
+
+export function createArtifactsLink(options: {
+  url: string; internalSecret: string; signer: EntitlementSigner;
+  clouds: { get(id: string): StoredCloud | null };
+  unseal(value: string): string;
+  account(id: string): ArtifactsAccount | null;
+  now?: () => number; random?: (size: number) => Buffer; fetch?: typeof fetch;
+  log?: (line: string) => void; wait?: (ms: number) => Promise<void>;
+}) {
+  const now = options.now ?? Date.now, random = options.random ?? randomBytes, http = options.fetch ?? fetch, log = options.log ?? console.warn;
+  const wait = options.wait ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms).unref?.()));
+  const codes = new Map<string, { accountId: string; state: string; expiresAt: number }>(), nonces = new Map<string, number>();
+
+  const cleanup = () => {
+    const at = now();
+    for (const [key, item] of codes) if (item.expiresAt <= at) codes.delete(key);
+    for (const [key, expiry] of nonces) if (expiry <= at) nonces.delete(key);
+  };
+  const issue = (accountId: string, src: string): ArtifactsTokenAnswer => {
+    const minted = signArtifactToken(options.signer, { accountId, src, now: now(), jti: random(16).toString("base64url") });
+    return { cloudContractVersion: 1, url: options.url, ...minted };
+  };
+  const profile = (accountId: string) => {
+    const found = options.account(accountId);
+    return found ? { id: found.id, email: found.email, ...(found.name ? { name: found.name } : {}), ...(found.avatarUrl ? { avatarUrl: found.avatarUrl } : {}) } : null;
+  };
+
+  return {
+    url: options.url,
+    issue,
+    /** A Cloud home's signed request for its account's token; null when the signature, the clock, the nonce or the
+     * Cloud is not good. Security: same checks as the pages mint, with its own signing domain. */
+    issueForHome(headers: IncomingHttpHeaders, rawBody: string): ArtifactsTokenAnswer | null {
+      cleanup();
+      const machine = header(headers, "x-dusk-cloud-machine"), timestamp = header(headers, "x-dusk-cloud-timestamp"), nonce = header(headers, "x-dusk-cloud-nonce"), signature = header(headers, "x-dusk-cloud-signature");
+      const cloud = options.clouds.get(machine), nonceKey = `${machine}:${nonce}`;
+      if (header(headers, "authorization") || !cloud || ["destroyed", "destroying", "suspended", "checkout"].includes(cloud.status) || cloud.ended || cloud.suspended !== null
+        || (cloud.endsAt !== undefined && cloud.endsAt <= now()) || (cloud.destroyAt !== null && cloud.destroyAt <= now())
+        || !/^\d{1,12}$/.test(timestamp) || Math.abs(Number(timestamp) * 1000 - now()) > HOME_SKEW_MS || !/^[A-Za-z0-9_-]{16,128}$/.test(nonce) || nonces.has(nonceKey) || nonces.size >= MAX_NONCES) return null;
+      try {
+        const expected = Buffer.from(`v1=${artifactsHomeSignature(options.unseal(cloud.bootstrapSecret), machine, timestamp, nonce, rawBody)}`), actual = Buffer.from(signature);
+        if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+      } catch {
+        return null;
+      }
+      nonces.set(nonceKey, now() + 2 * HOME_SKEW_MS);
+      return issue(cloud.accountId, `cloud:${cloud.id}`);
+    },
+    /** The single-use code a signed-in browser carries back to the artifacts service, bound to its `state`. */
+    mintCode(accountId: string, state: string): string | null {
+      cleanup();
+      if (codes.size >= MAX_CODES) return null;
+      const code = random(32).toString("base64url");
+      codes.set(digest(code), { accountId, state, expiresAt: now() + HANDOFF_CODE_TTL_MS });
+      return code;
+    },
+    redeem(secret: string, code: unknown, state: unknown): ReturnType<typeof profile> | "forbidden" {
+      if (!sameSecret(secret, options.internalSecret)) return "forbidden";
+      cleanup();
+      if (typeof code !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(code)) return null;
+      const key = digest(code), grant = codes.get(key);
+      codes.delete(key);
+      if (!grant || (state !== undefined && state !== grant.state)) return null;
+      return profile(grant.accountId);
+    },
+    lookup(secret: string, accountId: string): ReturnType<typeof profile> | "forbidden" {
+      return sameSecret(secret, options.internalSecret) ? profile(accountId) : "forbidden";
+    },
+    /** Tells the artifacts service an account is gone, so it deletes that account's artifacts, sessions and memberships.
+     * The call is idempotent there, so a retry is safe. */
+    async accountDeleted(accountId: string): Promise<boolean> {
+      const target = `${options.url}${ARTIFACT_ROUTES.internalDeleted.replace(":id", encodeURIComponent(accountId))}`;
+      for (let attempt = 1; attempt <= DELETE_TRIES; attempt++) {
+        try {
+          const response = await http(target, { method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
+            headers: { authorization: `Bearer ${options.internalSecret}`, "content-type": "application/json" }, body: "{}" });
+          if (response.ok || response.status === 404) return true;
+          if (response.status < 500 && response.status !== 429) break;
+        } catch { /* retried below */ }
+        if (attempt < DELETE_TRIES) await wait(1000 * 4 ** (attempt - 1));
+      }
+      log(`artifacts: telling the artifacts service account ${digest(accountId).slice(0, 12)} was deleted failed`);
+      return false;
+    },
+  };
+}
+export type ArtifactsLink = ReturnType<typeof createArtifactsLink>;
+
+/** Off (null) unless DUSK_ARTIFACTS_URL, DUSK_ARTIFACTS_INTERNAL_SECRET and DUSK_ARTIFACTS_SIGNING_KEY are all set. */
+export function artifactsLinkFromEnv(env: NodeJS.ProcessEnv, deps: Omit<Parameters<typeof createArtifactsLink>[0], "url" | "internalSecret" | "signer">): ArtifactsLink | null {
+  const url = artifactsOrigin(env.DUSK_ARTIFACTS_URL), secret = env.DUSK_ARTIFACTS_INTERNAL_SECRET?.trim(), key = env.DUSK_ARTIFACTS_SIGNING_KEY?.trim();
+  if (!url || !secret || !key) return null;
+  if (secret.length < 32) throw new Error("DUSK_ARTIFACTS_INTERNAL_SECRET must be at least 32 characters.");
+  return createArtifactsLink({ ...deps, url, internalSecret: secret, signer: parseEntitlementSigner(key) });
+}
