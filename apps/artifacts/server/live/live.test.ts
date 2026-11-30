@@ -322,6 +322,40 @@ describe("live documents", () => {
     expect(fx.live.hocuspocus.getConnectionsCount()).toBe(0);
   });
 
+  it("closeArtifact alone still stores the last edits, so a share change loses nothing", async () => {
+    const fx = await start();
+    const a = connect(fx, grant(fx, "ta", "acc_a", "owner"));
+    await until(() => a.provider.isSynced);
+    seed(a.doc, "typed just before a share change");
+    await until(() => fx.live.hocuspocus.documents.get(`doc:${ID}`)?.getXmlFragment(DOC_FRAGMENT).length === 1, 3000, "server has it");
+    fx.live.closeArtifact(ID);
+    await until(() => fx.repo.states.has(`doc:${ID}`), 3000, "stored after close");
+  });
+
+  it("purgeArtifact unloads the document and nothing can store it back", async () => {
+    const fx = await start({ snapshotEveryMs: 0 });
+    const a = connect(fx, grant(fx, "ta", "acc_a", "owner"));
+    await until(() => a.provider.isSynced);
+    seed(a.doc, "about to be purged");
+    await until(() => fx.repo.states.has(`doc:${ID}`), 3000, "first store");
+    paragraphText(a.doc, 0).insert(0, "late edit ");
+    await until(() => text(fx.live.hocuspocus.documents.get(`doc:${ID}`)!).startsWith("late edit"), 3000, "late edit on server");
+    const versionsBefore = fx.sink.versions.get(ID)?.length ?? 0;
+
+    await fx.live.purgeArtifact(ID);
+    expect(fx.live.hocuspocus.documents.has(`doc:${ID}`)).toBe(false);
+    expect(fx.repo.states.has(`doc:${ID}`)).toBe(false);
+    await new Promise((r) => setTimeout(r, 400));
+    expect(fx.repo.states.has(`doc:${ID}`)).toBe(false);
+    expect(fx.live.hocuspocus.documents.has(`doc:${ID}`)).toBe(false);
+    expect(fx.sink.versions.get(ID)?.length ?? 0).toBe(versionsBefore);
+    await expect(fx.live.docStore.applyPm(ID, markdownToDoc("resurrect"), { accountId: "acc_a" })).rejects.toThrow(/purged/);
+    expect(fx.repo.states.has(`doc:${ID}`)).toBe(false);
+
+    const again = connect(fx, grant(fx, "tb", "acc_a", "owner"));
+    await until(() => again.failed.length > 0, 3000, "reconnect refused");
+  });
+
   it("presence names come from the server, and a client cannot remove another's caret", async () => {
     const fx = await start();
     const a = connect(fx, grant(fx, "ta", "acc_a", "owner", "Ada"));

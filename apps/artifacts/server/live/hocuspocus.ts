@@ -45,6 +45,11 @@ export interface Live {
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): boolean;
   /** Drops every live connection to an artifact so each reconnects and is checked again (share change, takedown). */
   closeArtifact(id: string): void;
+  /**
+   * For a purge: drops every connection, unloads the documents and deletes their stored state, and makes sure no
+   * pending store or snapshot can write them back. Resolves once `doc:<id>` and `room:<id>` are gone.
+   */
+  purgeArtifact(id: string): Promise<void>;
   destroy(): Promise<void>;
 }
 
@@ -77,7 +82,7 @@ export function createLive(opts: LiveOptions): Live {
     priority: 1000,
     async onAuthenticate({ token, documentName, connectionConfig, socketId, instance, request }) {
       const target = artifactOf(documentName);
-      if (!target) throw new Error("unknown document");
+      if (!target || persistence.isPurged(documentName)) throw new Error("unknown document");
       const grant = await opts.verifyLiveToken(token);
       if (!grant || grant.artifactId !== target.id) throw new Error("forbidden");
       const role = opts.currentRole ? await opts.currentRole(grant) : grant.role;
@@ -174,6 +179,24 @@ export function createLive(opts: LiveOptions): Live {
     closeArtifact(id) {
       hocuspocus.closeConnections(`doc:${id}`);
       hocuspocus.closeConnections(`room:${id}`);
+    },
+    async purgeArtifact(id) {
+      persistence.forget(id);
+      const names = [`doc:${id}`, `room:${id}`];
+      for (const name of names) hocuspocus.closeConnections(name);
+      await Promise.all(names.map(async (name) => {
+        await hocuspocus.loadingDocuments.get(name)?.catch(() => null);
+        const pending = `onStoreDocument-${name}`;
+        if (hocuspocus.debouncer.isDebounced(pending)) await hocuspocus.debouncer.executeNow(pending);
+        for (let i = 0; i < 500 && hocuspocus.documents.has(name); i++) {
+          const document = hocuspocus.documents.get(name)!;
+          if (hocuspocus.shouldUnloadDocument(document)) await hocuspocus.unloadDocument(document);
+          else await new Promise((r) => setTimeout(r, 10));
+        }
+        await hocuspocus.unloadingDocuments.get(name);
+        if (hocuspocus.documents.has(name)) log("purge: document still loaded after 5s", { name });
+      }));
+      await Promise.all(names.map((name) => opts.repo.remove(name)));
     },
     async destroy() {
       hocuspocus.flushPendingStores();

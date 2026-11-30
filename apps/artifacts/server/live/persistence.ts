@@ -84,6 +84,8 @@ export class LivePersistence implements Extension {
   private readonly snapshotEveryMs: number;
   private readonly now: () => number;
   private readonly tracks = new Map<string, DocTrack>();
+  /** Documents of purged artifacts: never loaded, stored or versioned again by this process. */
+  private readonly purged = new Set<string>();
   instance: Hocuspocus | null = null;
 
   constructor(opts: { repo: LiveDocRepo; sink: DocVersionSink; maxBytes?: number; snapshotEveryMs?: number; now?: () => number }) {
@@ -103,11 +105,21 @@ export class LivePersistence implements Extension {
     return t;
   }
 
+  forget(artifactId: string): void {
+    this.purged.add(`doc:${artifactId}`);
+    this.purged.add(`room:${artifactId}`);
+  }
+
+  isPurged(name: string): boolean {
+    return this.purged.has(name);
+  }
+
   isFull(name: string): boolean {
     return this.tracks.get(name)?.full ?? false;
   }
 
   async onLoadDocument({ document, documentName }: { document: Document; documentName: string }): Promise<void> {
+    if (this.purged.has(documentName)) return;
     const state = await this.repo.load(documentName);
     if (state) Y.applyUpdate(document, state);
     const t = this.track(documentName);
@@ -124,6 +136,7 @@ export class LivePersistence implements Extension {
   }
 
   async onStoreDocument({ document, documentName }: { document: Document; documentName: string }): Promise<void> {
+    if (this.purged.has(documentName)) return;
     await this.storeNow(documentName, document);
     const t = this.track(documentName);
     const artifact = artifactOf(documentName);
@@ -137,6 +150,7 @@ export class LivePersistence implements Extension {
   }
 
   async storeNow(name: string, document: Document): Promise<number> {
+    if (this.purged.has(name)) throw new Error(`purged: ${name}`);
     const state = Y.encodeStateAsUpdate(document);
     await this.repo.store(name, state);
     this.setFull(name, document, state.byteLength > this.maxBytes);
@@ -157,6 +171,7 @@ export class LivePersistence implements Extension {
   async cut(name: string, document: Document, v: Pick<DocVersionInput, "via" | "author" | "note" | "name">): Promise<number> {
     const artifact = artifactOf(name);
     if (!artifact) throw new Error(`not an artifact document: ${name}`);
+    if (this.purged.has(name)) throw new Error(`purged: ${name}`);
     const pm = docJson(document);
     const n = await this.sink.cutDocVersion(artifact.id, { ...v, pm, markdown: docToMarkdown(pm), ydoc: Y.encodeStateAsUpdate(document) });
     const t = this.track(name);
