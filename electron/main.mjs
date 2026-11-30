@@ -112,7 +112,7 @@ import { chromiumFirstFetch } from "./account-fetch.mjs"; import { createAccount
 import { createTrialNotices } from "./cloud-trial-notice.mjs";
 import { createDesktopPrefs, DESKTOP_PORTS, jsonFile, registerDesktopPrefs } from "./desktop-prefs.mjs";
 import { installMacPermissions } from "./mac-permissions.mjs";
-import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs"; import { createDesktopIncludedXIndex } from "./included-x-index.mjs"; import { createDesktopIncludedArtifacts } from "./included-artifacts.mjs";
+import { createDesktopIncludedX } from "./included-x.mjs"; import { createDesktopIncludedPages } from "./included-pages.mjs"; import { createDesktopIncludedXIndex } from "./included-x-index.mjs"; import { createDesktopIncludedArtifacts } from "./included-artifacts.mjs"; import { createArtifactsOpener } from "./artifacts-open.mjs";
 import { createLastSeenStore } from "./cloud-last-seen.mjs";
 import { createCloudFocus } from "./cloud-focus.mjs";
 import { cloudPageSenderAllowed, cloudPlanDisk, createCloudPowerGate, isCloudHomeEntry, myCloudOrigin, rememberedCloudHome, signInCloudSession, withCloudHome } from "./cloud-home.mjs"; import { installCloudMac } from "./cloud-mac-main.mjs"; import { servesMacJobs } from "./mac-control-tools.mjs";
@@ -422,7 +422,7 @@ let companyBackupClientStateRequest = null;
 let companyRestoreCommitting = false;
 let companyBackupConfigurationRevision = 0;
 const managedDesktopRelay = createManagedDesktopRelay();
-const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedXIndex = createDesktopIncludedXIndex({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedArtifacts = createDesktopIncludedArtifacts({ account: () => cloudAccount, server: () => serverProc, log: slog });
+const includedX = createDesktopIncludedX({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedPages = createDesktopIncludedPages({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedXIndex = createDesktopIncludedXIndex({ account: () => cloudAccount, server: () => serverProc, log: slog }), includedArtifacts = createDesktopIncludedArtifacts({ account: () => cloudAccount, server: () => serverProc, log: slog }), openArtifact = createArtifactsOpener({ electron: { BrowserWindow, session, shell }, account: () => ensureCloudAccount(), artifactsUrl: () => includedArtifacts.url(), log: slog });
 const cloudPower = createCloudPowerGate({ power: () => cloudAccount?.power() ?? null, wanted: () => Boolean(cloudSync?.running()) });
 const utilityServerExits = new WeakMap();
 const UTILITY_SERVER_STOP_TIMEOUT_MS = 6_500;
@@ -2911,7 +2911,7 @@ for (const method of ["state", "begin", "signInAgain", "reopen", "cancel", "refr
 ipcMain.handle("cloud-account:continueInBrowser", localWorkspaceOnly("cloud-account:continueInBrowser", (_event, intent) => ensureCloudAccount().continueInBrowser(intent)));
 // a page of the account website, opened signed in; the page is one of a fixed few and the address is built in main
 ipcMain.handle("cloud-account:openPage", localWorkspaceOnly("cloud-account:openPage", async (_event, page, workspaceId) => {
-  if (page === "artifacts") return ensureCloudAccount().webHandoff({ page, ...(workspaceId === undefined ? {} : { artifactId: String(workspaceId) }) }); if (!ACCOUNT_PAGES.includes(page)) throw new Error("Unknown account page.");
+  if (page === "artifacts") return openArtifact(String(workspaceId)); if (!ACCOUNT_PAGES.includes(page)) throw new Error("Unknown account page.");
   return ensureCloudAccount().webHandoff({ page, ...(page === "workspace" ? { workspaceId: String(workspaceId) } : {}) });
 }));
 ipcMain.handle("cloud-account:checkout", localWorkspaceOnly("cloud-account:checkout", async (_event, plan, source) => {

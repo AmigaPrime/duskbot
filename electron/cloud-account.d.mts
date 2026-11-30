@@ -325,7 +325,9 @@ export interface CloudAccountClient {
   /** Opens a website page signed in as this account (a one-time /handoff link); `fallback` when the Admin had none and the
    * plain page opened. `page` defaults to "plans", which alone takes `plan` ("plus" or "pro") and `source` (one of
    * CHECKOUT_SOURCES); "workspace" takes `workspaceId`. */
-  webHandoff(input?: { page?: CloudHandoffPage; plan?: "plus" | "pro"; source?: string; workspaceId?: string; artifactId?: string }): Promise<CloudWebHandoffResult>;
+  /** `open`: where the signed-in link goes instead of the system browser (an artifacts window). */
+  webHandoff(input?: { page?: CloudHandoffPage; plan?: "plus" | "pro"; source?: string; workspaceId?: string; artifactId?: string; open?: (url: string) => unknown }): Promise<CloudWebHandoffResult>;
+  accountOrigin(): string;
   offer(): Promise<import("./cloud-home.mjs").CloudOffer | null>;
   checkout(plan: string, source: string): Promise<CloudCheckoutResult>;
   /** `recover`: "Can't sign in?": the mail also names the ways this address signs in. */

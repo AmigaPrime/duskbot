@@ -511,7 +511,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
   /** A website page in the browser, already signed in as this app's account through a one-time link: "plans" with an optional
    * plan and source, "workspace" with one of the account's workspaces, or another page of HANDOFF_PAGES. An Admin without the
    * link (or one that fails) gets the plain page, where the browser may ask to sign in. */
-  async function webHandoff({ page = "plans", plan, source, workspaceId, artifactId } = {}) {
+  async function webHandoff({ page = "plans", plan, source, workspaceId, artifactId, open = openBrowser } = {}) {
     if (!Object.hasOwn(HANDOFF_PAGES, page) || (plan !== undefined && !HANDOFF_PLANS.includes(plan)) || (source !== undefined && !CHECKOUT_SOURCES.includes(source))
       || (page !== "plans" && (plan !== undefined || source !== undefined)) || (page === "workspace") !== WORKSPACE_ID.test(workspaceId ?? "")
       || (artifactId !== undefined && (page !== "artifacts" || !ARTIFACT_ID.test(artifactId)))) throw new Error("Invalid web handoff.");
@@ -525,7 +525,7 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       const token = randomBytes(32).toString("base64url");
       void request("", { path: "/v1/app/web-handoff", method: "POST", token: signedIn.token, body: { ...asked, token } })
         .catch(error => { if (signInEnded(error)) refresh().catch(() => {}); });
-      await openBrowser(`${handoffAt}#t=${token}`);
+      await open(`${handoffAt}#t=${token}`);
       return { opened: true };
     }
     let destination = null;
@@ -536,8 +536,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       if (signInEnded(error)) { await refresh().catch(() => {}); return { signedOut: true }; }
     }
     if (grant !== signedIn) return { opened: false };
-    if (destination) { await openBrowser(destination); return { opened: true }; }
-    await openBrowser(`${origin}${HANDOFF_PAGES[page]}${query ? `?${query}` : ""}`);
+    if (destination) { await open(destination); return { opened: true }; }
+    await open(`${origin}${HANDOFF_PAGES[page]}${query ? `?${query}` : ""}`);
     return { opened: true, fallback: true };
   }
   const signInBlocked = () => closed || restoring || clearing || grant || issued || cleanupNeeded;
@@ -808,6 +808,8 @@ export function createCloudAccountClient({ store, openBrowser, platform, deviceN
       return { outcome: value.status === "connecting" ? "browser" : "failed", state: state() };
     },
     webHandoff,
+    /** The account service this client signs in to: the origin its sign-in and handoff pages are on. */
+    accountOrigin: () => origin,
     async upgradePreview(plan, source) {
       if (!UPGRADE_TIERS.includes(plan) || !UPGRADE_SOURCES.includes(source)) throw new Error("Invalid Cloud upgrade.");
       const signedIn = grant;

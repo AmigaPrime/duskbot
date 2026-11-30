@@ -58,6 +58,8 @@ export function createIncludedArtifactsSync({ fetchAccess, send, now = Date.now,
       if (held && held.access.expiresAt > now()) send({ url: held.access.url, token: held.access.token });
     },
     close: stop,
+    /** The artifacts service the held token is for, or null. */
+    url: () => held?.access.url ?? null,
   };
 }
 
