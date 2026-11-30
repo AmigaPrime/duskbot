@@ -264,6 +264,33 @@ describe("finish guard: open asks and done claims", () => {
   });
 });
 
+describe("finish guard: a delivered card", () => {
+  const closing = "Done, it's in the file card above.\n\nCovers palette, type, motion and voice rules to keep it feeling like a journal, not a scoreboard, plus a ready-to-paste agent prompt. One gap: pick your stack (React web vs. React Native) before handing it off, it's marked as a fill-in.";
+
+  it.each(["mcp__dusk__create_document", "mcp__agents__create_page", "mcp__agents__attach_file", "create_document"])("leaves a done reply after %s alone", (tool) => {
+    const lines: FinishReason[] = [];
+    const carried: string[] = [];
+    const guard = createFinishGuard({ botOf: () => "bot-1", held: () => false, later: (run) => run(), carryOn: async (_b, _t, note) => { carried.push(note); }, line: (_t, reason) => lines.push(reason) });
+    const send = (body: Body) => guard.onEvent({ eventId: "e", provider: "fake", threadId: "t1", createdAt: "", ...body } as RuntimeEvent);
+    send({ type: "turn.started" });
+    send({ type: "item.started", itemType: "tool", itemId: "c1", title: tool, input: '{"title":"Tend design taste guide"}' });
+    send({ type: "item.completed", itemType: "tool", itemId: "c1", ok: true });
+    send({ type: "item.completed", itemType: "assistant_text", text: closing });
+    send({ type: "turn.completed", ok: true });
+    expect([...lines, ...carried]).toEqual([]);
+  });
+
+  it("does not take a delivered card's closing line for an announced step", () => {
+    expect(finishReason({ text: "Done, the guide is in the card above. Here's what it covers:", tools: 1, plan: null, card: true })).toBeNull();
+    expect(finishReason({ text: "Here's what it covers:", tools: 1, plan: null })).toEqual({ kind: "next" });
+    expect(finishReason({ text: "Done, the row is updated.", tools: 2, plan: null, unread: "mcp__sheets__update_row", card: true, toolsAfterText: 1 })).toEqual({ kind: "unread", tool: "mcp__sheets__update_row" });
+  });
+
+  it("still sends back an app change made next to a card", () => {
+    expect(finishReason({ text: "Done, the row is updated.", tools: 2, plan: null, unread: "mcp__sheets__update_row" })).toEqual({ kind: "unread", tool: "mcp__sheets__update_row" });
+  });
+});
+
 describe("finish guard: claims with nothing behind them", () => {
   it("carries on a reply that says it sent something when only a lookup ran, and leaves a turn whose loop already checked", () => {
     const h = harness();

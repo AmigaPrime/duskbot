@@ -9,6 +9,8 @@ import { derivedLabel } from "./harness/derived-status.ts";
 import type { RuntimeEvent } from "./contracts.ts";
 import { redactSecretsInText } from "./redact.ts";
 import { botVoice } from "./character.ts";
+import { CARD_TOOL } from "./claim-check.ts";
+import { ranTool } from "./turn-stop-gates.ts";
 
 export type BeatKind = "ack" | "plan" | "milestone";
 
@@ -103,6 +105,8 @@ interface Watch {
   /** The engine has shown it is working on it: reasoning streamed or a reasoning step began. */
   thinking: boolean;
   planRewritten: boolean;
+  /** A document, page or file card is already out: a line saying what they will get would land after it. */
+  delivered: boolean;
   steps: string[];
   stepsAtLastWord: number;
   lastWordAt: number;
@@ -328,7 +332,7 @@ export function createTurnBeats(deps: TurnBeatsDeps) {
 
     const spokenBefore = watch.posted.length + watch.engineMessages;
     // After an ack, whoever sent it; the writer skips it when what was said already tells them what they will get.
-    const planWanted = spokenBefore >= 1 && spokenBefore <= MAX_SAID_BEFORE_PLAN;
+    const planWanted = spokenBefore >= 1 && spokenBefore <= MAX_SAID_BEFORE_PLAN && !watch.delivered;
     if (plan.phase === "idle" && elapsed >= planWriteAt(watch.botId) && watch.tools > 0 && planWanted && !composing(watch)) write(watch, "plan", plan);
     if (plan.phase === "ready") {
       if (!planWanted) plan.phase = "dropped";
@@ -359,7 +363,7 @@ export function createTurnBeats(deps: TurnBeatsDeps) {
       const watch: Watch = {
         botId: input.botId, threadId: input.threadId, ask: input.text, work: looksLikeWork(input.text, input.attachments), startedAt: now(),
         asksFirst: ASKS_FIRST.test(deps.bot(input.botId)?.soul ?? ""),
-        tools: 0, toolsDone: 0, engineTextAt: 0, engineMessages: 0, said: [], streaming: false, thinking: false, planRewritten: false, steps: [], stepsAtLastWord: 0, lastWordAt: 0, waiting: false,
+        tools: 0, toolsDone: 0, engineTextAt: 0, engineMessages: 0, said: [], streaming: false, thinking: false, planRewritten: false, delivered: false, steps: [], stepsAtLastWord: 0, lastWordAt: 0, waiting: false,
         ack: { phase: "idle" }, plan: { phase: "idle" }, milestone: { phase: "idle" }, milestones: 0, milestoneTriedAt: 0, posted: [],
         timer: setInterval(() => tick(watch), TICK_MS),
       };
@@ -383,6 +387,10 @@ export function createTurnBeats(deps: TurnBeatsDeps) {
           if (event.itemType !== "tool") return;
           watch.tools++;
           watch.streaming = false;
+          if (CARD_TOOL.test(ranTool(event.title ?? "", event.input))) {
+            watch.delivered = true;
+            watch.plan.abort?.abort();
+          }
           {
             const step = derivedLabel(event, "en", undefined, STEP_CHARS)?.label;
             if (step && watch.steps.at(-1) !== step) watch.steps.push(step);

@@ -24,6 +24,8 @@ const VERBS: Record<Exclude<Deed, "setup">, string> = {
   save: "saved|created|wrote|written|filed|logged|exported|uploaded|stored|recorded|noted down|made (?:the |a |your )?(?:note|doc|document|file|sheet|page)",
   remove: "deleted|removed|forgot|forgotten|erased|cleared|cancell?ed|archived|unsubscribed|trashed",
 };
+/** "The token is sent as a header" says how something works, not what the bot did. */
+const HOW = String.raw`\s+(?:as|via|over|through|per|whenever|automatically|each time|every time|with (?:each|every)|on (?:each|every)|in (?:the|a|an|each|every) (?:header|request|body|query|url|payload|cookie|form)s?)\b`;
 const SETUP = String.raw`\bset up\b|\bturned (?:on|off)\b|\bpaused\b|\b(?:is|are) now (?:on|live|active|running)\b|^set up[.!]`;
 const READY = /\b(?:notes?|doc(?:ument)?s?|files?|sheets?|spreadsheets?|pages?|briefing|brief|prep|one-pager)\b[^.!?\n:]{0,40}\b(?:is|are) (?:now )?(?:ready|saved|in your)\b(?![^.!?\n]{0,30}(?:below|here|in (?:this|the) chat))(?![^.!?\n]*:\s*$)/i;
 /** A sentence that offers, plans, asks, quotes or denies claims nothing. */
@@ -48,7 +50,7 @@ export function claimedDeeds(text: string): Deed[] {
     if (NOT_A_CLAIM.test(sentence)) continue;
     for (const [deed, verbs] of Object.entries(VERBS) as Array<[Deed, string]>) {
       if (deed === "send" && TO_THIS_CHAT.test(sentence)) continue;
-      if (new RegExp(`${SUBJECT}(?:done[,:]?\\s+)?(?:${verbs})\\b|${PASSIVE}(?:${verbs})\\b`, "i").test(sentence)) found.add(deed === "save" && LATER_WORK.test(sentence) ? "schedule" : deed);
+      if (new RegExp(`${SUBJECT}(?:done[,:]?\\s+)?(?:${verbs})\\b|${PASSIVE}(?:${verbs})\\b(?!${HOW})`, "i").test(sentence)) found.add(deed === "save" && LATER_WORK.test(sentence) ? "schedule" : deed);
     }
     if (new RegExp(SETUP, "i").test(sentence)) found.add("setup");
     if (READY.test(sentence)) found.add("save");
@@ -56,6 +58,8 @@ export function claimedDeeds(text: string): Deed[] {
   return [...found];
 }
 
+/** A tool whose result shows in the chat as its own card: a document, page, preview, export or attached file. */
+export const CARD_TOOL = /(?:^|_)(?:create_document|update_document|create_page|publish_page|data_export|attach_file|show_html)$/;
 const BROWSER = /(?:^|_)(?:browser_(?:click|fill|type|press|select|check|upload|batch|drag)|computer_\w+|click|type_text)$/;
 const SHELL = /^(?:bash|shell|exec|exec_command|run_command|run_shell|vm_exec|terminal|local_shell|apply_patch)$/;
 const SEND = /(?:send|reply|forward|post|publish|share|comment|notify|message|email|tweet|coordinate_bots|start_thread|hand_?off)/;
@@ -82,6 +86,7 @@ export function callEvidence(name: string, rawArgs?: string): Evidence[] {
   const bare = tool.split("__").at(-1)!.toLowerCase();
   if (BROWSER.test(bare)) return ["browser"];
   if (SHELL.test(bare)) return ["shell"];
+  if (CARD_TOOL.test(bare) && !/publish/.test(bare)) return ["save"];
   if (/^memory_update$/.test(bare)) return args.action === "forget" || args.action === "remove" ? ["remove"] : ["save"];
   const found = new Set<Evidence>();
   if ((isOutboundTool(tool) || SEND.test(bare)) && !/draft/.test(bare)) found.add("send");

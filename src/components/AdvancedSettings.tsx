@@ -38,6 +38,9 @@ export function useAdvancedSwitches() {
     try {
       const next: ConfigStatus = await api("/api/config", { method: "PATCH", body: JSON.stringify({ features }) });
       dispatch({ type: "configStatus", config: next });
+      // this page is the desktop app's own build for every place; a place's older server drops keys it does not know
+      const kept = next.features as Record<string, unknown> | undefined;
+      if (Object.entries(features).some(([key, on]) => kept?.[key] !== on)) setError(t("settings.advancedTab.serverBehind"));
     } catch (cause) {
       setError(friendlyError(cause, t("settings.advancedTab.error")));
     }

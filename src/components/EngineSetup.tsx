@@ -296,7 +296,7 @@ export function EngineWarningNotice({
   );
 }
 
-function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onAutoStart }: {
+export function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onAutoStart }: {
   instance: InstanceInfo;
   signInOnly: boolean;
   autoStart?: boolean;
@@ -341,6 +341,7 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onAutoSta
       return;
     }
     if (!auth.flowId || !auth.authorizationUrl) throw new Error(t("engineSetup.googleNoLink"));
+    if (flow?.flowId !== auth.flowId) setCallbackUrl("");
     setFlow({ flowId: auth.flowId, authorizationUrl: auth.authorizationUrl });
     if (window.duskDesktop?.openExternal) await window.duskDesktop.openExternal(auth.authorizationUrl);
     else window.open(auth.authorizationUrl, "_blank", "noopener,noreferrer");
@@ -360,6 +361,11 @@ function ManagedEngineSetup({ instance, signInOnly, autoStart = false, onAutoSta
     await api(`/api/instances/${encodeURIComponent(instance.instanceId)}/auth/complete`, {
       method: "POST",
       body: JSON.stringify(pasteCode ? { flowId: flow.flowId, code: callbackUrl } : { flowId: flow.flowId, callbackUrl }),
+    }).catch((cause: unknown) => {
+      // only a 400 (turned away before use) or 409 (still finishing) leaves this sign-in open; anything else ended it
+      const status = (cause as { status?: number }).status;
+      if (status !== 400 && status !== 409) { setFlow(null); setCallbackUrl(""); }
+      throw cause;
     });
     setCallbackUrl("");
     setFlow(null);

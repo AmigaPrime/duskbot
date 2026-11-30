@@ -291,6 +291,31 @@ describe("turn beats", () => {
     expect(posts.map((p) => p.kind)).toEqual(["ack"]);
   });
 
+  it("never says what they will get once a document, page or file card is out, even mid-write", async () => {
+    const mid = setup();
+    mid.beats.start({ botId: "b", threadId: THREAD, text: "Write me a design taste guide for my habit tracker", attachments: 0, unattended: false });
+    mid.send(event({ type: "turn.started" }));
+    mid.send(toolStart("agents_set_status", { status: "Writing the guide" }, "s1"));
+    mid.send(toolDone("s1"));
+    await vi.advanceTimersByTimeAsync(PLAN_WRITE_MS + 500);
+    expect(mid.prompts.map((p) => p.kind)).toEqual(["ack", "plan"]);
+    mid.send(toolStart("agents_create_document", { title: "Tend: design taste guide" }, "d1"));
+    mid.send(toolDone("d1"));
+    await vi.advanceTimersByTimeAsync(PLAN_MIN_MS);
+    expect(mid.posts.map((p) => p.kind)).toEqual(["ack"]);
+    vi.useRealTimers();
+
+    const before = setup();
+    before.beats.start({ botId: "b", threadId: THREAD, text: "Build a small landing page for my bakery", attachments: 0, unattended: false });
+    before.send(event({ type: "turn.started" }));
+    before.send(toolStart("agents_find_tool", { query: "show_html" }, "f1"));
+    before.send(toolStart("agents_use_tool", { name: "show_html", arguments: { title: "Crumb & Co." } }, "h1"));
+    before.send(toolDone("h1"));
+    await vi.advanceTimersByTimeAsync(PLAN_MIN_MS + 2_000);
+    expect(before.prompts.map((p) => p.kind)).toEqual(["ack"]);
+    expect(before.posts.map((p) => p.kind)).toEqual(["ack"]);
+  });
+
   it("sends a milestone after a long quiet stretch of work, and does not retry a declined one at once", async () => {
     const { beats, prompts, posts, send } = setup({ replies: { milestone: "SKIP" }, writerMs: 100 });
     beats.start({ botId: "b", threadId: THREAD, text: "Build a 6-slide deck on the Bangalore pet market", attachments: 0, unattended: false });

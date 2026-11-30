@@ -5,7 +5,7 @@ import { t } from "@/lib/i18n";
 import { usePhoneLayout } from "@/lib/use-media-query";
 import { useStore, type Bot } from "@/state/store";
 import { openBotThread } from "@/state/thread-navigation";
-import { ConversationRows } from "../ConversationRows";
+import { confirmConversationDelete, ConversationRows } from "../ConversationRows";
 import { Card, LabelAction } from "./rows";
 
 const SHOWN = 5;
@@ -64,6 +64,9 @@ export function ConversationsCard({ bot }: { bot: Bot }) {
           conversations={listed}
           onOpen={open}
           onSetMain={bot.yourAccess === "view" ? undefined : (threadId) => setMainConversation(dispatch, bot.id, threadId)}
+          onDelete={bot.yourAccess === "view" ? undefined : (conversation) => void confirmConversationDelete(conversation).then((confirmed) => {
+            if (confirmed) dispatch({ type: "deleteTask", botId: bot.id, threadId: conversation.threadId });
+          })}
         />
       </div>
     </Card>

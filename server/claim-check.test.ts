@@ -13,6 +13,7 @@ describe("claimedDeeds", () => {
     ["I've created a reminder for 2:15.", ["schedule"]],
     ["Your Acme Robotics briefing is ready. The call is with Lena.", ["save"]],
     ["I sent it to Grace when the draft was ready.", ["send"]],
+    ["Your invoice is sent.", ["send"]],
   ])("hears %s", (text, deeds) => {
     expect(claimedDeeds(text)).toEqual(deeds);
   });
@@ -26,6 +27,8 @@ describe("claimedDeeds", () => {
     "Once you say yes, I'll book it.",
     "The request was cancelled by the client.",
     "Current time when this message was sent: Thursday, 2026-11-26 20:03 Asia/Calcutta.",
+    "The key is sent as `Authorization: Bearer` on every call.",
+    "Tokens are stored in the cookie and refreshed hourly.",
   ])("hears no claim in %s", (text) => {
     expect(claimedDeeds(text)).toEqual([]);
   });

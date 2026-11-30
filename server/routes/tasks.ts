@@ -16,7 +16,7 @@ import { titleConversationExcerpt, type ThreadTitleSource } from "../thread-titl
 import type { MessagePage } from "./channels.ts";
 import { bulkDeleteThreadIds, type BulkDeleteRefusal } from "./bulk-delete.ts";
 import { PASS, type RouteHandler } from "./table.ts";
-import { archiveEmptySideConversations, startsSideConversation } from "../side-conversations.ts";
+import { archiveEmptySideConversations, keepPromotedMain, startsSideConversation } from "../side-conversations.ts";
 import { sawThread } from "../thread-presence.ts";
 import { readThreadNotifications } from "./notifications.ts";
 
@@ -68,6 +68,8 @@ export interface TaskRouteDeps {
   leftForNewChat?(botId: string, fromThreadId: string, newThreadId: string): void;
   /** The bot's first message in a chat the person opened. */
   greetNewChat?(botId: string, threadId: string, fromThreadId?: string): void;
+  /** The conversation the bot opens to when threads are hidden. */
+  mainThread?(botId: string): string | undefined;
 }
 
 /** `deleteTasks`: the same deletion for the server's own use (a person leaving a Team Cloud, host/team-member-left.ts). */
@@ -94,6 +96,7 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
     return null;
   };
   const deleteTasks = (botId: string, threadIds: string[]) => {
+    const mainBefore = deps.mainThread?.(botId);
     const stagedSkillCleanups = new Map(threadIds.map((threadId) => [threadId, stagedSkillCleanupsForThread(threadId)]));
     for (const threadId of threadIds) coordinator.cancelDirect(threadId, "The source conversation was deleted");
     const result = store.deleteTasks(botId, threadIds);
@@ -104,6 +107,10 @@ export function createTaskRoutes(deps: TaskRouteDeps): RouteHandler & { deleteTa
       handoffs.forget(threadId);
       settleDirectFollowup(directTurnGenerationByThread.get(threadId));
       rejectDeletedThreadSkillStages(stagedSkillCleanups.get(threadId) ?? []);
+    }
+    if (result?.deleted.length) {
+      archiveEmptySideConversations(store, botId, result.bot.threadId, (threadId) => threadBusy(botId, threadId));
+      if (mainBefore && result.deleted.includes(mainBefore)) keepPromotedMain(store, botId, deps.mainThread?.(botId));
     }
     return result;
   };

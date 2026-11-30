@@ -314,7 +314,7 @@ ${ending === "provider failure" ? "setTimeout(() => process.exit(1), 100);" : "s
       if (ending === "cancel") await controller.cancelAndWait();
       await new Promise((resolve) => setTimeout(resolve, 300));
       await expect(controller.complete(flow.flowId!, "test-auth-code"))
-        .rejects.toThrow(/no longer active/u);
+        .rejects.toMatchObject({ message: expect.stringMatching(/ended before the code arrived/u), status: 404 });
       expect(signedIn).not.toHaveBeenCalled();
     } finally {
       await controller.cancelAndWait();
@@ -958,7 +958,9 @@ describe("Antigravity OAuth validation", () => {
     );
     expect(antigravityLoginResponse(parsed, `${ANTIGRAVITY_CODE_REDIRECT_URI}?code=secret&state=wrong`)).toBeUndefined();
     expect(antigravityLoginResponse(parsed, "https://evil.example/oauth-callback?code=secret&state=state-123")).toBeUndefined();
-    expect(antigravityLoginResponse(parsed, "code\nwith-newline")).toBeUndefined();
+    // a code wrapped across lines is joined: what reaches the CLI's stdin is still one line
+    expect(antigravityLoginResponse(parsed, "code\nwith-newline")).toBe("codewith-newline");
+    expect(antigravityLoginResponse(parsed, "4/0A\n; echo injected")).toBeUndefined();
     expect(antigravityLoginResponse(parsed, "   ")).toBeUndefined();
   });
 });

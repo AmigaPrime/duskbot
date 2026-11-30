@@ -66,6 +66,37 @@ describe("the chat's file card", () => {
   });
 });
 
+describe("the chat's file card download", () => {
+  it("downloads the file from the card without opening it, and keeps Open", async () => {
+    answer = () => ({ ...sheetCard, content: "Name,Email\nAda,ada@x.io", versions: [] });
+    const clicked: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicked.push(this.download); });
+    const host = mount(createElement(DocumentCard, { message: { id: "m1", role: "bot", kind: "text", text: "", at: 1, document: sheetCard } as never }));
+    const download = host.querySelector<HTMLButtonElement>("button[data-document-download]")!;
+    expect(download.getAttribute("aria-label")).toBe("Download Leads");
+    expect(download.closest("button[data-document-card]")).toBeNull();
+    expect(host.querySelector("button[data-document-card]")!.textContent).toContain("Open");
+    act(() => download.click());
+    await flush();
+    expect(calls.map((call) => call.path)).toEqual(["/api/bots/b1/documents/d_0123456789ab"]);
+    expect(clicked).toEqual(["Leads.csv"]);
+    expect(openPage).not.toHaveBeenCalled();
+    click.mockRestore();
+  });
+
+  it("says so on the button when the file cannot be fetched", async () => {
+    answer = () => { throw new ApiError("gone", 404); };
+    const host = mount(createElement(DocumentCard, { message: { id: "m1", role: "bot", kind: "text", text: "", at: 1, document: sheetCard } as never }));
+    const download = host.querySelector<HTMLButtonElement>("button[data-document-download]")!;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    act(() => download.click());
+    await flush();
+    expect(download.getAttribute("aria-label")).toBe("Couldn't open this file.");
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
 describe("the sheet grid", () => {
   it("edits a cell, adds a row and a column, and moves down on Enter", () => {
     const onChange = vi.fn();

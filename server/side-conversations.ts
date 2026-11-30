@@ -27,3 +27,9 @@ export function archiveEmptySideConversations(store: SideStore, botId: string, o
   }
   return archived;
 }
+
+/** The main chat was deleted and `main` took its place: a side conversation that became main stops being a side one, so a
+ * word written in another conversation never moves main off it. */
+export function keepPromotedMain(store: Pick<Store, "taskByThread" | "patchTask">, botId: string, main: string | undefined): void {
+  if (main && store.taskByThread(botId, main)?.side) store.patchTask(botId, main, { side: undefined });
+}

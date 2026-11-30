@@ -182,6 +182,19 @@ describe("honest status words", () => {
     expect(gates.applied.has("unconfirmed_write")).toBe(true);
   });
 
+  it("lets a card's done reply stand: a document, page or preview needs no read-back and backs a ready claim", () => {
+    const page = new TurnGates();
+    page.mount(["agents_find_tool", "agents_use_tool", "agents_set_status"]);
+    page.ran("agents_use_tool", JSON.stringify({ name: "show_html", arguments: { title: "Crumb & Co.", html: "<h1>Crumb</h1>" } }), true, '{"ok":true,"result":"Shown as app 8e73."}');
+    expect(page.gate("Crumb & Co.'s landing page is ready, with hours front and center: 7 am to 3 pm. It's a preview, not a public site.")).toBeNull();
+
+    const doc = new TurnGates();
+    doc.mount(["mcp__agents__create_document", "mcp__agents__list_documents"]);
+    doc.ran("mcp__agents__create_document", JSON.stringify({ title: "Tend" }), true, '{"ok":true,"result":"Saved Tend"}');
+    expect(doc.gate("Done, it's in the file card above.")).toBeNull();
+    expect(page.applied.size + doc.applied.size).toBe(0);
+  });
+
   it("lets done stand after a read-back, after a send, and with no way to read", () => {
     const read = new TurnGates();
     read.mount(["mcp__sheets__update_row", "mcp__sheets__get_row"]);

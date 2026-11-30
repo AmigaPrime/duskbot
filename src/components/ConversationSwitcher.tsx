@@ -6,7 +6,7 @@ import { botConversations, CONVERSATION_SEARCH_FROM, filterConversations, setMai
 import { t } from "@/lib/i18n";
 import { openBotThread } from "@/state/thread-navigation";
 import { useStore, type Bot } from "@/state/store";
-import { ConversationRows } from "./ConversationRows";
+import { confirmConversationDelete, ConversationRows } from "./ConversationRows";
 import { MENU_ITEM_SEPARATOR, MENU_LABEL, MENU_SHEET } from "./menu-recipe";
 import { useMenuMotion } from "./MenuMotion";
 
@@ -30,7 +30,8 @@ export function ConversationSwitcher({ bot, open, onClose, anchor }: {
     if (!open) return;
     setQuery("");
     const onPointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !anchor.current?.contains(event.target)) onClose(false);
+      if (!(event.target instanceof Element) || anchor.current?.contains(event.target) || event.target.closest("[data-conversation-row-menu]")) return;
+      onClose(false);
     };
     window.addEventListener("pointerdown", onPointerDown);
     // with a pointer the search takes the typing at once; a touch screen keeps its keyboard down until asked
@@ -101,6 +102,12 @@ export function ConversationSwitcher({ bot, open, onClose, anchor }: {
           conversations={conversations}
           onOpen={openConversation}
           onSetMain={canEdit ? (threadId) => setMainConversation(dispatch, bot.id, threadId) : undefined}
+          onDelete={canEdit ? (conversation) => {
+            onClose(true);
+            void confirmConversationDelete(conversation).then((confirmed) => {
+              if (confirmed) dispatch({ type: "deleteTask", botId: bot.id, threadId: conversation.threadId });
+            });
+          } : undefined}
         />
         {canEdit && (
           <>
