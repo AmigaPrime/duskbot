@@ -1,7 +1,7 @@
 // A Word (.docx) file from a ProseMirror document: the Office Open XML parts (ECMA-376) Word, Pages, Google Docs and
 // LibreOffice open, with real heading styles, list numbering, tables, monospace code and inline images.
 import { zip } from "../../../../server/doc-render/zip.ts";
-import type { PmNode } from "./pm.ts";
+import type { JSONContent as PmNode } from "@tiptap/core";
 
 const xml = (text: string) => text
   // oxlint-disable-next-line no-control-regex -- XML 1.0 forbids these characters
@@ -81,7 +81,7 @@ export function pmToDocx(doc: PmNode, title = "Document"): Buffer {
   function listItems(node: PmNode, ordered: boolean, level: number, task: boolean): string {
     const num = listNum(ordered);
     return (node.content ?? []).map(item => (item.content ?? []).map((child, i) => {
-      if (["bulletList", "orderedList", "taskList"].includes(child.type)) return block(child, { num, level: level + 1 });
+      if (["bulletList", "orderedList", "taskList"].includes(child.type ?? "")) return block(child, { num, level: level + 1 });
       if (i === 0 && child.type === "paragraph") {
         const box = task ? run(item.attrs?.checked ? "☑ " : "☐ ", {}) : "";
         return para(box + inline(child.content), task ? `<w:ind w:left="${360 * (level + 1)}"/>` : `<w:numPr><w:ilvl w:val="${Math.min(level, 8)}"/><w:numId w:val="${num}"/></w:numPr>`);

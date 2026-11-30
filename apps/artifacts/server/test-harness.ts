@@ -9,6 +9,8 @@ import { configFromEnv, type ArtifactsConfig } from "./config.ts";
 import { createMemoryRepo } from "./db/memory.ts";
 import type { ArtifactsRepo } from "./db/types.ts";
 import { createMemoryDocStore } from "./doc-store.ts";
+import { createLive } from "./live/hocuspocus.ts";
+import { memoryDocRepo } from "./live/persistence.ts";
 
 export const PUBLIC_URL = "http://artifacts.localhost:5410";
 
@@ -43,7 +45,8 @@ export interface Fixture {
   close(): Promise<void>;
 }
 
-export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record<string, string> } = {}): Promise<Fixture> {
+/** `live`: docs go through the live documents service in this process instead of the in-memory doc store */
+export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record<string, string>; live?: boolean } = {}): Promise<Fixture> {
   const keys = botKeys();
   const clock = { now: Date.now() };
   const config = configFromEnv({ HOME: "/nonexistent", DUSK_ARTIFACTS_PUBLIC_URL: PUBLIC_URL, DUSK_ARTIFACTS_SECRET: "s".repeat(40), DUSK_ARTIFACTS_INTERNAL_SECRET: "i".repeat(40),
@@ -59,12 +62,15 @@ export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record
     async redeem(code) { const found = codes.get(code) ?? null; codes.delete(code); return found; },
     async account(id) { if (accountsDown.value) throw new Error("account service unreachable"); return accounts.has(id) ? accounts.get(id)! : null; },
   };
-  const app = createArtifactsApp({ config, repo, objects: createMemoryObjectStore(), docs: createMemoryDocStore(), accounts: client, now: () => clock.now, log: () => {},
+  let app: ReturnType<typeof createArtifactsApp> | null = null;
+  const live = options.live ? createLive({ verifyLiveToken: token => app!.verifyLiveToken(token), allowedOrigins: [PUBLIC_URL], repo: memoryDocRepo(),
+    sink: { cutDocVersion: (id, version) => app!.service.cutDocVersion(id, version) }, maxDocBytes: 64 * 1024 }) : null;
+  app = createArtifactsApp({ config, repo, objects: createMemoryObjectStore(), docs: sink => live?.docStore ?? createMemoryDocStore(() => sink), accounts: client, now: () => clock.now, log: () => {},
     mail: { async send(message) { mail.push(message); } }, live: { closeArtifact: id => { closed.push(id); } } });
-  const server: Server = createServer((req, res) => app.handle(req, res));
+  const server: Server = createServer((req, res) => app!.handle(req, res));
   await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, repo, config, app, keys, clock, closed, mail, accounts, accountsDown, codes, async close() { await new Promise(done => server.close(done)); } };
+  return { url, repo, config, app: app!, keys, clock, closed, mail, accounts, accountsDown, codes, async close() { await new Promise(done => server.close(done)); await live?.destroy(); } };
 }
 
 export interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: any; raw: Buffer }

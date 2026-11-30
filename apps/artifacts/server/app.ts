@@ -17,7 +17,7 @@ import { botRoutes } from "./bot/routes.ts";
 import type { ArtifactsConfig } from "./config.ts";
 import type { Ctx, Deps } from "./context.ts";
 import type { ArtifactsRepo } from "./db/types.ts";
-import type { DocStore } from "./doc-store.ts";
+import type { DocStore, DocVersionSink } from "./doc-store.ts";
 import { HttpError, fail, match, readJson, send, sendBytes, type Route } from "./http.ts";
 import { createLimiter, type Limiter } from "./rate.ts";
 import { reportRoutes } from "./reports/routes.ts";
@@ -31,7 +31,8 @@ export interface AppOptions {
   config: ArtifactsConfig;
   repo: ArtifactsRepo;
   objects: ObjectStore;
-  docs: DocStore;
+  /** the doc store, given the sink every doc version is cut through (the service's cutDocVersion) */
+  docs: (sink: DocVersionSink) => DocStore;
   accounts: AccountClient | null;
   mail?: Mail | null;
   live?: LiveHooks & { upgrade?: UpgradeHandler };
@@ -58,7 +59,7 @@ export function createArtifactsApp(options: AppOptions) {
   const limiter = options.limiter ?? createLimiter(now);
   const sessions = createSessions({ repo, secret: config.sessionSecret, secure: config.publicUrl.startsWith("https:"), accounts: options.accounts, now, log });
   const liveTokens = createLiveTokens(config.sessionSecret, now);
-  const service = createArtifactService({ repo, objects: options.objects, docs: options.docs, limiter, publicUrl: config.publicUrl, secret: config.sessionSecret,
+  const service = createArtifactService({ repo, objects: options.objects, docs: options.docs({ cutDocVersion: (id, version) => service.cutDocVersion(id, version) }), limiter, publicUrl: config.publicUrl, secret: config.sessionSecret,
     publicViewing: config.publicViewing, live: options.live, mail: options.mail, reportEmails: config.reportEmails, now, log });
   const deps: Deps = { config, repo, service, sessions, liveTokens, limiter, accounts: options.accounts, log };
   const routes: Route<Ctx>[] = [...authRoutes(deps), ...artifactRoutes(deps), ...shareRoutes(deps), ...reportRoutes(deps), ...adminRoutes(deps), ...botRoutes(deps)];

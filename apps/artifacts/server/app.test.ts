@@ -259,7 +259,7 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(bot.status).toBe(401);
   });
 
-  it("lets a bot create and update with its token only, writes a doc version before and after its edit, and exports", async () => {
+  it("lets a bot create and update with its token only, cuts a doc version per write, and exports", async () => {
     const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
     const bot = client(f);
     const made = await bot.call("POST", "/v1/bot/artifacts", { body: { title: "Notes", kind: "doc", format: "markdown", content: "# Notes\n\n- one\n- two\n", botName: "Nova" }, headers: auth, origin: null });
@@ -267,13 +267,13 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     expect(made.body.artifact).toMatchObject({ kind: "doc", format: "pm", head: 1, createdBy: { kind: "bot", botName: "Nova" } });
     const id = made.body.artifact.id;
     const updated = await bot.call("PUT", `/v1/bot/artifacts/${id}`, { body: { content: "# Notes\n\n- one\n- two\n- three\n", botName: "Nova", note: "added three" }, headers: auth, origin: null });
-    expect(updated.body.version).toBe(3);
+    expect(updated.body.version).toBe(2);
     const read = await bot.call("GET", `/v1/bot/artifacts/${id}?export=docx`, { headers: auth });
     expect(read.body.content).toBe("# Notes\n\n- one\n- two\n- three\n");
     expect(unzip(Buffer.from(read.body.file.data, "base64")).get("word/document.xml")!.toString()).toContain("three");
     const person = await owner();
     const versions = await person.call("GET", `/v1/artifacts/${id}/versions`);
-    expect(versions.body.items.map((item: { via: string; author: { bot?: string } }) => [item.via, item.author.bot])).toEqual([["bot", "Nova"], ["snapshot", "Nova"], ["bot", "Nova"]]);
+    expect(versions.body.items.map((item: { via: string; author: { bot?: string } }) => [item.via, item.author.bot])).toEqual([["bot", "Nova"], ["bot", "Nova"]]);
     const md = await person.call("GET", `/v1/artifacts/${id}/export?format=md`);
     expect(md.headers["content-disposition"]).toBe(`attachment; filename="Notes.md"; filename*=UTF-8''Notes.md`);
     expect(md.raw.toString()).toContain("- three");
@@ -370,5 +370,37 @@ describe.each(stores)("the artifacts service on %s", (_name, makeRepo) => {
     const res = await client(f).call("GET", "/robots.txt", { headers: { host: "usercontent.localhost:5410" } });
     expect(res.body).toBe("User-agent: *\nDisallow: /\n");
     expect(PUBLIC_URL).toBe(f.config.publicUrl);
+  });
+});
+
+describe("docs through the live documents service", () => {
+  let f: Fixture;
+  beforeEach(async () => { f = await startFixture({ live: true }); });
+  afterEach(async () => { await f.close(); });
+
+  it("stores every version the live doc store cuts, restores one, and refuses a document past its size limit", async () => {
+    const auth = { authorization: `Bearer ${f.keys.token("acct_owner")}` };
+    const bot = client(f);
+    const made = await bot.call("POST", "/v1/bot/artifacts", { body: { title: "Plan", kind: "doc", content: "# Plan\n\nFirst draft.\n", botName: "Nova" }, headers: auth, origin: null });
+    expect(made.status).toBe(201);
+    const id = made.body.artifact.id;
+    expect(made.body.version).toBe(1);
+    const second = await bot.call("PUT", `/v1/bot/artifacts/${id}`, { body: { content: "# Plan\n\nSecond draft.\n", botName: "Nova" }, headers: auth, origin: null });
+    expect(second.body.version).toBe(2);
+    const v1 = await f.repo.getVersion(id, 1);
+    expect(v1).toMatchObject({ via: "bot", author: { accountId: "acct_owner", botName: "Nova" } });
+    const person = client(f);
+    await person.signIn("acct_owner");
+    expect((await person.call("GET", `/v1/artifacts/${id}/versions/1`)).body.content).toContain("First draft.");
+    expect((await person.call("GET", `/v1/artifacts/${id}`)).body.content).toContain("Second draft.");
+    const restored = await person.call("POST", `/v1/artifacts/${id}/versions/1/restore`, { body: {} });
+    expect(restored.status).toBe(201);
+    expect((await person.call("GET", `/v1/artifacts/${id}`)).body.content).toContain("First draft.");
+    const named = await person.call("POST", `/v1/artifacts/${id}/snapshots`, { body: { name: "Before launch" } });
+    expect(named.body.version).toMatchObject({ via: "snapshot", name: "Before launch" });
+    const huge = await bot.call("PUT", `/v1/bot/artifacts/${id}`, { body: { content: `# Big\n\n${"word ".repeat(40_000)}\n` }, headers: auth, origin: null });
+    expect(huge.status).toBe(413);
+    const docx = await person.call("GET", `/v1/artifacts/${id}/export?format=docx`);
+    expect(unzip(docx.raw).get("word/document.xml")!.toString()).toContain("First draft.");
   });
 });

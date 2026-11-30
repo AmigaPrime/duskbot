@@ -4,9 +4,9 @@ import type { ObjectStore } from "../../../dashboard/server/pages/object-store.t
 import { compileJsxPage } from "../../../../server/jsx-compile.ts";
 import type { AccountRecord, Actor, ArtifactRecord, ArtifactsRepo, MemberRecord, MemberRole, VersionRecord } from "../db/types.ts";
 import { DuplicateError } from "../db/types.ts";
-import type { DocStore } from "../doc-store.ts";
-import { pmToMarkdown } from "../export/markdown.ts";
-import { validPm, type PmNode } from "../export/pm.ts";
+import type { JSONContent } from "@tiptap/core";
+import { markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
+import { DocTooLargeError, type DocStore, type DocVersionInput } from "../doc-store.ts";
 import { fail } from "../http.ts";
 import type { Limiter, RateAction } from "../rate.ts";
 
@@ -80,6 +80,16 @@ function checkSource(format: ArtifactFormat, content: unknown): string {
     if (!compiled.ok) fail(422, "invalid_source", compiled.error);
   }
   return content;
+}
+
+function checkMarkdown(content: unknown): string {
+  if (typeof content !== "string") return fail(400, "invalid", "The content must be Markdown text.");
+  if (Buffer.byteLength(content) > ARTIFACT_LIMITS.appSourceBytes) return fail(413, "too_large", "That is over the 2 MB limit for one write.");
+  return content;
+}
+
+function parseMarkdown(content: string): JSONContent {
+  try { return markdownToDoc(content); } catch { return fail(422, "invalid_source", "That Markdown could not be read. Send plain Markdown."); }
 }
 
 export function createArtifactService(options: ServiceOptions) {
@@ -170,19 +180,21 @@ export function createArtifactService(options: ServiceOptions) {
     return found.body;
   }
 
-  /** a doc's state written as a version: the ProseMirror JSON and its Markdown under one prefix */
-  async function storeDoc(id: string, n: number, pm: PmNode) {
+  /** a doc's state written as a version: the ProseMirror JSON, its Markdown and the Yjs state under one prefix */
+  async function storeDoc(id: string, n: number, doc: { pm: JSONContent; markdown: string; ydoc: Uint8Array }) {
     const prefix = `art/${id}/v${n}-${randomBytes(6).toString("hex")}`;
-    const pmText = JSON.stringify(pm), md = pmToMarkdown(pm);
+    const pmText = JSON.stringify(doc.pm);
     await Promise.all([objects.put(`${prefix}/pm.json`, Buffer.from(pmText), { contentType: "application/json" }),
-      objects.put(`${prefix}/doc.md`, Buffer.from(md), { contentType: "text/markdown; charset=utf-8" })]);
-    return { contentKey: prefix, sha256: sha256(pmText), bytes: Buffer.byteLength(pmText) + Buffer.byteLength(md) };
+      objects.put(`${prefix}/doc.md`, Buffer.from(doc.markdown), { contentType: "text/markdown; charset=utf-8" }),
+      ...(doc.ydoc.byteLength ? [objects.put(`${prefix}/ydoc.bin`, Buffer.from(doc.ydoc), { contentType: "application/octet-stream" })] : [])]);
+    return { contentKey: prefix, sha256: sha256(pmText), bytes: Buffer.byteLength(pmText) + Buffer.byteLength(doc.markdown) + doc.ydoc.byteLength };
   }
+  const docKeys = (prefix: string) => [`${prefix}/pm.json`, `${prefix}/doc.md`, `${prefix}/ydoc.bin`];
 
   async function prune(record: ArtifactRecord) {
     const old = await repo.versionsBeyond(record._id, ARTIFACT_LIMITS.versionsKept, 50);
     if (!old.length) return;
-    const keys = old.flatMap(version => record.kind === "doc" ? [`${version.contentKey}/pm.json`, `${version.contentKey}/doc.md`] : [version.contentKey]);
+    const keys = old.flatMap(version => record.kind === "doc" ? docKeys(version.contentKey) : [version.contentKey]);
     await objects.delete(keys);
     await repo.deleteVersions(old.map(version => version._id));
     await repo.addBytes(record._id, -old.reduce((sum, version) => sum + version.bytes, 0));
@@ -193,7 +205,7 @@ export function createArtifactService(options: ServiceOptions) {
    * under a key no other save uses. A save that dies after its claim leaves a gap the next save skips, and reads use the
    * newest version that exists.
    */
-  async function writeVersion(record: ArtifactRecord, input: { actor: Actor; via: VersionRecord["via"]; baseVersion?: number; content?: string; pm?: PmNode;
+  async function writeVersion(record: ArtifactRecord, input: { actor: Actor; via: VersionRecord["via"]; baseVersion?: number; content?: string; doc?: { pm: JSONContent; markdown: string; ydoc: Uint8Array };
     note?: string; name?: string; title?: string }): Promise<{ record: ArtifactRecord; version: VersionRecord }> {
     let claimed: ArtifactRecord | null = null;
     let current = record;
@@ -215,15 +227,14 @@ export function createArtifactService(options: ServiceOptions) {
       await objects.put(contentKey, body, { contentType: record.format === "jsx" ? "text/plain; charset=utf-8" : "text/html; charset=utf-8" });
       stored = { contentKey, sha256: sha256(body), bytes: body.length };
     } else {
-      if (input.pm) await docs.applyPm(record._id, input.pm, input.actor);
-      else if (input.content !== undefined) await docs.applyMarkdown(record._id, input.content, input.actor);
-      stored = await storeDoc(record._id, n, await docs.readPm(record._id));
+      if (!input.doc) throw new Error("a doc version needs its content");
+      stored = await storeDoc(record._id, n, input.doc);
     }
     const version: VersionRecord = { _id: `${record._id}:v${n}`, artifactId: record._id, n, via: input.via,
       author: { accountId: input.actor.accountId, ...(input.actor.botName ? { botName: input.actor.botName } : {}) },
       ...(input.note ? { note: input.note } : {}), ...(input.name ? { name: input.name } : {}), ...stored, createdAt: new Date(now()) };
     try { await repo.insertVersion(version); } catch (error) {
-      if (error instanceof DuplicateError) { await objects.delete(record.kind === "doc" ? [`${stored.contentKey}/pm.json`, `${stored.contentKey}/doc.md`] : [stored.contentKey]); fail(409, "conflict", "Someone saved a newer version first.", { head: n }); }
+      if (error instanceof DuplicateError) { await objects.delete(record.kind === "doc" ? docKeys(stored.contentKey) : [stored.contentKey]); fail(409, "conflict", "Someone saved a newer version first.", { head: n }); }
       throw error;
     }
     await repo.addBytes(record._id, stored.bytes);
@@ -232,10 +243,10 @@ export function createArtifactService(options: ServiceOptions) {
     return { record: { ...claimed, bytes: claimed.bytes + stored.bytes }, version };
   }
 
-  async function contentOf(record: ArtifactRecord, n?: number): Promise<{ version: number; content: string; pm?: PmNode }> {
+  async function contentOf(record: ArtifactRecord, n?: number): Promise<{ version: number; content: string; pm?: JSONContent }> {
     if (record.kind === "doc" && n === undefined) {
-      const pm = await docs.readPm(record._id);
-      return { version: record.head, content: pmToMarkdown(pm), pm };
+      const [pm, content] = await Promise.all([docs.readPm(record._id), docs.readMarkdown(record._id)]);
+      return { version: record.head, content, pm };
     }
     const version = n === undefined ? await repo.latestVersion(record._id, record.head) : await repo.getVersion(record._id, n);
     if (!version) {
@@ -244,7 +255,7 @@ export function createArtifactService(options: ServiceOptions) {
     }
     if (record.kind === "app") return { version: version.n, content: (await readObject(version.contentKey)).toString("utf8") };
     const [pmText, md] = await Promise.all([readObject(`${version.contentKey}/pm.json`), readObject(`${version.contentKey}/doc.md`)]);
-    return { version: version.n, content: md.toString("utf8"), pm: JSON.parse(pmText.toString("utf8")) as PmNode };
+    return { version: version.n, content: md.toString("utf8"), pm: JSON.parse(pmText.toString("utf8")) as JSONContent };
   }
 
   async function audit(actor: string, action: string, artifactId: string | null, detail?: Record<string, string | number | boolean | null>) {
@@ -260,7 +271,6 @@ export function createArtifactService(options: ServiceOptions) {
     await repo.deleteVersions(versions.map(version => version._id));
     await repo.deleteMembersOf(id);
     await repo.deleteDocState(id);
-    await docs.drop(id);
     // the record goes last, so a purge that dies part way is found and finished by the next sweep
     await repo.deleteArtifact(id);
   }
@@ -271,6 +281,19 @@ export function createArtifactService(options: ServiceOptions) {
     const html = lines.map(line => `<p>${escapeHtml(line)}</p>`).join("");
     await Promise.all(to.map(address => options.mail!.send({ to: address, subject, text, html, transactional: true })
       .catch(error => log(`mail: "${subject}" to one address failed (${(error as Error).name})`))));
+  }
+
+  const docAuthor = (actor: Actor) => ({ accountId: actor.accountId, ...(actor.botName ? { botName: actor.botName } : {}) });
+
+  /** a doc write lands on the live document as one change; the doc store cuts the versions through cutDocVersion */
+  async function writeDoc(record: ArtifactRecord, actor: Actor, pm: JSONContent, via: "bot" | "editor" | "restore", note?: string) {
+    let n: number;
+    try { n = (await docs.applyPm(record._id, pm, docAuthor(actor), { via, ...(note ? { note } : {}) })).version; } catch (error) {
+      if (error instanceof DocTooLargeError) fail(413, "too_large", "This document is at its size limit.");
+      throw error;
+    }
+    await repo.updateArtifact(record._id, { updatedAt: new Date(now()), lastEditedBy: actor });
+    return { record: (await repo.getArtifact(record._id))!, version: { n } };
   }
 
   return {
@@ -287,7 +310,8 @@ export function createArtifactService(options: ServiceOptions) {
       if (!viewer.accountId) return fail(401, "sign_in_required", "Sign in to make an artifact.");
       const { kind, format } = kindFormat(input.kind, input.format);
       const title = cleanTitle(input.title);
-      const content = input.content === undefined ? "" : checkSource(format, input.content);
+      const content = input.content === undefined ? "" : kind === "app" ? checkSource(format, input.content) : checkMarkdown(input.content);
+      const pm = kind === "doc" ? parseMarkdown(content) : null;
       rate("creates", viewer.accountId);
       if (viewer.kind === "bot") rate("botWrites", viewer.accountId);
       await checkQuota(viewer.accountId, Buffer.byteLength(content), true);
@@ -299,9 +323,10 @@ export function createArtifactService(options: ServiceOptions) {
       await repo.insertArtifact(record);
       await repo.incUsage(viewer.accountId, day(now()), "creates");
       if (viewer.kind === "bot") await repo.incUsage(viewer.accountId, day(now()), "botWrites");
-      const written = await writeVersion(record, { actor, via: viewer.kind === "bot" ? "bot" : "editor", content, note: cleanNote(input.note) });
+      const via = viewer.kind === "bot" ? "bot" : "editor";
+      const written = pm ? await writeDoc(record, actor, pm, via, cleanNote(input.note)) : await writeVersion(record, { actor, via, content, note: cleanNote(input.note) });
       await audit(viewer.accountId, "create", record._id, { kind, format, via: viewer.kind });
-      return { ...written, role: "owner" as Role };
+      return { record: written.record, version: { n: written.version.n }, role: "owner" as Role };
     },
 
     /** a new version of an app's source or a doc's content, by its owner, an editor or a bot acting for either */
@@ -317,20 +342,20 @@ export function createArtifactService(options: ServiceOptions) {
         const updated = await repo.updateArtifact(id, { title, updatedAt: new Date(now()), lastEditedBy: actorOf(viewer) });
         return { record: updated!, version: null, role, member };
       }
-      const content = record.kind === "app" ? checkSource(record.format, input.content) : typeof input.content === "string" && Buffer.byteLength(input.content) <= ARTIFACT_LIMITS.appSourceBytes
-        ? input.content : fail(413, "too_large", "That is over the 2 MB limit for one write.");
+      const content = record.kind === "app" ? checkSource(record.format, input.content) : checkMarkdown(input.content);
+      const pm = record.kind === "doc" ? parseMarkdown(content) : null;
       rate("versions", viewer.accountId);
       if (viewer.kind === "bot") { rate("botWrites", viewer.accountId); await repo.incUsage(viewer.accountId, day(now()), "botWrites"); }
       await checkQuota(record.ownerId, Buffer.byteLength(content), false);
       const actor = actorOf(viewer);
-      // a doc gets a version before a bot rewrites it, so the edits people made since are one restore away
-      if (record.kind === "doc" && viewer.kind === "bot" && record.head > 0) {
-        const before = await writeVersion(record, { actor, via: "snapshot", note: "Before a bot edit" });
-        Object.assign(record, before.record);
+      const via = viewer.kind === "bot" ? "bot" : "editor";
+      if (pm) {
+        if (title !== undefined) await repo.updateArtifact(id, { title });
+        const written = await writeDoc(record, actor, pm, via, cleanNote(input.note));
+        return { record: written.record, version: { n: written.version.n }, role, member };
       }
-      const written = await writeVersion(record, { actor, via: viewer.kind === "bot" ? "bot" : "editor", content, title,
-        baseVersion: record.kind === "app" ? baseVersion : undefined, note: cleanNote(input.note) });
-      return { ...written, role, member };
+      const written = await writeVersion(record, { actor, via, content, title, baseVersion, note: cleanNote(input.note) });
+      return { record: written.record, version: { n: written.version.n }, role, member };
     },
 
     async restore(id: string, viewer: Viewer, n: number) {
@@ -339,12 +364,10 @@ export function createArtifactService(options: ServiceOptions) {
       rate("versions", viewer.accountId!);
       const old = await contentOf(record, n);
       const actor = actorOf(viewer);
-      if (record.kind === "doc") {
-        const before = await writeVersion(record, { actor, via: "snapshot", note: `Before restoring v${n}` });
-        Object.assign(record, before.record);
-        return { ...(await writeVersion(record, { actor, via: "restore", pm: old.pm, note: `Restored v${n}` })), role, member };
-      }
-      return { ...(await writeVersion(record, { actor, via: "restore", content: old.content, note: `Restored v${n}` })), role, member };
+      const written = record.kind === "doc"
+        ? await writeDoc(record, actor, old.pm!, "restore", `Restored v${n}`)
+        : await writeVersion(record, { actor, via: "restore", content: old.content, note: `Restored v${n}` });
+      return { record: written.record, version: { n: written.version.n }, role, member };
     },
 
     /** "Name this version" on a doc: the live state kept as a named version that pruning never removes */
@@ -352,14 +375,19 @@ export function createArtifactService(options: ServiceOptions) {
       const { record } = await open(id, viewer, "editor");
       if (record.kind !== "doc") fail(400, "invalid", "Apps get a version on every save.");
       rate("versions", viewer.accountId!);
-      return writeVersion(record, { actor: actorOf(viewer), via: "snapshot", name: cleanNote(input.name, 120) ?? `Version ${record.head + 1}` });
+      const n = await docs.snapshot(id, docAuthor(actorOf(viewer)), cleanNote(input.name, 120) ?? `Version ${record.head + 1}`);
+      const version = await repo.getVersion(id, n);
+      return { record: (await repo.getArtifact(id))!, version: version! };
     },
 
-    /** for the live documents service: a version of a doc's current state, every 10 minutes while it is edited */
-    async cutDocVersion(id: string, input: { actor: Actor; via: "snapshot" | "editor"; note?: string; name?: string }) {
+    /** the live documents service's version sink: every version of a doc goes through here */
+    async cutDocVersion(id: string, input: DocVersionInput): Promise<number> {
       const record = await load(id);
       if (record.kind !== "doc") fail(400, "invalid", "Only docs have live versions.");
-      return writeVersion(record, { actor: input.actor, via: input.via, note: input.note, name: input.name });
+      const accountId = input.author.accountId ?? record.ownerId;
+      const actor: Actor = input.author.botName ? { kind: "bot", accountId, botName: input.author.botName } : { kind: "person", accountId };
+      const { version } = await writeVersion(record, { actor, via: input.via, note: input.note, name: input.name, doc: { pm: input.pm, markdown: input.markdown, ydoc: input.ydoc } });
+      return version.n;
     },
 
     async rename(id: string, viewer: Viewer, title: unknown) {
@@ -610,4 +638,3 @@ export function createArtifactService(options: ServiceOptions) {
   };
 }
 export type ArtifactService = ReturnType<typeof createArtifactService>;
-export { validPm };

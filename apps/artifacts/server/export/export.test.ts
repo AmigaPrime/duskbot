@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { markdownToPm } from "../doc-store.ts";
+import type { JSONContent as PmNode } from "@tiptap/core";
+import { markdownToDoc } from "../../../../shared/artifacts-doc-markdown.ts";
 import { pmToDocx } from "./docx.ts";
 import { standaloneHtml } from "./html.ts";
-import { pmToMarkdown } from "./markdown.ts";
-import type { PmNode } from "./pm.ts";
-import { validPm } from "./pm.ts";
 import { unzip } from "../test-harness.ts";
 
 const t = (text: string, marks?: string[]): PmNode => ({ type: "text", text, ...(marks ? { marks: marks.map(type => ({ type })) } : {}) });
@@ -29,21 +27,13 @@ const DOC: PmNode = { type: "doc", content: [
 ] };
 
 describe("doc export", () => {
-  it("writes Markdown with headings, nested lists, tasks, code, tables and links", () => {
-    const md = pmToMarkdown(DOC);
-    expect(md).toContain("# Launch plan\n");
-    expect(md).toContain("Ship **fast** and *safe*, read [the docs](https://dusk.bot/docs).");
-    expect(md).toContain("1. Build\n\n   - tests\n2. Deploy");
-    expect(md).toContain("- [x] Write the plan\n- [ ] Review");
-    expect(md).toContain("```ts\nconst a = 1;\nconsole.log(a);\n```");
-    expect(md).toContain("| Name | Owner |\n| --- | --- |\n| Docs | Ana \\| Bo |");
-    expect(md).toContain("> Quote");
-    expect(md).toContain("``␠code`tick␠``".replace(/␠/g, " "));
-  });
-
-  it("round-trips the in-memory store's Markdown reader on the basics", () => {
-    const md = "# Title\n\nSome **bold** and `code`.\n\n- one\n- two\n\n1. first\n2. second\n\n- [x] done\n- [ ] todo\n\n```js\nx()\n```\n";
-    expect(pmToMarkdown(markdownToPm(md))).toBe(md);
+  it("writes a Word file from what the shared Markdown reader makes, callouts and tasks included", () => {
+    const pm = markdownToDoc("# Plan\n\n> [!WARNING]\n> Careful now\n\n- [x] done\n- [ ] todo\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n");
+    const document = unzip(pmToDocx(pm, "Plan")).get("word/document.xml")!.toString();
+    expect(document).toContain(`<w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">Plan</w:t>`);
+    expect(document).toContain("Careful now");
+    expect(document).toContain("\u2611 ");
+    expect(document).toContain("<w:tbl>");
   });
 
   it("writes a Word file whose document holds the headings, list numbering and the table", () => {
@@ -73,14 +63,6 @@ describe("doc export", () => {
     expect(document).toContain(`<wp:extent cx="${2 * 9525}" cy="${3 * 9525}"/>`);
     expect(document).toContain("&lt;b&gt;&amp;");
     expect(document).not.toContain("\u0001");
-  });
-
-  it("checks a document's shape before rendering it", () => {
-    expect(validPm(DOC)).toBe(true);
-    expect(validPm({ type: "doc", content: [{ nope: 1 }] })).toBe(false);
-    let deep: PmNode = { type: "text", text: "x" };
-    for (let i = 0; i < 80; i++) deep = { type: "blockquote", content: [deep] };
-    expect(validPm(deep)).toBe(false);
   });
 });
 

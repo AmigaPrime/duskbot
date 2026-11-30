@@ -1,17 +1,18 @@
 import { createServer } from "node:http";
+import type { Db } from "mongodb";
 import { existsSync, readFileSync } from "node:fs";
 import { createErrorReporter, reportProcessErrors } from "../../../electron/error-report.mjs";
 import { createFsObjectStore, createS3ObjectStore } from "../../dashboard/server/pages/object-store.ts";
 import { mailerFromEnv } from "../../dashboard/server/auth/mail.ts";
 import { gracefulStop, listenWhenFree } from "../../dashboard/server/serve.ts";
 import { createArtifactsApp, type ArtifactsApp } from "./app.ts";
-import type { ArtifactService } from "./artifacts/service.ts";
 import { createAccountClient } from "./auth/account-client.ts";
 import { configFromEnv } from "./config.ts";
 import { createMemoryRepo } from "./db/memory.ts";
 import { openMongoRepo } from "./db/mongo.ts";
-import { createMemoryDocStore } from "./doc-store.ts";
-import type { CreateLive, CreateUsercontentHandler, LiveModule } from "./mounts.ts";
+import { createLive } from "./live/hocuspocus.ts";
+import { memoryDocRepo, mongoDocRepo } from "./live/persistence.ts";
+import type { CreateUsercontentHandler } from "./mounts.ts";
 
 const config = configFromEnv(process.env, { staticDir: decodeURIComponent(new URL("../web/dist", import.meta.url).pathname) });
 const version = (JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")) as { version: string }).version;
@@ -31,21 +32,29 @@ if (!accounts) console.log("artifacts: no account service; sign-in is off");
 const mail = process.env.DUSK_MAIL_PROVIDER || config.reportEmails.length ? mailerFromEnv(process.env, { dev: config.dev }) : null;
 
 let app: ArtifactsApp | null = null;
-const here = (name: string) => new URL(name, import.meta.url);
-let live: LiveModule | null = null;
-if (existsSync(here("./live/index.ts"))) {
-  const { createLive } = await import(here("./live/index.ts").href) as { createLive: CreateLive };
-  live = await createLive({ config, repo, log, verifyLiveToken: (token, artifactId) => app!.verifyLiveToken(token, artifactId), service: (): ArtifactService => app!.service });
-  console.log("artifacts: live documents mounted at /v1/live");
-} else console.log("artifacts: live documents not present; docs are kept in memory");
+const live = createLive({
+  verifyLiveToken: token => app!.verifyLiveToken(token),
+  // a token minted before a share change, takedown or member removal must not outlive it
+  currentRole: async grant => {
+    const record = await repo.getArtifact(grant.artifactId);
+    if (!record) return "none";
+    const account = grant.accountId ? await repo.getAccount(grant.accountId) : null;
+    return (await app!.service.roleOf(record, { accountId: grant.accountId, email: account?.email || null, kind: grant.accountId ? "person" : "anon", ipHash: "" })).role;
+  },
+  allowedOrigins: [config.publicUrl],
+  repo: "db" in repo ? mongoDocRepo(repo.db as Db) : memoryDocRepo(),
+  sink: { cutDocVersion: (id, version) => app!.service.cutDocVersion(id, version) },
+  log,
+});
 let usercontent = null;
-if (config.dev && existsSync(here("./usercontent.ts"))) {
-  const { createUsercontentHandler } = await import(here("./usercontent.ts").href) as { createUsercontentHandler?: CreateUsercontentHandler };
+const usercontentModule = new URL("./usercontent.ts", import.meta.url);
+if (config.dev && existsSync(usercontentModule)) {
+  const { createUsercontentHandler } = await import(usercontentModule.href) as { createUsercontentHandler?: CreateUsercontentHandler };
   usercontent = createUsercontentHandler?.({ env: process.env, origin: config.usercontentOrigin, mode: config.usercontentMode }) ?? null;
 }
 
-app = createArtifactsApp({ config, repo, objects, docs: live?.docStore ?? createMemoryDocStore(), accounts, mail, live: live ?? undefined, usercontent, version, log,
-  onError: error => reporter.capture(error) });
+app = createArtifactsApp({ config, repo, objects, docs: () => live.docStore, accounts, mail, usercontent, version, log, onError: error => reporter.capture(error),
+  live: { closeArtifact: id => live.closeArtifact(id), upgrade: (req, socket, head) => { if (!live.handleUpgrade(req, socket, head)) socket.destroy(); } } });
 const server = createServer((req, res) => app!.handle(req, res));
 server.on("upgrade", (req, socket, head) => app!.upgrade(req, socket, head));
 const sweep = setInterval(() => void app!.sweep().catch(error => log(`sweep failed: ${(error as Error).message}`)), 60 * 60_000);
@@ -57,7 +66,7 @@ async function stop(why: string) {
   stopping = true;
   console.log(`artifacts service stopping (${why})`);
   clearInterval(sweep);
-  const how = await gracefulStop({ server, closeApp: () => void live?.close(), closeDatabase: () => repo.close(), hardMs: 4_500, log });
+  const how = await gracefulStop({ server, closeApp: () => void live.destroy(), closeDatabase: () => repo.close(), hardMs: 4_500, log });
   process.exit(how === "clean" ? 0 : 1);
 }
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => void stop(signal));
