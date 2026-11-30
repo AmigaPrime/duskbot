@@ -1,0 +1,255 @@
+import { useEffect, useState, type FormEvent } from "react";
+import { Globe, Link2, Lock, Trash2 } from "lucide-react";
+
+import { ApiError } from "../lib/api";
+import { api } from "../lib/client";
+import type { ArtifactMeta, ArtifactShare, LinkRole, Member, MemberRole } from "../lib/contract";
+import { absoluteUrl, copyText } from "../lib/copy";
+import { hoursUntil } from "../lib/format";
+import { toast } from "../lib/toast";
+import { Avatar, Button, Dialog, Segmented, Select, Spinner, cn } from "./ui";
+
+type Access = "restricted" | "link" | "public";
+
+const ROLE_OPTIONS: Array<{ value: MemberRole; label: string }> = [
+  { value: "viewer", label: "Can view" },
+  { value: "commenter", label: "Can comment" },
+  { value: "editor", label: "Can edit" },
+];
+const LINK_ROLES: Array<{ value: LinkRole; label: string }> = [
+  { value: "view", label: "Can view" },
+  { value: "comment", label: "Can comment" },
+];
+
+const ACCESS_ICON = { restricted: Lock, link: Link2, public: Globe } as const;
+
+export function accessOf(share: ArtifactShare): Access {
+  return share.level === "link" ? "link" : share.level === "public" ? "public" : "restricted";
+}
+
+export function levelFor(access: Access, members: number): ArtifactShare["level"] {
+  return access === "restricted" ? (members ? "invited" : "private") : access;
+}
+
+const ACCESS_NOTE: Record<Access, string> = {
+  restricted: "Only you and the people above can open it.",
+  link: "Anyone with the link can see this. Content you share is public to them.",
+  public: "Anyone can open this, signed in or not. It stays out of search results.",
+};
+
+export interface ShareDialogProps {
+  open: boolean;
+  onClose: () => void;
+  artifact: ArtifactMeta;
+  owner: { name: string; email: string; avatarUrl?: string };
+  shareGate?: { until: number } | null;
+  onShareChange: (share: ArtifactShare) => void;
+}
+
+export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShareChange }: ShareDialogProps) {
+  const [members, setMembers] = useState<Member[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [email, setEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<MemberRole>("viewer");
+  const [inviting, setInviting] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+  const [gate, setGate] = useState(shareGate ?? null);
+  const [shareError, setShareError] = useState("");
+  const share = artifact.share;
+  const access = accessOf(share);
+  const gated = !!gate && gate.until > Date.now();
+
+  const load = () => {
+    setLoadFailed(false);
+    api.members(artifact.id).then((r) => setMembers(r.members)).catch(() => setLoadFailed(true));
+  };
+  useEffect(() => { if (open) { load(); setInviteError(""); setShareError(""); } }, [open, artifact.id]);
+  useEffect(() => { setGate(shareGate ?? null); }, [shareGate]);
+
+  const applyShare = async (next: ArtifactShare) => {
+    const before = share;
+    setShareError("");
+    onShareChange(next);
+    try {
+      await api.share(artifact.id, next);
+    } catch (e) {
+      onShareChange(before);
+      if (e instanceof ApiError && e.code === "share_gate") setGate({ until: Number(e.data.until) || Date.now() + 24 * 3600_000 });
+      else setShareError("That change didn't save. Try again.");
+    }
+  };
+
+  const invite = async (e: FormEvent) => {
+    e.preventDefault();
+    const address = email.trim();
+    if (!address) return;
+    setInviting(true);
+    setInviteError("");
+    try {
+      const { member } = await api.invite(artifact.id, address, inviteRole);
+      setMembers((list) => [...(list ?? []), member]);
+      setEmail("");
+      if (share.level === "private") onShareChange({ ...share, level: "invited" });
+    } catch (err) {
+      setInviteError(err instanceof ApiError && err.status < 500 && err.message && !err.message.startsWith("request failed") ? err.message : "The invite didn't go through. Try again.");
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const changeRole = async (m: Member, role: MemberRole) => {
+    setMembers((list) => list?.map((x) => (x.id === m.id ? { ...x, role } : x)) ?? null);
+    try {
+      await api.setRole(artifact.id, m.id, role);
+    } catch {
+      setMembers((list) => list?.map((x) => (x.id === m.id ? { ...x, role: m.role } : x)) ?? null);
+      toast(`Couldn't change ${m.name ?? m.email}'s access`);
+    }
+  };
+
+  const remove = async (m: Member) => {
+    const before = members;
+    const rest = (members ?? []).filter((x) => x.id !== m.id);
+    setMembers(rest);
+    try {
+      await api.removeMember(artifact.id, m.id);
+      if (!rest.length && share.level === "invited") onShareChange({ ...share, level: "private" });
+    } catch {
+      setMembers(before);
+      toast(`Couldn't remove ${m.name ?? m.email}`);
+    }
+  };
+
+  const copyLink = async () => {
+    const done = await copyText(absoluteUrl(artifact.url));
+    toast(done ? "Link copied" : "Couldn't copy. Select the address bar instead.");
+  };
+
+  const AccessIcon = ACCESS_ICON[access];
+  const accessOptions = [
+    { value: "restricted" as const, label: "Only people invited", icon: <Lock size={15} aria-hidden="true" /> },
+    { value: "link" as const, label: "Anyone with the link", icon: <Link2 size={15} aria-hidden="true" /> },
+    { value: "public" as const, label: "Public", icon: <Globe size={15} aria-hidden="true" /> },
+  ];
+
+  return (
+    <Dialog open={open} onClose={onClose} label={`Share ${artifact.title}`} width={480}>
+      <div data-share-dialog className="rounded-[22px] bg-panel p-1">
+        <div className="rounded-[18px] bg-sheet px-5 pb-5 pt-5">
+          <h2 className="truncate text-[16px] font-medium leading-6">Share “{artifact.title}”</h2>
+
+          <form onSubmit={invite} className="mt-4 flex items-center gap-2">
+            <div className="flex h-10 min-w-0 flex-1 items-center rounded-[12px] bg-ink/[0.05] pe-1 focus-within:bg-ink/[0.07] focus-within:outline-2 focus-within:outline-focus">
+              <label className="sr-only" htmlFor="share-email">Email address</label>
+              <input
+                id="share-email"
+                type="email"
+                inputMode="email"
+                autoComplete="off"
+                placeholder="Add people by email"
+                value={email}
+                onChange={(e) => { setEmail(e.target.value); setInviteError(""); }}
+                aria-invalid={!!inviteError || undefined}
+                aria-describedby={inviteError ? "share-email-error" : undefined}
+                className="h-full min-w-0 flex-1 bg-transparent ps-3 text-[14px] outline-none placeholder:text-ink-tertiary"
+              />
+              <Select label="Role for new people" value={inviteRole} options={ROLE_OPTIONS} onChange={setInviteRole} />
+            </div>
+            <Button type="submit" tone="quiet" disabled={!email.trim() || inviting} aria-busy={inviting} className="h-10">
+              {inviting && <Spinner />}Invite
+            </Button>
+          </form>
+          {inviteError && <p id="share-email-error" role="alert" className="mt-1.5 text-[13px] text-danger">{inviteError}</p>}
+
+          <h3 className="mt-5 text-[12.5px] font-medium text-ink-tertiary">People with access</h3>
+          <ul className="mt-1 flex flex-col" aria-busy={members === null}>
+            <li className="flex h-12 items-center gap-3">
+              <Avatar name={owner.name} src={owner.avatarUrl} size={28} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[14px] leading-5">{owner.name} <span className="text-ink-tertiary">(you)</span></div>
+                <div className="truncate text-[12.5px] leading-[18px] text-ink-tertiary">{owner.email}</div>
+              </div>
+              <span className="pe-2 text-[13px] text-ink-tertiary">Owner</span>
+            </li>
+            {members === null && !loadFailed && [0, 1].map((i) => (
+              <li key={i} aria-hidden="true" className="flex h-12 items-center gap-3">
+                <span className="size-7 rounded-full bg-ink/[0.06]" />
+                <span className="h-3 w-40 rounded-full bg-ink/[0.06]" />
+              </li>
+            ))}
+            {loadFailed && (
+              <li className="flex h-12 items-center justify-between text-[13px] text-ink-secondary">
+                Couldn't load who has access.
+                <Button size="sm" tone="ghost" onClick={load}>Try again</Button>
+              </li>
+            )}
+            {members?.map((m) => (
+              <li key={m.id} data-member={m.email} className="flex h-12 items-center gap-3">
+                <Avatar name={m.name ?? m.email} src={m.avatarUrl} size={28} />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[14px] leading-5">{m.name ?? m.email}</div>
+                  <div className="truncate text-[12.5px] leading-[18px] text-ink-tertiary">{m.name ? m.email : "Invited · joins when they sign in"}</div>
+                </div>
+                <Select
+                  label={`Access for ${m.name ?? m.email}`}
+                  value={m.role}
+                  options={ROLE_OPTIONS}
+                  onChange={(role) => void changeRole(m, role)}
+                  extra={["divider", { key: "remove", label: "Remove", danger: true, icon: <Trash2 size={15} aria-hidden="true" />, onSelect: () => void remove(m) }]}
+                />
+              </li>
+            ))}
+          </ul>
+
+          <h3 className="mt-4 text-[12.5px] font-medium text-ink-tertiary">General access</h3>
+          <div className="mt-2 flex items-start gap-3">
+            <span className={cn("mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full transition-colors duration-200", access === "restricted" ? "bg-ink/[0.06] text-ink-secondary" : "bg-ink text-app")}>
+              <AccessIcon size={15} aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="-ms-3 flex flex-wrap items-center justify-between gap-y-1">
+                <Select
+                  align="start"
+                  label="General access"
+                  value={access}
+                  className="text-[14px] font-medium text-ink"
+                  options={accessOptions.map((o) => ({ ...o, hint: gated && o.value !== "restricted" ? "Soon" : undefined }))}
+                  onChange={(a) => {
+                    if (gated && a !== "restricted") return;
+                    void applyShare({ ...share, level: levelFor(a, members?.length ?? 0) });
+                  }}
+                />
+                {access !== "restricted" && (
+                  <Select label="People with the link" value={share.linkRole} options={LINK_ROLES} onChange={(linkRole) => void applyShare({ ...share, linkRole })} />
+                )}
+              </div>
+              <p className="text-[13px] leading-5 text-ink-secondary" aria-live="polite">{ACCESS_NOTE[access]}</p>
+              {gated && (
+                <p data-share-gate className="mt-2 rounded-[10px] bg-ink/[0.04] px-3 py-2 text-[13px] leading-5 text-ink-secondary">
+                  Link and public sharing open {hoursUntil(gate!.until)}. New accounts wait a day before they can share a page with everyone.
+                </p>
+              )}
+              {shareError && <p role="alert" className="mt-1.5 text-[13px] text-danger">{shareError}</p>}
+            </div>
+          </div>
+
+          {artifact.kind === "app" && access !== "restricted" && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[13px] text-ink-secondary">Visitors see</span>
+              <Segmented
+                label="Which version visitors see"
+                value={share.pinnedVersion === null ? "latest" : "pinned"}
+                options={[{ value: "latest", label: "Always latest" }, { value: "pinned", label: `Version ${share.pinnedVersion ?? artifact.head}` }]}
+                onChange={(v) => void applyShare({ ...share, pinnedVersion: v === "latest" ? null : artifact.head })}
+              />
+            </div>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-2 px-2 py-2">
+          <Button tone="ghost" onClick={() => void copyLink()}><Link2 size={15} aria-hidden="true" />Copy link</Button>
+          <Button tone="primary" onClick={onClose}>Done</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
