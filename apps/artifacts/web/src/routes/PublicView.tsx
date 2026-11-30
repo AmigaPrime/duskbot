@@ -81,7 +81,7 @@ function Viewer({ load, signedIn, bare }: { load: Ready; signedIn: boolean; bare
             ? <CodeView label={`${artifact.title} source`} value={content} language={artifact.format === "jsx" ? "tsx" : "html"} readOnly />
             : <PreviewFrame source={content} format={artifact.format === "jsx" ? "jsx" : "html"} title={artifact.title} theme={theme} user={null} />
         ) : (
-          <div className="h-full overflow-y-auto bg-app"><DocEditor id={artifact.id} role={artifact.role} /></div>
+          <div className="h-full overflow-y-auto bg-app"><DocEditor id={artifact.id} role={artifact.role} title={artifact.title} /></div>
         )}
       </div>
       <ReportDialog open={reportOpen} onClose={() => setReportOpen(false)} id={artifact.id} version={load.version.n} />

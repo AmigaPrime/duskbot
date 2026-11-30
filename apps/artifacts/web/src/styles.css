@@ -95,6 +95,9 @@ body {
   :focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
   button { cursor: pointer; }
   button:disabled { cursor: default; }
+  /* tailwind's reset strips list markers; the live document's own sheet expects the browser's */
+  .de-doc ul { list-style: disc; }
+  .de-doc ol { list-style: decimal; }
 }
 h1, h2, h3 { text-wrap: balance; }
 p { text-wrap: pretty; }

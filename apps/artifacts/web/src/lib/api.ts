@@ -54,28 +54,32 @@ export function createApi(transport: Transport) {
       csrf = me.csrf ?? "";
       return me;
     },
-    list: (tab: ListTab, q = "") => call<{ artifacts: ArtifactListItem[] }>("GET", `${ARTIFACT_ROUTES.list}?tab=${tab}${q ? `&q=${encodeURIComponent(q)}` : ""}`),
+    list: (tab: ListTab, q = "", cursor?: string) =>
+      call<{ artifacts: ArtifactListItem[]; next: string | null }>("GET", `${ARTIFACT_ROUTES.list}?tab=${tab}${q ? `&q=${encodeURIComponent(q)}` : ""}${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`),
     create: (input: { title: string; kind: ArtifactKind; format: ArtifactFormat; content?: string }) =>
       call<SaveResult>("POST", ARTIFACT_ROUTES.list, input),
     get: (id: string) => call<ArtifactWithContent>("GET", one(id)),
     rename: (id: string, title: string) => call<{ artifact: ArtifactMeta }>("PATCH", one(id), { title }),
     trash: (id: string) => call<{ ok: true }>("DELETE", one(id)),
-    versions: (id: string) => call<{ versions: ArtifactVersionMeta[] }>("GET", route(ARTIFACT_ROUTES.versions, { id })),
+    versions: (id: string, before?: number) =>
+      call<{ versions: ArtifactVersionMeta[]; next: number | null }>("GET", `${route(ARTIFACT_ROUTES.versions, { id })}${before ? `?before=${before}` : ""}`),
     version: (id: string, n: number) => call<{ version: ArtifactVersionMeta; content: string }>("GET", route(ARTIFACT_ROUTES.version, { id, n })),
     /** 409 with `{error: "conflict", head}` when someone saved after `baseVersion`. */
     save: (id: string, input: { content: string; baseVersion: number; note?: string }) =>
       call<SaveResult>("POST", route(ARTIFACT_ROUTES.versions, { id }), input),
     restore: (id: string, n: number) => call<SaveResult>("POST", route(ARTIFACT_ROUTES.restore, { id, n })),
     /** 403 with `{error: "share_gate", until}` when the account is too new for link or public sharing. */
-    share: (id: string, share: ArtifactShare) => call<{ share: ArtifactShare }>("PUT", route(ARTIFACT_ROUTES.share, { id }), share),
+    share: (id: string, share: ArtifactShare) => call<{ artifact: ArtifactMeta; share: ArtifactShare }>("PUT", route(ARTIFACT_ROUTES.share, { id }), share),
     members: (id: string) => call<{ members: Member[] }>("GET", route(ARTIFACT_ROUTES.members, { id })),
-    invite: (id: string, email: string, role: MemberRole) => call<{ member: Member }>("POST", route(ARTIFACT_ROUTES.members, { id }), { email, role }),
+    invite: (id: string, email: string, role: MemberRole) => call<{ member: Member; members: Member[] }>("POST", route(ARTIFACT_ROUTES.members, { id }), { email, role }),
     setRole: (id: string, memberId: string, role: MemberRole) =>
-      call<{ member: Member }>("PATCH", route(ARTIFACT_ROUTES.member, { id, memberId }), { role }),
+      call<{ member: Member; members: Member[] }>("PATCH", route(ARTIFACT_ROUTES.member, { id, memberId }), { role }),
     removeMember: (id: string, memberId: string) => call<{ ok: true }>("DELETE", route(ARTIFACT_ROUTES.member, { id, memberId })),
     report: (id: string, input: { reason: ReportReason; details?: string; version: number }) =>
       call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.report, { id }), input),
-    view: (id: string) => call<{ viewCount: number }>("POST", route(ARTIFACT_ROUTES.view, { id })),
+    /** Counts a non-owner view; only the owner ever sees the count. */
+    view: (id: string) => call<{ ok: true }>("POST", route(ARTIFACT_ROUTES.view, { id })),
+    liveToken: (id: string) => call<{ token: string; expiresAt: number }>("POST", route(ARTIFACT_ROUTES.liveToken, { id }), {}),
     exportUrl: (id: string, as: "md" | "docx" | "html", n?: number) =>
       `${route(ARTIFACT_ROUTES.exportFile, { id })}?as=${as}${n ? `&n=${n}` : ""}`,
   };

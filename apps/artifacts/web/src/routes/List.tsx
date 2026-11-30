@@ -34,7 +34,7 @@ export function editedLine(a: ArtifactListItem): string {
 }
 
 function ArtifactCard({ a, index }: { a: ArtifactListItem; index: number }) {
-  const peers = usePresence(a.id);
+  const peers = usePresence(a.id).filter((p) => !p.self);
   return (
     <a
       href={a.url}

@@ -1,5 +1,7 @@
-import { usePresence, type Peer } from "../seams";
+import { usePresence } from "../seams";
 import { Avatar, cn } from "./ui";
+
+type Peer = { id: string; name: string; color: string; avatarUrl?: string; bot?: boolean };
 
 export function PeerStack({ peers, size = 24, max = 3, className }: { peers: Peer[]; size?: number; max?: number; className?: string }) {
   if (!peers.length) return null;
@@ -17,6 +19,6 @@ export function PeerStack({ peers, size = 24, max = 3, className }: { peers: Pee
 }
 
 export function Presence({ id, size, className }: { id: string; size?: number; className?: string }) {
-  const peers = usePresence(id);
+  const peers = usePresence(id).filter((p) => !p.self);
   return <PeerStack peers={peers} size={size} className={className} />;
 }

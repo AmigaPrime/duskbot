@@ -249,7 +249,7 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
         .filter((s) => !q || s.meta.title.toLowerCase().includes(q))
         .sort((x, y) => y.meta.updatedAt - x.meta.updatedAt)
         .map(present);
-      return ok({ artifacts: rows });
+      return ok({ artifacts: rows, next: null });
     }
     if (method === "POST") {
       const created = make({ id: `a${Math.random().toString(36).slice(2).padEnd(21, "0").slice(0, 21)}`, title: String(b.title), kind: b.kind as "doc", format: b.format as "pm" },
@@ -279,7 +279,7 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
       const v = s.versions.find((x) => x.n === Number(parts[3]));
       return v ? ok({ version: strip(v), content: v.content }) : fail(404, "not_found");
     }
-    if (method === "GET") return ok({ versions: s.versions.map(strip).reverse() });
+    if (method === "GET") return ok({ versions: s.versions.map(strip).reverse(), next: null });
     if (method === "POST") {
       if (conflictArmed) {
         conflictArmed = false;
@@ -295,7 +295,7 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
     const next = b as unknown as ArtifactShare;
     if (params.has("gate") && (next.level === "link" || next.level === "public")) return fail(403, "share_gate", { until: Date.now() + 14 * 60 * MIN });
     s.meta = { ...s.meta, share: next };
-    return ok({ share: next });
+    return ok({ artifact: present(s), share: next });
   }
   if (sub === "members") {
     if (!parts[3] && method === "GET") return ok({ members: s.members });
@@ -303,17 +303,18 @@ export const mockTransport: Transport = async (method, rawPath, body) => {
       const email = String(b.email).trim().toLowerCase();
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return fail(400, "invalid", { message: "That email address doesn't look right." });
       if (s.members.some((m) => m.email === email)) return fail(409, "exists", { message: "They already have access." });
-      const member: Member = { id: `m${Date.now()}`, email, role: b.role as MemberRole, accepted: false };
+      const member: Member = { id: email, email, role: b.role as MemberRole, accepted: false };
       s.members = [...s.members, member];
       if (s.meta.share.level === "private") s.meta = { ...s.meta, share: { ...s.meta.share, level: "invited" } };
-      return ok({ member }, 201);
+      return ok({ member, members: s.members }, 201);
     }
     const m = s.members.find((x) => x.id === parts[3]);
     if (!m) return fail(404, "not_found");
-    if (method === "PATCH") { m.role = b.role as MemberRole; return ok({ member: m }); }
+    if (method === "PATCH") { m.role = b.role as MemberRole; return ok({ member: m, members: s.members }); }
     if (method === "DELETE") { s.members = s.members.filter((x) => x !== m); return ok({ ok: true }); }
   }
   if (sub === "report") return ok({ ok: true });
-  if (sub === "view") { s.meta = { ...s.meta, viewCount: s.meta.viewCount + 1 }; return ok({ viewCount: s.meta.viewCount }); }
+  if (sub === "view") { s.meta = { ...s.meta, viewCount: s.meta.viewCount + 1 }; return ok({ ok: true }); }
+  if (sub === "live-token") return fail(503, "unavailable");
   return fail(404, "not_found");
 };

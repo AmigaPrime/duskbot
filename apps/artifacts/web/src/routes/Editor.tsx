@@ -9,7 +9,8 @@ import { Notice } from "../components/Notice";
 import { Presence } from "../components/Presence";
 import { ReportDialog } from "../components/ReportDialog";
 import { ShareDialog } from "../components/ShareDialog";
-import { DocPage } from "../components/stubs/DocEditorStub";
+import { DocPage } from "../components/DocPage";
+import { printDocument } from "../components/DocEditor";
 import { Button, Dialog, IconButton, Menu, Segmented, Spinner, buttonClass, cn, type MenuEntry } from "../components/ui";
 import { VersionSwitcher } from "../components/VersionSwitcher";
 import { ApiError } from "../lib/api";
@@ -283,7 +284,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
     ...(isApp
       ? [{ key: "html", label: "Download as HTML", icon: <Download size={15} />, onSelect: () => download("html") }]
       : [
-        { key: "pdf", label: "Download as PDF", icon: <FileDown size={15} />, onSelect: () => window.print() },
+        { key: "pdf", label: "Download as PDF", icon: <FileDown size={15} />, onSelect: () => printDocument() },
         { key: "docx", label: "Download as Word", icon: <Download size={15} />, onSelect: () => download("docx") },
         { key: "md", label: "Download as Markdown", icon: <Download size={15} />, onSelect: () => download("md") },
       ]),
@@ -311,7 +312,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
       user={user}
       onError={(e) => setErrors((list) => [...list.slice(-199), { ...e, at: Date.now() }])}
     />
-  ) : atHead ? <DocEditor id={artifact.id} role={artifact.role} /> : <div className="h-full overflow-y-auto"><DocPage markdown={shown} /></div>;
+  ) : atHead ? <DocEditor id={artifact.id} role={artifact.role} title={artifact.title} /> : <div className="h-full overflow-y-auto"><DocPage markdown={shown} /></div>;
 
   return (
     <div className="flex h-[100dvh] flex-col">
@@ -358,7 +359,7 @@ function Editor({ initial, onArtifact }: { initial: Extract<Load, { state: "read
         </div>
       </header>
 
-      <div ref={stage} data-stage className={cn("relative min-h-0 flex-1", full ? "bg-app" : "bg-panel")}>
+      <div ref={stage} data-stage className={cn("relative min-h-0 flex-1", full || !isApp ? "bg-app" : "bg-panel")}>
         <div className={cn("grid size-full", split ? "grid-cols-2" : "grid-cols-1")}>
           {showCode && (
             <div className={cn("min-h-0 min-w-0", split && "shadow-[1px_0_0_var(--color-edge)]")}>

@@ -15,12 +15,13 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: { alias: { "@": here("../../../src") } },
   build: { outDir: here("./dist"), emptyOutDir: true },
+  worker: { format: "es" },
   server: {
     host: "127.0.0.1",
     port: Number(process.env.DUSK_ARTIFACTS_WEB_PORT) || 5411,
     // a worktree may link node_modules from another checkout; its fonts must still be served
     fs: { allow: [here("../../.."), realpathSync(here("../../../node_modules"))] },
-    proxy: { "/v1": { target: service }, "/auth": { target: service } },
+    proxy: { "/v1/live": { target: service.replace(/^http/, "ws"), ws: true }, "/v1": { target: service }, "/auth": { target: service } },
   },
   preview: { host: "127.0.0.1", port: Number(process.env.DUSK_ARTIFACTS_WEB_PORT) || 5411 },
   test: {

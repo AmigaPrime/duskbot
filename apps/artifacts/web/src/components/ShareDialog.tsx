@@ -42,7 +42,7 @@ export interface ShareDialogProps {
   onClose: () => void;
   artifact: ArtifactMeta;
   owner: { name: string; email: string; avatarUrl?: string };
-  shareGate?: { until: number } | null;
+  shareGate?: { until: number | null } | null;
   onShareChange: (share: ArtifactShare) => void;
 }
 
@@ -57,7 +57,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
   const [shareError, setShareError] = useState("");
   const share = artifact.share;
   const access = accessOf(share);
-  const gated = !!gate && gate.until > Date.now();
+  const gated = !!gate && (gate.until === null || gate.until > Date.now());
 
   const load = () => {
     setLoadFailed(false);
@@ -71,10 +71,11 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
     setShareError("");
     onShareChange(next);
     try {
-      await api.share(artifact.id, next);
+      const r = await api.share(artifact.id, next);
+      if (r?.share) onShareChange(r.share);
     } catch (e) {
       onShareChange(before);
-      if (e instanceof ApiError && e.code === "share_gate") setGate({ until: Number(e.data.until) || Date.now() + 24 * 3600_000 });
+      if (e instanceof ApiError && e.code === "share_gate") setGate({ until: typeof e.data.until === "number" ? e.data.until : null });
       else setShareError("That change didn't save. Try again.");
     }
   };
@@ -86,8 +87,8 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
     setInviting(true);
     setInviteError("");
     try {
-      const { member } = await api.invite(artifact.id, address, inviteRole);
-      setMembers((list) => [...(list ?? []), member]);
+      const r = await api.invite(artifact.id, address, inviteRole);
+      setMembers(r.members);
       setEmail("");
       if (share.level === "private") onShareChange({ ...share, level: "invited" });
     } catch (err) {
@@ -100,7 +101,8 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
   const changeRole = async (m: Member, role: MemberRole) => {
     setMembers((list) => list?.map((x) => (x.id === m.id ? { ...x, role } : x)) ?? null);
     try {
-      await api.setRole(artifact.id, m.id, role);
+      const r = await api.setRole(artifact.id, m.id, role);
+      if (r?.members) setMembers(r.members);
     } catch {
       setMembers((list) => list?.map((x) => (x.id === m.id ? { ...x, role: m.role } : x)) ?? null);
       toast(`Couldn't change ${m.name ?? m.email}'s access`);
@@ -227,7 +229,7 @@ export function ShareDialog({ open, onClose, artifact, owner, shareGate, onShare
               <p className="text-[13px] leading-5 text-ink-secondary" aria-live="polite">{ACCESS_NOTE[access]}</p>
               {gated && (
                 <p data-share-gate className="mt-2 rounded-[10px] bg-ink/[0.04] px-3 py-2 text-[13px] leading-5 text-ink-secondary">
-                  Link and public sharing open {hoursUntil(gate!.until)}. New accounts wait a day before they can share a page with everyone.
+                  {gate!.until === null ? "Link and public sharing open a day after an account is made." : `Link and public sharing open ${hoursUntil(gate!.until)}.`} New accounts wait a day before they can share a page with everyone.
                 </p>
               )}
               {shareError && <p role="alert" className="mt-1.5 text-[13px] text-danger">{shareError}</p>}

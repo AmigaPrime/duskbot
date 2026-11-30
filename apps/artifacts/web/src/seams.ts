@@ -1,6 +1,6 @@
-// The three pieces other parts of the artifacts app supply. Each points at a stand-in with the agreed props until the
-// real one lands; swapping is one line here.
-import type { ArtifactFormat, Role } from "./lib/contract";
+// The pieces other parts of the artifacts app supply. The preview frame is still a stand-in with the agreed props until
+// the real one lands; swapping it is one line here.
+import type { ArtifactFormat } from "./lib/contract";
 
 export interface PreviewFrameProps {
   source: string;
@@ -12,10 +12,9 @@ export interface PreviewFrameProps {
   onSize?: (height: number) => void;
 }
 
-export interface DocEditorProps { id: string; role: Role }
-
-export interface Peer { id: string; name: string; color: string; avatarUrl?: string; bot?: boolean }
+export type { DocEditorProps } from "./components/DocEditor";
+export type { PresencePeer as Peer } from "./lib/live";
 
 export { PreviewFrameStub as PreviewFrame } from "./components/stubs/PreviewFrameStub";
-export { DocEditorStub as DocEditor } from "./components/stubs/DocEditorStub";
-export { usePresenceStub as usePresence } from "./components/stubs/presence-stub";
+export { DocEditor } from "./components/DocEditor";
+export { usePresence } from "./lib/live";
