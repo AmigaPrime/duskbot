@@ -4,6 +4,7 @@ import type { Ctx, Deps } from "../context.ts";
 import { fail, route, send, type Route } from "../http.ts";
 
 export const ADMIN_RESTORE_ROUTE = "/v1/admin/artifacts/:id/restore";
+export const INTERNAL_TAKEDOWN_ROUTE = "/v1/internal/artifacts/:id/takedown";
 
 function bearerIs(ctx: Ctx, secret: string | null): boolean {
   const header = ctx.req.headers.authorization ?? "";
@@ -28,6 +29,14 @@ export function adminRoutes(deps: Deps): Route<Ctx>[] {
     route<Ctx>("POST", ADMIN_RESTORE_ROUTE, async (ctx, { id }) => {
       const who = await admin(ctx);
       await deps.service.reinstate(id!, who);
+      send(ctx.res, 200, { ok: true });
+    }),
+    // the takedown CLI (apps/artifacts/scripts/takedown.ts) goes through the running service, so live connections close
+    route<Ctx>("POST", INTERNAL_TAKEDOWN_ROUTE, async (ctx, { id }) => {
+      if (!bearerIs(ctx, deps.config.internalSecret)) fail(401, "forbidden", "Not allowed.");
+      const body = await ctx.body();
+      if (body.restore === true) await deps.service.reinstate(id!, { accountId: "cli" });
+      else await deps.service.takedown(id!, { accountId: "cli", email: "" }, body.reason);
       send(ctx.res, 200, { ok: true });
     }),
     route<Ctx>("POST", R.internalDeleted, async (ctx, { id }) => {

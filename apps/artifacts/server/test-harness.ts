@@ -1,6 +1,7 @@
 import { generateKeyPairSync, sign, randomBytes } from "node:crypto";
 import { request, createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { inflateRawSync } from "node:zlib";
 import { createMemoryObjectStore } from "../../dashboard/server/pages/object-store.ts";
 import { createArtifactsApp } from "./app.ts";
 import type { AccountClient, AccountProfile } from "./auth/account-client.ts";
@@ -36,6 +37,8 @@ export interface Fixture {
   closed: string[];
   mail: Array<{ to: string; subject: string; text: string }>;
   accounts: Map<string, AccountProfile | null>;
+  /** while true, the account service is unreachable */
+  accountsDown: { value: boolean };
   codes: Map<string, AccountProfile>;
   close(): Promise<void>;
 }
@@ -51,16 +54,17 @@ export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record
   const mail: Fixture["mail"] = [];
   const accounts = new Map<string, AccountProfile | null>();
   const codes = new Map<string, AccountProfile>();
+  const accountsDown = { value: false };
   const client: AccountClient = {
     async redeem(code) { const found = codes.get(code) ?? null; codes.delete(code); return found; },
-    async account(id) { return accounts.has(id) ? accounts.get(id)! : null; },
+    async account(id) { if (accountsDown.value) throw new Error("account service unreachable"); return accounts.has(id) ? accounts.get(id)! : null; },
   };
   const app = createArtifactsApp({ config, repo, objects: createMemoryObjectStore(), docs: createMemoryDocStore(), accounts: client, now: () => clock.now, log: () => {},
     mail: { async send(message) { mail.push(message); } }, live: { closeArtifact: id => { closed.push(id); } } });
   const server: Server = createServer((req, res) => app.handle(req, res));
   await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, repo, config, app, keys, clock, closed, mail, accounts, codes, async close() { await new Promise(done => server.close(done)); } };
+  return { url, repo, config, app, keys, clock, closed, mail, accounts, accountsDown, codes, async close() { await new Promise(done => server.close(done)); } };
 }
 
 export interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: any; raw: Buffer }
@@ -110,3 +114,20 @@ export function client(fixture: Fixture) {
     get csrf() { return csrf; },
   };
 }
+
+/** the files of a zip archive, read through its central directory */
+export function unzip(data: Buffer): Map<string, Buffer> {
+  const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
+  const count = data.readUInt16LE(end + 10);
+  let at = data.readUInt32LE(end + 16);
+  const files = new Map<string, Buffer>();
+  for (let i = 0; i < count; i++) {
+    const size = data.readUInt32LE(at + 20), nameLength = data.readUInt16LE(at + 28), extra = data.readUInt16LE(at + 30), comment = data.readUInt16LE(at + 32);
+    const offset = data.readUInt32LE(at + 42), name = data.subarray(at + 46, at + 46 + nameLength).toString();
+    const start = offset + 30 + data.readUInt16LE(offset + 26) + data.readUInt16LE(offset + 28);
+    files.set(name, inflateRawSync(data.subarray(start, start + size)));
+    at += 46 + nameLength + extra + comment;
+  }
+  return files;
+}
+

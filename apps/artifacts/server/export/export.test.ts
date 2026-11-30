@@ -1,4 +1,3 @@
-import { inflateRawSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { markdownToPm } from "../doc-store.ts";
 import { pmToDocx } from "./docx.ts";
@@ -6,22 +5,7 @@ import { standaloneHtml } from "./html.ts";
 import { pmToMarkdown } from "./markdown.ts";
 import type { PmNode } from "./pm.ts";
 import { validPm } from "./pm.ts";
-
-/** the files of a zip archive, read through its central directory */
-export function unzip(data: Buffer): Map<string, Buffer> {
-  const end = data.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
-  const count = data.readUInt16LE(end + 10);
-  let at = data.readUInt32LE(end + 16);
-  const files = new Map<string, Buffer>();
-  for (let i = 0; i < count; i++) {
-    const size = data.readUInt32LE(at + 20), nameLength = data.readUInt16LE(at + 28), extra = data.readUInt16LE(at + 30), comment = data.readUInt16LE(at + 32);
-    const offset = data.readUInt32LE(at + 42), name = data.subarray(at + 46, at + 46 + nameLength).toString();
-    const start = offset + 30 + data.readUInt16LE(offset + 26) + data.readUInt16LE(offset + 28);
-    files.set(name, inflateRawSync(data.subarray(start, start + size)));
-    at += 46 + nameLength + extra + comment;
-  }
-  return files;
-}
+import { unzip } from "../test-harness.ts";
 
 const t = (text: string, marks?: string[]): PmNode => ({ type: "text", text, ...(marks ? { marks: marks.map(type => ({ type })) } : {}) });
 const p = (...content: PmNode[]): PmNode => ({ type: "paragraph", content });
