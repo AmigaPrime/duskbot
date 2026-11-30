@@ -72,9 +72,10 @@ export async function startFixture(options: { repo?: ArtifactsRepo; env?: Record
   app = createArtifactsApp({ config, repo, objects: createMemoryObjectStore(), docs: sink => live?.docStore ?? createMemoryDocStore(() => sink), accounts: client, now: () => clock.now, log: () => {},
     mail: { async send(message) { mail.push(message); } }, live: { closeArtifact: id => { closed.push(id); live?.closeArtifact(id); }, purgeArtifact: async id => { purged.push(id); await live?.purgeArtifact(id); } } });
   const server: Server = createServer((req, res) => app!.handle(req, res));
+  if (live) server.on("upgrade", (req, socket, head) => { if (!live.handleUpgrade(req, socket, head)) socket.destroy(); });
   await new Promise<void>(done => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-  return { url, repo, config, app: app!, live, keys, clock, closed, purged, mail, accounts, accountsDown, codes, async close() { await new Promise(done => server.close(done)); await live?.destroy(); } };
+  return { url, repo, config, app: app!, live, keys, clock, closed, purged, mail, accounts, accountsDown, codes, async close() { await live?.destroy(); server.closeAllConnections(); await new Promise(done => server.close(done)); } };
 }
 
 export interface Answer { status: number; headers: Record<string, string | string[] | undefined>; body: any; raw: Buffer }

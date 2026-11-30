@@ -43,9 +43,9 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
   const { service } = deps;
   const viewerInfo = (viewer: Viewer, record: ArtifactRecord, role: Role) => ({ id: viewer.accountId ? service.pseudonym(viewer.accountId, record._id) : null, role });
   /** the web app gets each version as its ArtifactVersionMeta; the bot routes keep the number */
-  const versionOf = async (record: ArtifactRecord, n: number) => {
+  const versionOf = async (record: ArtifactRecord, n: number, named: boolean) => {
     const version = n > 0 ? await deps.repo.getVersion(record._id, n) : null;
-    return version ? service.versionMeta(version, record) : null;
+    return version ? service.versionMeta(version, record, named) : null;
   };
 
   return [
@@ -58,13 +58,13 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
       const { viewer } = await ctx.mutation();
       const body = await ctx.body(BODY_MAX);
       const { record, version, role } = await service.create(viewer, body);
-      send(ctx.res, 201, { artifact: await service.meta(record, role, null), version: await versionOf(record, version.n) });
+      send(ctx.res, 201, { artifact: await service.meta(record, role, null), version: await versionOf(record, version.n, true) });
     }),
     route<Ctx>("GET", R.one, async (ctx, { id }) => {
       const viewer = await ctx.viewer();
       const { record, role, member } = await service.open(id!, viewer);
       const { version, content, pm } = await service.contentOf(record, service.viewVersion(record, role), service.writerOf(viewer, role));
-      send(ctx.res, 200, { artifact: await service.meta(record, role, member), version: await versionOf(record, version), content, ...(pm ? { pm } : {}), viewer: viewerInfo(viewer, record, role) });
+      send(ctx.res, 200, { artifact: await service.meta(record, role, member), version: await versionOf(record, version, role === "owner" || !!member), content, ...(pm ? { pm } : {}), viewer: viewerInfo(viewer, record, role) });
     }),
     route<Ctx>("PATCH", R.one, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
@@ -91,37 +91,39 @@ export function artifactRoutes(deps: Deps): Route<Ctx>[] {
       const body = await ctx.body(BODY_MAX);
       if (body.content === undefined) fail(400, "invalid", "Send the content to save.");
       const { record, version, role, member } = await service.save(id!, viewer, body);
-      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: await versionOf(record, version!.n) });
+      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: await versionOf(record, version!.n, true) });
     }),
     route<Ctx>("GET", R.version, async (ctx, { id, n }) => {
       const viewer = await ctx.viewer();
-      const { record, role } = await service.open(id!, viewer);
+      const { record, role, member } = await service.open(id!, viewer);
       const number = intParam(n, "version")!;
       const pinned = service.viewVersion(record, role);
       if (pinned !== undefined && pinned !== number) fail(404, "not_found", "That version does not exist.");
       const version = await deps.repo.getVersion(record._id, number);
       if (!version) fail(404, "not_found", "That version does not exist.");
       const { content, pm } = await service.contentOf(record, number);
-      send(ctx.res, 200, { version: await service.versionMeta(version!, record), content, ...(pm ? { pm } : {}) });
+      send(ctx.res, 200, { version: await service.versionMeta(version!, record, role === "owner" || !!member), content, ...(pm ? { pm } : {}) });
     }),
     route<Ctx>("POST", R.restore, async (ctx, { id, n }) => {
       const { viewer } = await ctx.mutation();
       const { record, version, role, member } = await service.restore(id!, viewer, intParam(n, "version")!);
-      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: await versionOf(record, version.n) });
+      send(ctx.res, 201, { artifact: await service.meta(record, role, member), version: await versionOf(record, version.n, true) });
     }),
     route<Ctx>("POST", R.snapshot, async (ctx, { id }) => {
       const { viewer } = await ctx.mutation();
       const body = await ctx.body();
       const { record, version } = await service.snapshot(id!, viewer, body);
-      send(ctx.res, 201, { version: await service.versionMeta(version, record) });
+      send(ctx.res, 201, { version: await service.versionMeta(version, record, true) });
     }),
     route<Ctx>("POST", R.liveToken, async (ctx, { id }) => {
       const viewer = await ctx.sameSite();
       const { record, role } = await service.open(id!, viewer);
       if (!deps.limiter.hit("liveTokens", viewer.accountId ?? viewer.ipHash)) fail(429, "rate_limited", "Too many requests. Try again in a little while.");
       const liveRole = record.state === "active" ? role : "viewer";
-      const { token, expiresAt } = deps.liveTokens.mint({ artifactId: record._id, accountId: viewer.accountId, role: liveRole as Exclude<Role, "none"> });
-      send(ctx.res, 200, { token, expiresAt, role: liveRole, name: viewer.accountId ? (await ctx.signedIn())?.account.name ?? null : null, user: viewer.accountId ? service.pseudonym(viewer.accountId, record._id) : null });
+      const account = viewer.accountId ? (await ctx.signedIn())?.account ?? null : null;
+      const { token, expiresAt } = deps.liveTokens.mint({ artifactId: record._id, accountId: viewer.accountId, role: liveRole as Exclude<Role, "none">,
+        ...(account ? { name: account.name, ...(account.avatarUrl ? { avatarUrl: account.avatarUrl } : {}) } : {}) });
+      send(ctx.res, 200, { token, expiresAt, role: liveRole, name: account?.name ?? null, user: viewer.accountId ? service.pseudonym(viewer.accountId, record._id) : null });
     }),
     route<Ctx>("GET", R.exportFile, async (ctx, { id }) => {
       const viewer = await ctx.viewer();

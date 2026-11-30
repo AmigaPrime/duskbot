@@ -1,7 +1,10 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { HocuspocusProvider, HocuspocusProviderWebsocket } from "@hocuspocus/provider";
 import { MongoClient } from "mongodb";
+import WebSocket from "ws";
+import * as Y from "yjs";
 import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ARTIFACT_ID } from "../../../shared/artifacts.ts";
 import { newArtifactId } from "./artifacts/service.ts";
@@ -401,6 +404,69 @@ describe("docs through the live documents service", () => {
     expect(after).toContain("Alpha edited by bot.");
     expect(after).toContain("Human line.");
     expect(after).not.toMatch(/^Alpha\.$/m);
+  });
+
+  it("people signed in with access see each other's names live and on versions; an anonymous link viewer sees only Someone", async () => {
+    const sid = client(f);
+    await sid.signIn("acct_sid", { name: "Sid Meena", email: "sid@qa.dusk.test" });
+    const made = await sid.call("POST", "/v1/artifacts", { body: { title: "Plan", kind: "doc", format: "pm", content: "# Plan\n\nDraft.\n" } });
+    expect(made.status).toBe(201);
+    const id = made.body.artifact.id;
+    expect((await sid.call("POST", `/v1/artifacts/${id}/members`, { body: { email: "maya@qa.dusk.test", role: "editor" } })).status).toBe(201);
+    expect((await sid.call("PUT", `/v1/artifacts/${id}/share`, { body: { level: "link" } })).status).toBe(200);
+    const maya = client(f);
+    await maya.signIn("acct_maya", { name: "Maya Rao", email: "maya@qa.dusk.test" });
+    const anon = client(f);
+
+    const providers: { provider: HocuspocusProvider; socket: HocuspocusProviderWebsocket }[] = [];
+    const join = async (who: ReturnType<typeof client>) => {
+      const minted = await who.call("POST", `/v1/artifacts/${id}/live-token`, { body: {} });
+      expect(minted.status).toBe(200);
+      const raw: Buffer[] = [];
+      class OriginSocket extends WebSocket {
+        constructor(url: string, protocols?: string | string[]) {
+          super(url, protocols, { origin: PUBLIC_URL });
+          this.on("message", (data: Buffer) => raw.push(Buffer.from(data)));
+        }
+      }
+      const socket = new HocuspocusProviderWebsocket({ url: `${f.url.replace("http", "ws")}/v1/live`, WebSocketPolyfill: OriginSocket, maxAttempts: 1 });
+      const doc = new Y.Doc();
+      const provider = new HocuspocusProvider({ websocketProvider: socket, name: `doc:${id}`, token: minted.body.token, document: doc });
+      provider.attach();
+      providers.push({ provider, socket });
+      return { provider, doc, raw };
+    };
+    const others = (c: { provider: HocuspocusProvider; doc: Y.Doc }) =>
+      [...c.provider.awareness!.getStates().entries()].filter(([clientId]) => clientId !== c.doc.clientID).map(([, state]) => state.user?.name as string | undefined);
+    const until = async (cond: () => boolean, what: string) => {
+      const end = Date.now() + 4000;
+      while (!cond()) { if (Date.now() > end) throw new Error(`timed out: ${what}`); await new Promise(r => setTimeout(r, 20)); }
+    };
+    try {
+      const s = await join(sid);
+      const m = await join(maya);
+      const a = await join(anon);
+      await until(() => s.provider.isSynced && m.provider.isSynced && a.provider.isSynced, "synced");
+      for (const c of [s, m, a]) c.provider.awareness!.setLocalStateField("cursor", { anchor: 1, head: 1 });
+      await until(() => others(s).includes("Maya Rao"), "Sid sees Maya");
+      await until(() => others(m).includes("Sid Meena"), "Maya sees Sid");
+      await until(() => others(a).filter(n => n === "Someone").length >= 2, "anon sees two people");
+      expect(others(s)).not.toContain("Someone");
+      expect(others(a).every(n => n === "Someone")).toBe(true);
+      for (const leak of ["Sid Meena", "Maya Rao", "sid@qa", "maya@qa", "acct_sid", "acct_maya"]) expect(Buffer.concat(a.raw).includes(Buffer.from(leak))).toBe(false);
+    } finally {
+      for (const p of providers) { p.provider.destroy(); p.socket.destroy(); }
+    }
+
+    const saved = await maya.call("POST", `/v1/artifacts/${id}/versions`, { body: { content: "# Plan\n\nMaya's edit.\n" } });
+    expect(saved.status).toBe(201);
+    expect(saved.body.version.author.name).toBe("Maya Rao");
+    const asSid = await sid.call("GET", `/v1/artifacts/${id}/versions`);
+    expect(asSid.body.versions[0]).toMatchObject({ via: "editor", author: { name: "Maya Rao" } });
+    const asAnon = await anon.call("GET", `/v1/artifacts/${id}/versions`);
+    expect(asAnon.status).toBe(200);
+    expect(asAnon.body.versions.every((v: { author: { name: string } }) => v.author.name === "Someone")).toBe(true);
+    expect(JSON.stringify(asAnon.body)).not.toMatch(/Maya Rao|Sid Meena/);
   });
 
   it("purges a doc so a late store cannot bring it back", async () => {

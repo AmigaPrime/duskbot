@@ -90,6 +90,21 @@ describe("sign-in handoff", () => {
 });
 
 describe("live tokens", () => {
+  it("carry a signed-in account's verified name and https avatar, and nothing of the kind for an anonymous viewer", () => {
+    const tokens = createLiveTokens("k".repeat(40), () => 1_000_000);
+    const artifactId = "a".padEnd(22, "b");
+    const signed = tokens.mint({ artifactId, accountId: "acct_1", role: "editor", name: "  Maya Rao  ", avatarUrl: "https://dusk.bot/m.png" });
+    expect(tokens.verify(signed.token, artifactId)).toMatchObject({ name: "Maya Rao", avatarUrl: "https://dusk.bot/m.png" });
+    const anon = tokens.mint({ artifactId, accountId: null, role: "viewer", name: "Mallory", avatarUrl: "https://evil.test/a.png" });
+    const anonGrant = tokens.verify(anon.token, artifactId)!;
+    expect(anonGrant.name).toBeUndefined();
+    expect(anonGrant.avatarUrl).toBeUndefined();
+    const odd = tokens.mint({ artifactId, accountId: "acct_2", role: "viewer", name: "x".repeat(200), avatarUrl: "javascript:alert(1)" });
+    const oddGrant = tokens.verify(odd.token, artifactId)!;
+    expect(oddGrant.name).toHaveLength(80);
+    expect(oddGrant.avatarUrl).toBeUndefined();
+  });
+
   it("carry the grant for one artifact for five minutes", () => {
     let now = 1_000_000;
     const tokens = createLiveTokens("k".repeat(40), () => now);

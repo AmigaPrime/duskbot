@@ -161,8 +161,9 @@ export function createArtifactService(options: ServiceOptions) {
     };
   }
 
-  async function versionMeta(version: VersionRecord, record: ArtifactRecord): Promise<ArtifactVersionMeta> {
-    const author = version.author.accountId === record.ownerId || version.author.botName ? await repo.getAccount(version.author.accountId) : null;
+  /** `named`: the reader is the owner or a member, who see who wrote each version; anyone else sees "Someone" */
+  async function versionMeta(version: VersionRecord, record: ArtifactRecord, named: boolean): Promise<ArtifactVersionMeta> {
+    const author = named ? await repo.getAccount(version.author.accountId) : null;
     return { n: version.n, via: version.via, author: { name: author && !author.deletedAt ? author.name : "Someone", ...(version.author.botName ? { bot: version.author.botName } : {}) },
       ...(version.note ? { note: version.note } : {}), ...(version.name ? { name: version.name } : {}), bytes: version.bytes, createdAt: version.createdAt.getTime() };
   }
@@ -483,15 +484,16 @@ export function createArtifactService(options: ServiceOptions) {
     },
 
     async versions(id: string, viewer: Viewer, input: { before?: number; limit?: number }) {
-      const { record, role } = await open(id, viewer);
+      const { record, role, member } = await open(id, viewer);
+      const named = role === "owner" || !!member;
       const limit = Math.min(100, Math.max(1, input.limit ?? 50));
       // people who only view a pinned app see no other versions
       if (role !== "owner" && role !== "editor" && record.kind === "app" && record.share.pinnedVersion !== null) {
         const pinned = await repo.getVersion(id, record.share.pinnedVersion);
-        return { versions: pinned ? [await versionMeta(pinned, record)] : [], next: null };
+        return { versions: pinned ? [await versionMeta(pinned, record, named)] : [], next: null };
       }
       const rows = await repo.listVersions(id, { before: input.before, limit: limit + 1 });
-      const versions = await Promise.all(rows.slice(0, limit).map(version => versionMeta(version, record)));
+      const versions = await Promise.all(rows.slice(0, limit).map(version => versionMeta(version, record, named)));
       return { versions, next: rows.length > limit ? String(rows[limit - 1]!.n) : null };
     },
 

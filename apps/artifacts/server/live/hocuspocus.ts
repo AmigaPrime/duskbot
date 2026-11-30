@@ -63,7 +63,7 @@ export function peerFor(grant: LiveGrant, socketId: string): LivePeer {
   const hash = createHash("sha256").update(seed).digest();
   return {
     id: hash.subarray(0, 9).toString("base64url"),
-    name: grant.accountId ? (grant.name?.trim().slice(0, 60) || "Someone") : "Guest",
+    name: grant.accountId ? (grant.name?.trim().slice(0, 60) || "Collaborator") : "Guest",
     color: PEER_COLORS[hash[9] % PEER_COLORS.length],
     ...(grant.accountId && grant.avatarUrl?.startsWith("https://") ? { avatarUrl: grant.avatarUrl } : {}),
   };
